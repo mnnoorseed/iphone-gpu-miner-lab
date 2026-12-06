@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0b1518"><title>iPhone GPU Lab — SHA-256d Reference Test</title>
+<style>
+:root{color-scheme:dark;--bg:#0b1518;--panel:#142327;--line:#30484a;--muted:#a9bcba;--accent:#c7f36b}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 85% 0%,#254331 0,transparent 38%),var(--bg);color:#edf5f1;font:15px/1.5 -apple-system,BlinkMacSystemFont,sans-serif}
+main{max-width:720px;margin:auto;padding:24px 16px 48px}.eyebrow,.tag{font:11px ui-monospace,monospace;letter-spacing:.15em;color:var(--accent)}
+h1{font:800 clamp(32px,8vw,48px)/.98 ui-monospace,monospace;letter-spacing:-.07em;margin:22px 0 12px}.intro{color:#c0ceca}
+.panel{margin-top:16px;padding:17px;border:1px solid var(--line);border-radius:15px;background:#142327eF}
+button{width:100%;padding:13px;border:1px solid #b6e96e;border-radius:9px;background:var(--accent);color:#15200d;font-weight:800;font-size:15px;margin-top:12px}
+button.secondary{background:#1b3032;color:#edf5f1;border-color:#45615a}button:disabled{opacity:.45}
+.metric{padding:12px;border-radius:9px;background:#0b171a;border:1px solid #263d39;min-width:0}.metric strong{display:block;font:700 clamp(17px,5vw,25px) ui-monospace,monospace;overflow-wrap:anywhere}.metric span{font:10px ui-monospace,monospace;color:var(--muted);text-transform:uppercase;letter-spacing:.08em}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-top:12px}.status{color:var(--muted);font-size:13px;min-height:22px;margin:10px 0}
+.bar{height:7px;background:#263a35;border-radius:9px;overflow:hidden;margin-top:12px}.bar div{height:100%;width:0;background:var(--accent)}
+.warning{border-left:3px solid #e5b85d;background:#282318;color:#f0dfb5;padding:10px;font-size:12px;margin-top:12px}
+small,li{color:#bdcbc5}footer{color:#82968e;font-size:11px;margin-top:22px}
+</style></head>
+<body><main>
+<div class="eyebrow">FIELD TEST / 002 · CRYPTOGRAPHIC REFERENCE</div>
+<h1>SHA-256d<br>Benchmark.</h1>
+<p class="intro">This test repeatedly hashes an 80-byte proof-of-work style header using double SHA-256: SHA-256(SHA-256(header)). It measures the browser's native Web Crypto implementation as a reference baseline.</p>
+<section class="panel"><div class="tag">01 / READINESS</div>
+<div class="grid"><div class="metric"><strong id="api">Checking…</strong><span>Web Crypto API</span></div><div class="metric"><strong>SHA-256d</strong><span>Hash algorithm</span></div></div>
+<p class="status" id="ready">Checking secure-context and cryptographic support…</p>
+<div class="warning">This reference test uses the browser's cryptographic API, not the GPU. It does not connect to a mining pool, submit shares, or earn cryptocurrency. Keep Safari in the foreground. Stop if the phone becomes unusually hot.</div>
+</section>
+<section class="panel"><div class="tag">02 / HASH TEST</div>
+<p><small>30-second run · 80-byte input · nonce changes for every hash · two SHA-256 operations per result. The test uses batches to keep the browser responsive.</small></p>
+<button id="run" disabled>Run 30-second SHA-256d test</button>
+<button class="secondary" id="reset">Clear displayed result</button>
+<div class="bar"><div id="progress"></div></div><p class="status" id="status" aria-live="polite">Waiting for readiness check.</p>
+<div class="grid">
+<div class="metric"><strong id="rate">—</strong><span>Double hashes / second</span></div>
+<div class="metric"><strong id="count">—</strong><span>Completed double hashes</span></div>
+<div class="metric"><strong id="elapsed">—</strong><span>Elapsed seconds</span></div>
+<div class="metric"><strong id="shaops">—</strong><span>SHA-256 operations</span></div>
+</div>
+<p class="status" id="digest">Last digest: —</p>
+<button class="secondary" id="save" disabled>Save result on this phone</button>
+<button class="secondary" id="export">Export saved results (JSON)</button>
+<p class="status" id="saved"></p>
+</section>
+<section class="panel"><div class="tag">03 / INTERPRETATION</div>
+<ul>
+<li>This is a real SHA-256d computation, unlike the earlier generic shader arithmetic test.</li>
+<li>It runs through Web Crypto and is a CPU / system-crypto reference, not a GPU mining benchmark.</li>
+<li>Browser API overhead and scheduling affect the result; it is not directly equivalent to a dedicated miner.</li>
+<li>A valid mining share requires a real block header, network target and pool protocol. This page does none of those.</li>
+</ul></section>
+<footer>No wallet · No pool connection · No background mining · Results stored locally in this browser.</footer>
+</main>
+<script>
+(()=>{const $=id=>document.getElementById(id);let latest=null,running=false;
+const available=!!(window.isSecureContext&&window.crypto&&crypto.subtle&&crypto.getRandomValues);
+if(!available){$('api').textContent='UNAVAILABLE';$('ready').textContent='Web Crypto requires a secure context (HTTPS) and crypto.subtle support.';return;}
+$('api').textContent='READY';$('ready').textContent='Secure context confirmed. SHA-256 digest API is available.';$('run').disabled=false;
+const duration=30000,batchSize=12;
+function makeHeader(nonce){const b=new Uint8Array(80);for(let i=0;i<76;i++)b[i]=(i*37+((i*i)>>2)+19)&255;new DataView(b.buffer).setUint32(76,nonce>>>0,true);return b;}
+async function doubleHash(input){const first=await crypto.subtle.digest('SHA-256',input);return await crypto.subtle.digest('SHA-256',first);}
+$('run').onclick=async()=>{if(running)return;running=true;$('run').disabled=true;$('save').disabled=true;$('status').textContent='Running SHA-256d test. Keep Safari visible.';$('progress').style.width='0%';
+let count=0,nonce=0,lastDigest='';const start=performance.now();let stop=false;
+try{
+while(!stop){const batchStart=performance.now();const jobs=[];
+for(let i=0;i<batchSize;i++){const input=makeHeader(nonce++);jobs.push(doubleHash(input));}
+const results=await Promise.all(jobs);count+=results.length;const last=new Uint8Array(results[results.length-1]);lastDigest=Array.from(last).map(x=>x.toString(16).padStart(2,'0')).join('');
+const now=performance.now(),elapsed=now-start;$('progress').style.width=Math.min(100,elapsed/duration*100)+'%';
+$('status').textContent='Running · '+count.toLocaleString()+' double hashes completed';
+if(elapsed>=duration)stop=true;
+if(now-batchStart<1)await new Promise(resolve=>setTimeout(resolve,0));
+}
+const seconds=(performance.now()-start)/1000,rate=count/seconds;
+latest={timestamp:new Date().toISOString(),userAgent:navigator.userAgent,algorithm:'SHA-256d',inputBytes:80,nonceChangedPerHash:true,hashes:count,elapsedSeconds:+seconds.toFixed(3),doubleHashesPerSecond:+rate.toFixed(2),sha256Operations:count*2,lastDigest,note:'Web Crypto reference benchmark; not GPU hashing, pool mining, or accepted shares.'};
+$('rate').textContent=Math.round(rate).toLocaleString();$('count').textContent=count.toLocaleString();$('elapsed').textContent=seconds.toFixed(2);$('shaops').textContent=(count*2).toLocaleString();$('digest').textContent='Last digest: '+lastDigest;
+$('status').textContent='Finished. Save this result. Allow the phone to cool before another run.';$('progress').style.width='100%';$('save').disabled=false;
+}catch(e){$('status').textContent='Test failed: '+String(e);}
+finally{running=false;$('run').disabled=false;}
+};
+$('reset').onclick=()=>{if(running)return;latest=null;['rate','count','elapsed','shaops'].forEach(id=>$(id).textContent='—');$('digest').textContent='Last digest: —';$('progress').style.width='0%';$('save').disabled=true;$('status').textContent='Displayed result cleared. Saved history is unchanged.';};
+$('save').onclick=()=>{if(!latest)return;const key='iphone-gpu-lab-sha256d',rows=JSON.parse(localStorage.getItem(key)||'[]');rows.push(latest);localStorage.setItem(key,JSON.stringify(rows));$('saved').textContent='Saved locally. Total SHA-256d runs: '+rows.length;};
+$('export').onclick=()=>{const data=localStorage.getItem('iphone-gpu-lab-sha256d')||'[]',blob=new Blob([data],{type:'application/json'}),url=URL.createObjectURL(blob),a=document.createElement('a');a.href=url;a.download='iphone-sha256d-results.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};
+})();
+</script></body></html>
