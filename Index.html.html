@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>iPhone GPU Lab — WebGL Benchmark</title>
+<style>
+:root{color-scheme:dark;--bg:#091114;--panel:#122024;--line:#304744;--muted:#a3b6ae;--accent:#c3f477}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(ellipse at 90% 0%,#23412c 0,transparent 38%),linear-gradient(145deg,#091114,#12201e);color:#eaf2ed;font:15px/1.5 -apple-system,BlinkMacSystemFont,sans-serif}
+main{max-width:720px;margin:auto;padding:24px 16px 48px}.top{display:flex;justify-content:space-between;color:var(--muted);font:11px ui-monospace,monospace;letter-spacing:.12em}
+h1{font:800 clamp(32px,8vw,48px)/.98 ui-monospace,monospace;letter-spacing:-.07em;margin:28px 0 12px}.intro{color:#b5c4bd;max-width:620px}
+.panel{margin-top:16px;padding:17px;border:1px solid var(--line);border-radius:14px;background:#122024eF}.tag{color:var(--accent);font:11px ui-monospace,monospace;letter-spacing:.14em;margin-bottom:12px}
+label{display:block;color:var(--muted);font-size:12px;margin:12px 0 6px}select,input{width:100%;min-height:44px;padding:11px;background:#091416;color:white;border:1px solid var(--line);border-radius:8px;font:inherit}
+button{width:100%;padding:13px;border:1px solid #b6e96e;border-radius:9px;background:var(--accent);color:#15200d;font-weight:800;font-size:15px;margin-top:12px}
+button.alt{background:#1a2b2c;color:#eaf2ed;border-color:#45615a}button:disabled{opacity:.45}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:9px;margin-top:12px}.metric{padding:12px;border-radius:9px;background:#091619;border:1px solid #263d39;min-width:0}.metric strong{display:block;font:700 clamp(18px,5vw,26px) ui-monospace,monospace;overflow-wrap:anywhere}.metric span{font:10px ui-monospace,monospace;color:var(--muted);text-transform:uppercase;letter-spacing:.08em}
+.status{color:var(--muted);font-size:13px;min-height:22px;margin:10px 0}.bar{height:7px;background:#263a35;border-radius:9px;overflow:hidden}.bar div{height:100%;width:0;background:var(--accent)}
+.warning{border-left:3px solid #e5b85d;background:#282318;color:#f0dfb5;padding:10px;font-size:12px;margin-top:12px}
+small,li{color:#b5c4bd}footer{color:#82968e;font-size:11px;margin-top:22px}
+</style>
+</head>
+<body><main>
+<div class="top"><span>FIELD TEST / 001</span><span style="color:var(--accent)">● LOCAL GPU LAB</span></div>
+<h1>iPhone GPU<br>Benchmark.</h1>
+<p class="intro">A browser-based WebGL graphics workload for comparing your iPhone 6s Plus and iPhone 7. It measures synthetic shader arithmetic throughput. It does not mine cryptocurrency.</p>
+<section class="panel"><div class="tag">01 / DEVICE</div>
+<label for="device">Device being tested</label><select id="device"><option>iPhone 6s Plus</option><option>iPhone 7</option><option>Other / unknown</option></select>
+<label for="label">Run label (optional)</label><input id="label" maxlength="50" placeholder="e.g. cooled down / run 1">
+<div class="warning">Run one phone at a time. Remove its case, keep it unplugged, and stop if it becomes unusually hot or shows a battery warning. Browsers cannot read battery temperature.</div></section>
+<section class="panel"><div class="tag">02 / WEBGL CAPABILITY</div><div class="grid">
+<div class="metric"><strong id="glstatus">Checking…</strong><span>WebGL status</span></div><div class="metric"><strong id="renderer">—</strong><span>Renderer, if exposed</span></div></div><p class="status" id="capability">Checking browser graphics support…</p></section>
+<section class="panel"><div class="tag">03 / GPU WORKLOAD</div>
+<p><small>Fixed 512 × 512 render target. Each pixel executes a 64-step arithmetic loop. A 15-second run counts completed shader iterations. Keep Safari in the foreground and the screen awake.</small></p>
+<button id="run" disabled>Run 15-second test</button><button class="alt" id="reset">Reset displayed result</button>
+<div class="bar"><div id="progress"></div></div><p class="status" id="status" aria-live="polite">Waiting for WebGL check.</p>
+<div class="grid">
+<div class="metric"><strong id="rate">—</strong><span>Shader iterations / sec</span></div>
+<div class="metric"><strong id="frames">—</strong><span>Rendered frames</span></div>
+<div class="metric"><strong id="elapsed">—</strong><span>Elapsed seconds</span></div>
+<div class="metric"><strong id="score">—</strong><span>Throughput score</span></div></div>
+<button class="alt" id="save" disabled>Save result on this phone</button><button class="alt" id="export">Export saved results (JSON)</button><p class="status" id="saved"></p></section>
+<section class="panel"><div class="tag">04 / FAIR TEST PROTOCOL</div><ol>
+<li>Run the 6s Plus three times, with at least five minutes cooling between runs.</li>
+<li>Repeat the same procedure on the iPhone 7.</li>
+<li>Use the same brightness, browser, screen orientation and settings.</li>
+<li>Compare the median of three runs, not the highest result.</li></ol>
+<p><small>This is not SHA-256 hashrate. It cannot be converted into mining hashrate, accepted pool shares, coins or revenue. It is only a repeatable GPU workload comparison.</small></p></section>
+<footer>Runs in Safari · No wallet, mining pool, account or background process · Results remain in this browser until exported.</footer>
+</main>
+<script>
+(() => {
+const $ = id => document.getElementById(id);
+const canvas=document.createElement('canvas');canvas.width=512;canvas.height=512;
+const gl=canvas.getContext('webgl',{alpha:false,antialias:false,depth:false,stencil:false,powerPreference:'high-performance'});
+let latest=null,running=false,frames=0;
+const iterations=64,pixels=512*512,duration=15000;
+function makeShader(type,source){const s=gl.createShader(type);gl.shaderSource(s,source);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(s)||'Shader compile failed');return s;}
+if(!gl){$('glstatus').textContent='UNAVAILABLE';$('capability').textContent='Safari did not provide a WebGL context. Try the latest iOS version available for this device and ensure Safari experimental graphics settings have not been altered.'; $('status').textContent='No WebGL context.';return;}
+try{
+const vs=makeShader(gl.VERTEX_SHADER,'attribute vec2 position; void main(){gl_Position=vec4(position,0.0,1.0);}');
+const fs=makeShader(gl.FRAGMENT_SHADER,'precision highp float; uniform float uSeed; void main(){vec2 p=gl_FragCoord.xy/512.0; float v=p.x*0.731+p.y*0.527+uSeed; for(int i=0;i<64;i++){v=fract(v*1.6180339+0.173205);v=abs(v*1.4142135-0.271828);} gl_FragColor=vec4(v,fract(v*2.1),fract(v*3.7),1.0);}');
+const program=gl.createProgram();gl.attachShader(program,vs);gl.attachShader(program,fs);gl.bindAttribLocation(program,0,'position');gl.linkProgram(program);
+if(!gl.getProgramParameter(program,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(program)||'Program link failed');
+gl.useProgram(program);const buffer=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buffer);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,-1,1,1,1]),gl.STATIC_DRAW);gl.enableVertexAttribArray(0);gl.vertexAttribPointer(0,2,gl.FLOAT,false,0,0);
+const seed=gl.getUniformLocation(program,'uSeed');const dbg=gl.getExtension('WEBGL_debug_renderer_info');
+$('glstatus').textContent='READY';$('renderer').textContent=dbg?String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL)).slice(0,34):'Hidden by iOS';$('capability').textContent='WebGL 1 context created; shader compiled and linked. Canvas: 512 × 512.';$('run').disabled=false;
+$('run').onclick=()=>{if(running)return;running=true;$('run').disabled=true;$('save').disabled=true;frames=0;const start=performance.now();let last=0;$('status').textContent='Running. Keep Safari visible; do not lock the screen.';
+function draw(now){if(!running)return;const elapsed=now-start;if(elapsed>=duration){const seconds=(now-start)/1000;const total=frames*pixels*iterations;const rate=total/seconds;latest={device:$('device').value,label:$('label').value,timestamp:new Date().toISOString(),userAgent:navigator.userAgent,webgl:'WebGL 1',canvas:'512x512',iterationsPerPixel:iterations,frames,elapsedSeconds:+seconds.toFixed(3),shaderIterationsPerSecond:Math.round(rate),scoreMillions:+(rate/1e6).toFixed(2),note:'Synthetic shader throughput only; not cryptographic hashrate.'};$('rate').textContent=Math.round(rate).toLocaleString();$('frames').textContent=frames.toLocaleString();$('elapsed').textContent=seconds.toFixed(2);$('score').textContent=(rate/1e6).toFixed(2)+' M';$('progress').style.width='100%';$('status').textContent='Finished. Save this run, allow the phone to cool, then repeat.';running=false;$('run').disabled=false;$('save').disabled=false;return;}
+if(now-last>160){gl.uniform1f(seed,Math.random());gl.drawArrays(gl.TRIANGLE_STRIP,0,4);frames++;$('progress').style.width=Math.min(100,elapsed/duration*100)+'%';last=now;}requestAnimationFrame(draw);}
+requestAnimationFrame(draw);};
+$('reset').onclick=()=>{if(running)return;latest=null;['rate','frames','elapsed','score'].forEach(id=>$(id).textContent='—');$('progress').style.width='0%';$('save').disabled=true;$('status').textContent='Displayed result cleared. Saved history is unchanged.';};
+$('save').onclick=()=>{if(!latest)return;const key='iphone-gpu-lab-results';const rows=JSON.parse(localStorage.getItem(key)||'[]');rows.push(latest);localStorage.setItem(key,JSON.stringify(rows));$('saved').textContent='Saved locally. Total runs: '+rows.length;};
+$('export').onclick=()=>{const data=localStorage.getItem('iphone-gpu-lab-results')||'[]';const blob=new Blob([data],{type:'application/json'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download='iphone-gpu-benchmark-results.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);};
+}catch(e){$('glstatus').textContent='ERROR';$('capability').textContent=String(e);$('status').textContent='Shader setup failed.';}
+})();
+</script></body></html>
