@@ -56,4 +56,4 @@ Safari cannot open a conventional Stratum TCP socket. A browser miner therefore 
 
 ## Test instructions
 
-Open pages through GitHub Pages over HTTPS. Run the GPU SHA-256d lab on each iPhone separately, allow its three-second benchmark to finish, and retain the complete JSON output. The output includes browser/device diagnostics; label each result with the phone model manually if Safari does not expose it. Run the Stratum core tests independently; they do not contact a pool.
+Open pages through GitHub Pages over HTTPS. Run the GPU SHA-256d lab on each iPhone separately, allow its three-second benchmark to finish, then use the Copy diagnostic JSON button to copy the complete output. The output includes browser/device diagnostics; label each result with the phone model manually if Safari does not expose it. Run the Stratum core tests independently; they do not contact a pool.
