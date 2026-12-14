@@ -1,0 +1,124 @@
+import { connect } from "cloudflare:sockets";
+
+const MAX_SESSIONS = 4;
+const MAX_CLIENT_MESSAGE_BYTES = 16 * 1024;
+const MAX_UPSTREAM_BUFFER_CHARS = 64 * 1024;
+
+export class StratumRelay {
+  constructor(ctx, env) {
+    this.ctx = ctx;
+    this.env = env;
+    this.sessions = new Map();
+    this.nextSessionId = 1;
+  }
+
+  async fetch(request) {
+    const origin = request.headers.get("Origin");
+    if (!this.env.ALLOWED_ORIGIN || origin !== this.env.ALLOWED_ORIGIN) {
+      return new Response("Origin not allowed", { status: 403 });
+    }
+    if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") {
+      return new Response("WebSocket upgrade required", { status: 426 });
+    }
+    if (this.sessions.size >= MAX_SESSIONS) {
+      return new Response("Relay is at session capacity", { status: 429 });
+    }
+    const host = this.env.POOL_HOST;
+    const port = Number(this.env.POOL_PORT);
+    if (!host || !Number.isInteger(port) || port < 1 || port > 65535) {
+      return new Response("Pool endpoint is not configured", { status: 503 });
+    }
+
+    let upstream;
+    try {
+      upstream = connect(
+        { hostname: host, port },
+        { secureTransport: this.env.POOL_TLS === "true" ? "on" : "off", allowHalfOpen: true }
+      );
+      await upstream.opened;
+    } catch (error) {
+      try { await upstream?.close(); } catch {}
+      return new Response("Could not connect to configured pool", { status: 502 });
+    }
+
+    const pair = new WebSocketPair();
+    const client = pair[0];
+    const server = pair[1];
+    server.accept();
+
+    const id = this.nextSessionId++;
+    const session = {
+      id, server, upstream, reader: upstream.readable.getReader(),
+      writer: upstream.writable.getWriter(), closed: false, writeChain: Promise.resolve()
+    };
+    this.sessions.set(id, session);
+
+    server.addEventListener("message", event => {
+      this.handleClientMessage(session, event).catch(() => this.closeSession(session, 1011, "Relay write failed"));
+    });
+    server.addEventListener("close", () => this.closeSession(session, 1000, "Client disconnected"));
+    server.addEventListener("error", () => this.closeSession(session, 1011, "Client socket error"));
+
+    // The Durable Object remains active while its accepted WebSocket and upstream I/O are active.
+    session.pumpPromise = this.pumpUpstream(session);
+    return new Response(null, { status: 101, webSocket: client });
+  }
+
+  async handleClientMessage(session, event) {
+    if (session.closed) return;
+    if (typeof event.data !== "string") {
+      await this.closeSession(session, 1003, "Text JSON frames only");
+      return;
+    }
+    if (new TextEncoder().encode(event.data).byteLength > MAX_CLIENT_MESSAGE_BYTES) {
+      await this.closeSession(session, 1009, "Message too large");
+      return;
+    }
+    const line = event.data.endsWith("\n") ? event.data : event.data + "\n";
+    session.writeChain = session.writeChain.then(() => session.writer.write(new TextEncoder().encode(line)));
+    await session.writeChain;
+  }
+
+  async pumpUpstream(session) {
+    const decoder = new TextDecoder();
+    let pending = "";
+    try {
+      while (!session.closed) {
+        const { value, done } = await session.reader.read();
+        if (done) break;
+        pending += decoder.decode(value, { stream: true });
+        if (pending.length > MAX_UPSTREAM_BUFFER_CHARS) throw new Error("Upstream line buffer exceeded limit");
+        let newline;
+        while ((newline = pending.indexOf("\n")) >= 0) {
+          const line = pending.slice(0, newline).trim();
+          pending = pending.slice(newline + 1);
+          if (line && session.server.readyState === WebSocket.OPEN) session.server.send(line);
+        }
+      }
+      if (pending.trim() && session.server.readyState === WebSocket.OPEN) session.server.send(pending.trim());
+      await this.closeSession(session, 1011, "Pool connection ended");
+    } catch {
+      await this.closeSession(session, 1011, "Pool connection failed");
+    }
+  }
+
+  async closeSession(session, code = 1000, reason = "Closed") {
+    if (session.closed) return;
+    session.closed = true;
+    this.sessions.delete(session.id);
+    try { if (session.server.readyState < WebSocket.CLOSING) session.server.close(code, reason); } catch {}
+    try { await session.reader.cancel(); } catch {}
+    try { await session.writer.close(); } catch {}
+    try { await session.upstream.close(); } catch {}
+  }
+}
+
+export default {
+  async fetch(request, env) {
+    const url = new URL(request.url);
+    if (url.pathname !== "/stratum") return new Response("Not found", { status: 404 });
+    if (request.method !== "GET") return new Response("Method not allowed", { status: 405 });
+    const id = env.STRATUM_RELAY.idFromName("mini-miner-shared-relay");
+    return env.STRATUM_RELAY.get(id).fetch(request);
+  }
+};
