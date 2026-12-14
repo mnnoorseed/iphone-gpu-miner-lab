@@ -48,19 +48,22 @@ export class StratumWebSocketClient {
     });
   }
   #handleMessage(raw) {
-    let message;
-    try { message = parseStratumMessage(raw); }
-    catch (error) { this.onState("protocol-error"); this.onNotification({ type: "protocol-error", error }); return; }
-    if (message.kind === "notification") {
-      this.onNotification({ type: "notification", method: message.method, params: message.params });
-      return;
+    const payloads = typeof raw === "string" ? raw.split(/\\r?\\n/).filter(line => line.trim()) : [raw];
+    for (const payload of payloads) {
+      let message;
+      try { message = parseStratumMessage(payload); }
+      catch (error) { this.onState("protocol-error"); this.onNotification({ type: "protocol-error", error }); continue; }
+      if (message.kind === "notification") {
+        this.onNotification({ type: "notification", method: message.method, params: message.params });
+        continue;
+      }
+      const pending = this.pending.get(message.id);
+      if (!pending) { this.onNotification({ type: "unmatched-response", message }); continue; }
+      clearTimeout(pending.timer);
+      this.pending.delete(message.id);
+      if (message.error) pending.reject(new Error("Stratum error: " + JSON.stringify(message.error)));
+      else pending.resolve(message.result);
     }
-    const pending = this.pending.get(message.id);
-    if (!pending) { this.onNotification({ type: "unmatched-response", message }); return; }
-    clearTimeout(pending.timer);
-    this.pending.delete(message.id);
-    if (message.error) pending.reject(new Error("Stratum error: " + JSON.stringify(message.error)));
-    else pending.resolve(message.result);
   }
   request(method, params = []) {
     if (!this.socket || this.socket.readyState !== this.WebSocketImpl.OPEN) return Promise.reject(new Error("Pool socket is not connected"));
