@@ -27,7 +27,7 @@ try {
   });
   const page = await browser.newPage();
   await page.goto("http://127.0.0.1:" + address.port + "/gpu-engine-selftest.html");
-  await page.waitForFunction(() => window.__GPU_TEST_RESULT__ !== undefined, { timeout: 45000 });
+  await page.waitForFunction(() => window.__GPU_TEST_RESULT__ !== undefined, null, { timeout: 45000 });
   const result = await page.evaluate(() => window.__GPU_TEST_RESULT__);
   console.log(JSON.stringify(result, null, 2));
   assert.equal(result.pass, true, "GPU SHA-256d engine failed the Bitcoin genesis vector");
