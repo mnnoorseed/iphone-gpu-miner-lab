@@ -50,7 +50,7 @@ try {
         queueMicrotask(()=>{
           this.emit("message",{data:JSON.stringify({id:req.id,result,error:null})});
           if(req.method==="mining.subscribe"){
-            this.emit("message",{data:JSON.stringify({method:"mining.set_difficulty",params:[1e-12]})});
+            this.emit("message",{data:JSON.stringify({method:"mining.set_difficulty",params:[1e-9]})});
             this.emit("message",{data:JSON.stringify({method:"mining.notify",params:["ci-job","00".repeat(32),"01000000","",[],"20000000","1d00ffff","65abcdef",true]})});
           }
         });
