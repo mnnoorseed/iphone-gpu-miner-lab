@@ -183,3 +183,30 @@ export function appendNonceLE(prefix, nonce) {
   new DataView(header.buffer).setUint32(76, nonce, true);
   return header;
 }
+
+export function compactBitsToTargetHex(bitsHex) {
+  const bytes = decodeHex(bitsHex, "compact nBits", 4);
+  const compact = ((bytes[0] << 24) | (bytes[1] << 16) | (bytes[2] << 8) | bytes[3]) >>> 0;
+  const exponent = compact >>> 24;
+  const mantissa = compact & 0x007fffff;
+  const negative = (compact & 0x00800000) !== 0;
+  if (negative || mantissa === 0 || exponent === 0 || exponent > 34) {
+    throw new StratumProtocolError("Invalid or negative compact target");
+  }
+  let target = BigInt(mantissa);
+  if (exponent <= 3) target >>= 8n * BigInt(3 - exponent);
+  else target <<= 8n * BigInt(exponent - 3);
+  const max = (1n << 256n) - 1n;
+  if (target <= 0n || target > max) throw new StratumProtocolError("Compact target exceeds 256-bit range");
+  return target.toString(16).padStart(64, "0");
+}
+export function hashMeetsTarget(digestBytes, targetHex) {
+  if (!(digestBytes instanceof Uint8Array) || digestBytes.length !== 32) {
+    throw new StratumProtocolError("SHA-256d digest must be 32 bytes");
+  }
+  if (typeof targetHex !== "string" || !/^[0-9a-f]{64}$/i.test(targetHex)) {
+    throw new StratumProtocolError("Target must be a 32-byte big-endian hex integer");
+  }
+  const hashValue = BigInt("0x" + [...digestBytes].reverse().map(b => b.toString(16).padStart(2, "0")).join(""));
+  return hashValue <= BigInt("0x" + targetHex);
+}
