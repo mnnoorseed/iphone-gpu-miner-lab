@@ -101,7 +101,7 @@ export class NonceAllocator {
 const DIFF1_TARGET = 0xffffn << (8n * (0x1dn - 3n));
 function decimalNumberToFraction(value) {
   const text = value.toString().toLowerCase();
-  const match = /^([0-9]+)(?:\\.([0-9]+))?(?:e([+-]?[0-9]+))?$/.exec(text);
+  const match = /^([0-9]+)(?:\.([0-9]+))?(?:e([+-]?[0-9]+))?$/.exec(text);
   if (!match) throw new RangeError("Difficulty cannot be represented as a decimal");
   const fraction = match[2] ?? "";
   const exponent = Number(match[3] ?? 0) - fraction.length;
