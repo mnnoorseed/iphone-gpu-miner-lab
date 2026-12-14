@@ -164,3 +164,16 @@ test("WSS Stratum client handles subscribe, authorize, and batched notifications
 test("WSS client rejects plaintext WebSocket pool URLs", () => {
   assert.throws(() => new StratumWebSocketClient({ url: "ws://pool.example/stratum" }), /secure WebSocket/);
 });
+
+test("Merkle branch chaining uses raw SHA-256d digest bytes", async () => {
+  const coinbase = Uint8Array.from([0xaa, 0xcc, 0xdd, 0xbb]);
+  const branch = new Uint8Array(32).fill(0x11);
+  const first = await sha256dBytes(coinbase);
+  const expected = await sha256dBytes(new Uint8Array([...first, ...branch]));
+  const job = {
+    coinbase1: "aa", coinbase2: "bb", prevhash: "00".repeat(32),
+    merkleBranches: ["11".repeat(32)], version: "20000000", ntime: "65abcdef", nbits: "1d00ffff"
+  };
+  const prefix = await buildBitcoinHeaderPrefix(job, "cc", "dd");
+  assert.deepEqual([...prefix.slice(36, 68)], [...expected]);
+});
