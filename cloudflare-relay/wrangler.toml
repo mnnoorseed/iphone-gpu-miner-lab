@@ -1,0 +1,17 @@
+name = "mini-miner-stratum-relay"
+main = "src/index.js"
+compatibility_date = "2026-12-14"
+
+[[durable_objects.bindings]]
+name = "STRATUM_RELAY"
+class_name = "StratumRelay"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["StratumRelay"]
+
+# Configure these in the Cloudflare dashboard as Worker variables:
+# POOL_HOST = verified mining pool hostname
+# POOL_PORT = verified TLS Stratum TCP port
+# POOL_TLS = "true"
+# ALLOWED_ORIGIN = "https://mnnoorseed.github.io"
