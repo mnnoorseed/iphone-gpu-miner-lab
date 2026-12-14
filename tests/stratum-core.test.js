@@ -153,7 +153,7 @@ test("WSS Stratum client handles subscribe, authorize, and batched notifications
   const batched = [
     { method: "mining.set_difficulty", params: [1] },
     { method: "mining.notify", params: ["j", "00".repeat(32), "aa", "bb", [], "20000000", "1d00ffff", "65abcdef", true] }
-  ].map(x => JSON.stringify(x)).join("\\n");
+  ].map(x => JSON.stringify(x)).join("\n");
   client.socket.emit("message", { data: batched });
   assert.equal(notifications.length, 2);
   assert.equal(notifications[0].method, "mining.set_difficulty");
