@@ -98,3 +98,28 @@ test("CPU target check uses Bitcoin's little-endian uint256 hash interpretation"
   assert.equal(hashMeetsTarget(digest, "00".repeat(31) + "01"), true);
   assert.equal(hashMeetsTarget(digest, "00".repeat(32)), false);
 });
+
+test("Bitcoin genesis block vector validates coinbase, Merkle root, header endianness, and SHA-256d", async () => {
+  const coinbase =
+    "01000000" + "01" + "00".repeat(32) + "ffffffff" +
+    "4d" +
+    "04ffff001d0104455468652054696d65732030332f4a616e2f32303039204368616e63656c6c6f72206f6e206272696e6b206f66207365636f6e64206261696c6f757420666f722062616e6b73" +
+    "ffffffff" + "01" + "00f2052a01000000" +
+    "43" +
+    "4104678afdb0fe5548271967f1a67130b7105cd6a828e03909a67962e0ea1f61deb649f6bc3f4cef38c4f35504e51ec112de5c384df7ba0b8d578a4c702b6bf11d5fac" +
+    "00000000";
+  const job = {
+    coinbase1: coinbase, coinbase2: "", prevhash: "00".repeat(32),
+    merkleBranches: [], version: "00000001", ntime: "495fab29", nbits: "1d00ffff"
+  };
+  const prefix = await buildBitcoinHeaderPrefix(job, "", "");
+  assert.equal([...prefix].map(x => x.toString(16).padStart(2, "0")).join(""),
+    "01000000" + "00".repeat(32) +
+    "3ba3edfd7a7b12b27ac72c3e67768f617fc81bc3888a51323a9fb8aa4b1e5e4a" +
+    "29ab5f49ffff001d");
+  const header = appendNonceLE(prefix, 0x7c2bac1d);
+  assert.equal([...header.slice(76)].map(x => x.toString(16).padStart(2, "0")).join(""), "1dac2b7c");
+  const blockHash = await sha256dBytes(header);
+  assert.equal([...blockHash].map(x => x.toString(16).padStart(2, "0")).join(""),
+    "6fe28c0ab6f1b372c1a6a246ae63f74f931e8365e15a089c68d6190000000000");
+});
