@@ -109,3 +109,77 @@ export function targetHexFromDifficulty(difficulty) {
   if (target > max) target = max;
   return target.toString(16).padStart(64, "0");
 }
+
+
+export function reverseBytes(input) {
+  return Uint8Array.from(input).reverse();
+}
+export function stratumU32ToLittleEndian(hex, label = "Stratum uint32") {
+  return reverseBytes(decodeHex(hex, label, 4));
+}
+// Bitcoin Stratum V1 commonly sends prevhash with each 32-bit word byte-swapped.
+// This converts that wire representation to the 32-byte block-header field.
+export function stratumPrevhashToHeader(hex) {
+  const bytes = decodeHex(hex, "Stratum previous hash", 32);
+  const out = new Uint8Array(32);
+  for (let i = 0; i < 32; i += 4) {
+    out[i] = bytes[i + 3]; out[i + 1] = bytes[i + 2];
+    out[i + 2] = bytes[i + 1]; out[i + 3] = bytes[i];
+  }
+  return out;
+}
+export function concatBytes(...arrays) {
+  const total = arrays.reduce((n, a) => n + a.length, 0);
+  const out = new Uint8Array(total);
+  let offset = 0;
+  for (const array of arrays) { out.set(array, offset); offset += array.length; }
+  return out;
+}
+export async function sha256dBytes(bytes, subtle = globalThis.crypto?.subtle) {
+  if (!subtle) throw new StratumProtocolError("Web Crypto SHA-256 is unavailable");
+  const first = await subtle.digest("SHA-256", bytes);
+  return new Uint8Array(await subtle.digest("SHA-256", first));
+}
+export async function buildBitcoinHeaderPrefix(job, extranonce1, extranonce2, options = {}) {
+  const prevhashFormat = options.prevhashFormat ?? "stratum-word-swapped";
+  const merkleBranchFormat = options.merkleBranchFormat ?? "internal-le";
+  if (prevhashFormat !== "stratum-word-swapped") {
+    throw new StratumProtocolError("Unsupported prevhash byte-order profile");
+  }
+  if (merkleBranchFormat !== "internal-le") {
+    throw new StratumProtocolError("Unsupported merkle-branch byte-order profile");
+  }
+  const coinbase = concatBytes(
+    decodeHex(job.coinbase1, "coinbase1"),
+    decodeHex(extranonce1, "extranonce1"),
+    decodeHex(extranonce2, "extranonce2"),
+    decodeHex(job.coinbase2, "coinbase2")
+  );
+  // Bitcoin's internal uint256 byte representation is the reverse of SHA-256's digest byte order.
+  let merkle = reverseBytes(await sha256dBytes(coinbase));
+  for (const branchHex of job.merkleBranches) {
+    const branch = decodeHex(branchHex, "merkle branch", 32);
+    merkle = reverseBytes(await sha256dBytes(concatBytes(merkle, branch)));
+  }
+  const prefix = concatBytes(
+    stratumU32ToLittleEndian(job.version, "version"),
+    stratumPrevhashToHeader(job.prevhash),
+    merkle,
+    stratumU32ToLittleEndian(job.ntime, "nTime"),
+    stratumU32ToLittleEndian(job.nbits, "nBits")
+  );
+  if (prefix.length !== 76) throw new StratumProtocolError("Assembled Bitcoin header prefix is not 76 bytes");
+  return prefix;
+}
+export function appendNonceLE(prefix, nonce) {
+  if (!(prefix instanceof Uint8Array) || prefix.length !== 76) {
+    throw new StratumProtocolError("Header prefix must be exactly 76 bytes");
+  }
+  if (!Number.isInteger(nonce) || nonce < 0 || nonce > 0xffffffff) {
+    throw new RangeError("Nonce must be an unsigned 32-bit integer");
+  }
+  const header = new Uint8Array(80);
+  header.set(prefix);
+  new DataView(header.buffer).setUint32(76, nonce, true);
+  return header;
+}
