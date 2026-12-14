@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#101827"><title>SHA-256d Reference Benchmark</title>
+<style>
+:root{color-scheme:dark}*{box-sizing:border-box}body{margin:0;background:#101827;color:#e8eef7;font:16px -apple-system,BlinkMacSystemFont,Segoe UI,sans-serif;padding:22px;max-width:760px;margin:auto}
+h1{font-size:26px;margin:8px 0}p{color:#b7c4d6;line-height:1.5}.card{background:#1a2638;border:1px solid #30415a;border-radius:14px;padding:16px;margin:14px 0}
+button{width:100%;padding:15px;border:0;border-radius:10px;background:#4f8cff;color:white;font-size:17px;font-weight:700}button:disabled{opacity:.5}
+.metric{font-size:28px;font-weight:750;font-variant-numeric:tabular-nums}.muted{color:#9eacc0;font-size:13px}.ok{color:#6ee7a2}.warn{color:#ffd27a}pre{white-space:pre-wrap;word-break:break-word;background:#0b1220;padding:12px;border-radius:8px;font-size:12px}
+</style></head><body>
+<h1>SHA-256d Reference Benchmark</h1>
+<p>Measures sequential double-SHA-256 throughput using the browser's Web Crypto API. This is a cryptographic CPU/browser baseline, <b>not a GPU benchmark and not cryptocurrency mining</b>.</p>
+<div class="card"><div class="muted">Environment</div><div id="env">Checking…</div><div class="muted" style="margin-top:10px">Secure Web Crypto</div><div id="support">Checking…</div></div>
+<div class="card"><div class="muted">Elapsed time</div><div class="metric" id="elapsed">0.0 s</div><div class="muted">Completed double hashes</div><div class="metric" id="count">0</div><div class="muted">Throughput</div><div class="metric" id="rate">—</div><div class="muted">hashes / second</div></div>
+<button id="run">Run 20-second SHA-256d test</button>
+<div class="card"><div class="muted">Test status</div><div id="status">Ready</div><p class="muted">Each operation hashes an 80-byte test header, then hashes the 32-byte first digest. A changing nonce prevents repeating an identical input.</p></div>
+<div class="card"><button id="save" disabled>Save result on this phone</button><div style="height:10px"></div><button id="export" disabled>Export saved results (JSON)</button></div>
+<div class="card"><div class="muted">Saved results</div><pre id="saved">No saved results yet.</pre></div>
+<script>
+(()=> {
+ const $=id=>document.getElementById(id), key='sha256d_reference_results_v1';
+ const supported=!!(window.isSecureContext&&window.crypto&&crypto.subtle);
+ $('env').textContent=navigator.userAgent;
+ $('support').innerHTML=supported?'<span class="ok">Available</span>':'<span class="warn">Unavailable: open this page over HTTPS in Safari</span>';
+ let latest=null, running=false;
+ const load=()=>{try{return JSON.parse(localStorage.getItem(key)||'[]')}catch(e){return []}};
+ const show=()=>{$('saved').textContent=JSON.stringify(load(),null,2);$('export').disabled=load().length===0};show();
+ const u32=(v)=>new Uint8Array(new Uint32Array([v]).buffer);
+ async function doubleHash(header){const first=await crypto.subtle.digest('SHA-256',header);return crypto.subtle.digest('SHA-256',first)}
+ $('run').onclick=async()=>{
+  if(!supported||running)return; running=true;$('run').disabled=true;$('save').disabled=true;
+  $('status').textContent='Running…';$('count').textContent='0';$('rate').textContent='—';
+  const duration=20000, start=performance.now();let n=0;const header=new Uint8Array(80);
+  for(let i=0;i<76;i++)header[i]=(i*37+11)&255;
+  try{
+   while(performance.now()-start<duration){
+    new DataView(header.buffer).setUint32(76,n>>>0,true);
+    await doubleHash(header);n++;
+    if((n&31)===0){const t=performance.now()-start;$('elapsed').textContent=(t/1000).toFixed(1)+' s';$('count').textContent=n.toLocaleString();$('rate').textContent=(n/(t/1000)).toFixed(1);await new Promise(r=>setTimeout(r,0))}
+   }
+   const ms=performance.now()-start;
+   latest={test:'SHA-256d Web Crypto reference',timestamp:new Date().toISOString(),userAgent:navigator.userAgent,secureContext:isSecureContext,duration_ms:Math.round(ms),double_hashes:n,hashes_per_second:Number((n/(ms/1000)).toFixed(2)),engine:'Web Crypto subtle.digest; sequential; SHA-256(SHA-256(80-byte header with changing nonce))',gpu_acceleration:'Not directly controlled or verified',mining:'No pool connection; no shares; no coins'};
+   $('elapsed').textContent=(ms/1000).toFixed(1)+' s';$('count').textContent=n.toLocaleString();$('rate').textContent=latest.hashes_per_second.toLocaleString();$('status').innerHTML='<span class="ok">Completed</span>'; $('save').disabled=false;
+  }catch(e){$('status').textContent='Error: '+e.message}
+  finally{running=false;$('run').disabled=!supported}
+ };
+ $('save').onclick=()=>{if(!latest)return;const a=load();a.push(latest);localStorage.setItem(key,JSON.stringify(a));show();$('status').textContent='Result saved locally.'};
+ $('export').onclick=()=>{const blob=new Blob([JSON.stringify(load(),null,2)],{type:'application/json'});const url=URL.createObjectURL(blob);const a=document.createElement('a');a.href=url;a.download='sha256d-reference-results.json';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000)};
+})();
+</script></body></html>
