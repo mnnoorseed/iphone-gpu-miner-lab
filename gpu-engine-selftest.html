@@ -1,0 +1,28 @@
+<!doctype html><html><head><meta charset="utf-8"><title>GPU engine CI self-test</title></head><body><pre id="result">running</pre><script type="module">
+import {GpuSha256dEngine} from "./gpu-sha256d-engine.js";
+const hex=b=>Array.from(b,x=>x.toString(16).padStart(2,"0")).join("");
+const fromHex=s=>Uint8Array.from(s.match(/../g),x=>parseInt(x,16));
+(async()=>{
+ let engine;
+ try{
+  engine=new GpuSha256dEngine({width:16,height:16});
+  const prefix=fromHex("01000000"+"00".repeat(32)+"3ba3edfd7a7b12b27ac72c3e67768f617fc81bc3888a51323a9fb8aa4b1e5e4a"+"29ab5f49ffff001d");
+  const nonce=0x7c2bac1d,expected="6fe28c0ab6f1b372c1a6a246ae63f74f931e8365e15a089c68d6190000000000";
+  engine.setHeaderPrefix(prefix);
+  engine.setTarget("00000000ffff0000000000000000000000000000000000000000000000000000");
+  engine.dispatch(nonce);engine.gl.finish();engine.readback();
+  const actual=hex(engine.getDigest(0)),powTargetPass=engine.getHit(0),nonceEcho=engine.getNonce(0);
+  const header=new Uint8Array(80);header.set(prefix);new DataView(header.buffer).setUint32(76,nonce,true);
+  const first=await crypto.subtle.digest("SHA-256",header);
+  const cpu=hex(new Uint8Array(await crypto.subtle.digest("SHA-256",first)));
+  const exactTarget=hex(Uint8Array.from(fromHex(expected)).reverse());
+  engine.setTarget(exactTarget);engine.dispatch(nonce);engine.gl.finish();engine.readback();const exactAccepted=engine.getHit(0);
+  engine.setTarget((BigInt("0x"+exactTarget)-1n).toString(16).padStart(64,"0"));
+  engine.dispatch(nonce);engine.gl.finish();engine.readback();const oneBelowRejected=!engine.getHit(0);
+  const pass=actual===expected&&cpu===expected&&powTargetPass&&nonceEcho===nonce&&exactAccepted&&oneBelowRejected;
+  window.__GPU_TEST_RESULT__={pass,renderer:engine.renderer,actual,cpu,expected,powTargetPass,nonceEcho:"0x"+nonceEcho.toString(16),exactAccepted,oneBelowRejected};
+  document.getElementById("result").textContent=JSON.stringify(window.__GPU_TEST_RESULT__,null,2);
+ }catch(e){window.__GPU_TEST_RESULT__={pass:false,error:e.stack||e.message};document.getElementById("result").textContent=JSON.stringify(window.__GPU_TEST_RESULT__,null,2);}
+ finally{engine?.dispose();}
+})();
+</script></body></html>
