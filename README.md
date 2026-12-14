@@ -7,7 +7,7 @@ An experimental, browser-based mining research project for legacy iPhones. The g
 - [Original GPU shader benchmark](./) — synthetic graphics workload, not cryptocurrency hashing.
 - [SHA-256d Web Crypto reference](./sha256d-reference.html) — sequential CPU/browser baseline.
 - [WebGL2 integer capability preflight](./gpu-capability.html) — checks WebGL2 integer shader and framebuffer support.
-- [GPU SHA-256d lab](./gpu-sha256d-lab.html) — experimental GPU SHA-256d kernel, CPU digest cross-check, target-comparison boundary test, and short throughput benchmark.
+- [GPU SHA-256d lab](./gpu-sha256d-lab.html) — experimental GPU SHA-256d kernel, CPU digest cross-check, canonical Bitcoin genesis vector, target-comparison boundary test, device diagnostics, and short throughput benchmark.
 - [GPU engine self-test](./gpu-engine-selftest.html) — canonical Bitcoin genesis header vector for WebGL2 runtime verification.
 - [Miner console](./miner-console.html) — integrated GPU validation, WSS Stratum connection, job assembly, share-target scanning, CPU verification of candidate shares, and pool submission.
 - [Stratum core tests](./stratum-core-tests.html) — browser unit tests for protocol parsing, share formatting, nonce allocation, and target conversion. GitHub Actions runs Node unit tests, syntax checks, a headless WebGL2 genesis-vector test, and an end-to-end mock-pool accepted-share test on every push.
@@ -56,4 +56,4 @@ Safari cannot open a conventional Stratum TCP socket. A browser miner therefore 
 
 ## Test instructions
 
-Open pages through GitHub Pages over HTTPS. Run the GPU SHA-256d validation on each iPhone separately and retain the complete JSON output with the device model and iOS version. Run the Stratum core tests independently; they do not contact a pool.
+Open pages through GitHub Pages over HTTPS. Run the GPU SHA-256d lab on each iPhone separately, allow its three-second benchmark to finish, and retain the complete JSON output. The output includes browser/device diagnostics; label each result with the phone model manually if Safari does not expose it. Run the Stratum core tests independently; they do not contact a pool.
