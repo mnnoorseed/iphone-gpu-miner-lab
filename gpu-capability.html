@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#101827"><title>GPU Capability Check</title>
+<style>
+:root{color-scheme:dark}body{margin:0;padding:22px;max-width:720px;margin:auto;background:#101827;color:#e8eef7;font:16px -apple-system,BlinkMacSystemFont,Segoe UI,sans-serif}h1{font-size:25px}.card{background:#1a2638;border:1px solid #30415a;border-radius:13px;padding:15px;margin:13px 0}.muted{color:#aebbd0;font-size:13px;line-height:1.5}.good{color:#6ee7a2}.bad{color:#ff9b9b}pre{white-space:pre-wrap;word-break:break-word;font-size:12px;background:#0b1220;padding:10px;border-radius:8px}button{width:100%;padding:14px;border:0;border-radius:9px;background:#4f8cff;color:white;font-weight:700;font-size:16px}
+</style></head><body>
+<h1>GPU Capability Check</h1>
+<p class="muted">Preflight check for the next stage: a WebGL2 integer-arithmetic SHA-256d kernel. This page does not hash cryptocurrency blocks or mine coins.</p>
+<div class="card"><div class="muted">WebGL2</div><div id="webgl">Checking…</div><div class="muted" style="margin-top:10px">GPU renderer</div><div id="renderer">—</div></div>
+<div class="card"><div class="muted">Integer framebuffer</div><div id="fbo">Not tested</div><div class="muted" style="margin-top:10px">32-bit unsigned integer shader arithmetic</div><div id="integer">Not tested</div></div>
+<div class="card"><div class="muted">Test details</div><pre id="details">Waiting…</pre></div>
+<button id="run">Run capability test</button>
+<script>
+(function(){
+const $=id=>document.getElementById(id);
+$('run').onclick=function(){
+ const c=document.createElement('canvas');c.width=4;c.height=1;
+ const gl=c.getContext('webgl2',{antialias:false});
+ if(!gl){$('webgl').innerHTML='<span class="bad">Unavailable</span>';$('details').textContent='This browser does not expose WebGL2. A WebGL2 GPU hashing path cannot run here.';return}
+ $('webgl').innerHTML='<span class="good">Available</span>';
+ const dbg=gl.getExtension('WEBGL_debug_renderer_info');
+ $('renderer').textContent=dbg?gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL):gl.getParameter(gl.RENDERER);
+ const vs=gl.createShader(gl.VERTEX_SHADER);gl.shaderSource(vs,'#version 300 es\nvoid main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.0-1.0,0,1);}');gl.compileShader(vs);
+ const fs=gl.createShader(gl.FRAGMENT_SHADER);gl.shaderSource(fs,'#version 300 es\nprecision highp int;\nlayout(location=0) out uvec4 color;\nvoid main(){uint x=uint(gl_FragCoord.x)+0x9e3779b9u; x^=x>>16u; x*=0x7feb352du; x^=x>>15u; color=uvec4(x,x+1u,x+2u,x+3u);}');gl.compileShader(fs);
+ if(!gl.getShaderParameter(vs,gl.COMPILE_STATUS)||!gl.getShaderParameter(fs,gl.COMPILE_STATUS)){
+  $('integer').innerHTML='<span class="bad">Shader compilation failed</span>';$('details').textContent=gl.getShaderInfoLog(fs)||gl.getShaderInfoLog(vs);return
+ }
+ const p=gl.createProgram();gl.attachShader(p,vs);gl.attachShader(p,fs);gl.linkProgram(p);
+ if(!gl.getProgramParameter(p,gl.LINK_STATUS)){$('integer').innerHTML='<span class="bad">Program link failed</span>';$('details').textContent=gl.getProgramInfoLog(p);return}
+ const t=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,t);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA32UI,4,1,0,gl.RGBA_INTEGER,gl.UNSIGNED_INT,null);
+ const f=gl.createFramebuffer();gl.bindFramebuffer(gl.FRAMEBUFFER,f);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,t,0);
+ const status=gl.checkFramebufferStatus(gl.FRAMEBUFFER);
+ if(status!==gl.FRAMEBUFFER_COMPLETE){$('fbo').innerHTML='<span class="bad">Unsupported</span>';$('details').textContent='RGBA32UI framebuffer incomplete: 0x'+status.toString(16);return}
+ $('fbo').innerHTML='<span class="good">Available</span>';
+ gl.useProgram(p);gl.viewport(0,0,4,1);gl.drawArrays(gl.TRIANGLES,0,3);
+ const out=new Uint32Array(16);gl.readPixels(0,0,4,1,gl.RGBA_INTEGER,gl.UNSIGNED_INT,out);
+ const err=gl.getError();
+ if(err!==gl.NO_ERROR){$('integer').innerHTML='<span class="bad">Readback failed</span>';$('details').textContent='WebGL error: 0x'+err.toString(16);return}
+ $('integer').innerHTML='<span class="good">Available</span>';
+ $('details').textContent=JSON.stringify({webglVersion:gl.getParameter(gl.VERSION),glslVersion:gl.getParameter(gl.SHADING_LANGUAGE_VERSION),renderer:$('renderer').textContent,integerFramebuffer:'RGBA32UI',integerReadback:'RGBA_INTEGER / UNSIGNED_INT',sampleOutput:Array.from(out.slice(0,8)),result:'Preflight passed. This confirms required WebGL2 integer primitives only; SHA-256d GPU kernel still requires separate implementation and digest validation.'},null,2);
+};
+$('run').click();
+})();
+</script></body></html>
