@@ -18,6 +18,10 @@ export class StratumRelay {
     if (!this.env.ALLOWED_ORIGIN || origin !== this.env.ALLOWED_ORIGIN) {
       return new Response("Origin not allowed", { status: 403 });
     }
+    const requestUrl = new URL(request.url);
+    if (!this.env.RELAY_TOKEN || requestUrl.searchParams.get("token") !== this.env.RELAY_TOKEN) {
+      return new Response("Relay token required", { status: 401 });
+    }
     if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") {
       return new Response("WebSocket upgrade required", { status: 426 });
     }
@@ -26,6 +30,10 @@ export class StratumRelay {
     }
     const host = this.env.POOL_HOST;
     const port = Number(this.env.POOL_PORT);
+    const useTls = this.env.POOL_TLS === "true";
+    if (!useTls && this.env.ALLOW_PLAINTEXT_POOL !== "true") {
+      return new Response("Plaintext upstream requires explicit ALLOW_PLAINTEXT_POOL=true", { status: 503 });
+    }
     if (!host || !Number.isInteger(port) || port < 1 || port > 65535) {
       return new Response("Pool endpoint is not configured", { status: 503 });
     }
@@ -35,7 +43,7 @@ export class StratumRelay {
     try {
       upstream = connect(
         { hostname: host, port },
-        { secureTransport: this.env.POOL_TLS === "true" ? "on" : "off", allowHalfOpen: true }
+        { secureTransport: useTls ? "on" : "off", allowHalfOpen: true }
       );
       await upstream.opened;
     } catch (error) {
