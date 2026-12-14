@@ -49,6 +49,13 @@ export class StratumRelay extends DurableObject {
       );
       await upstream.opened;
     } catch (error) {
+      console.error("[stratum-relay] upstream connect failed", {
+        host,
+        port,
+        tls: useTls,
+        errorName: error?.name ?? "Error",
+        errorMessage: String(error?.message ?? error)
+      });
       this.pendingSessions--;
       try { await upstream?.close(); } catch {}
       return new Response("Could not connect to configured pool", { status: 502 });
