@@ -24,6 +24,25 @@ An experimental, browser-based mining research project for legacy iPhones. The g
 - Browser WSS transport and miner console: implemented. The console can subscribe, authorize, assemble Bitcoin-style jobs, scan nonces, CPU-verify GPU candidates, and submit shares. Automated CI verifies this flow against a mock pool; live pool compatibility and accepted shares from an actual pool remain outstanding.
 - Live pool selection, pool connection, accepted-share verification against a real server, and payout confirmation: not complete.
 
+## Candidate live pool (not yet connected)
+
+The current candidate is BCMonster Bitcoin Cash (BCH), using its documented Stratum V1 pool-mode lottery port:
+
+- Host: `bcmonster.com`
+- Port: `9984` (BCH pool mode; `9994` is the corresponding solo port)
+- Advertised difficulty tier: ESP32 / lottery low-difficulty lane; the pool documents a starting difficulty of 0.001 for its lottery ports.
+- Worker username: a BCH CashAddr payout address, optionally followed by `.iphone6s` or `.iphone7`.
+- Password: `x` for pool mode.
+- Published pool fee: 1.5%; published BCH minimum payout: 0.001 BCH.
+- The pool documents TLS only for BCH Pro/Elite ports, not the low-difficulty lottery port. The relay would therefore need an explicitly approved plaintext upstream for port 9984. Browser-to-relay remains WSS, but relay-to-pool traffic would not be encrypted; this is a hashrate-redirection/tampering risk, not a reason to ever disclose a wallet private key.
+
+This is a documented candidate, **not a verified live connection**. The pool endpoint, port availability, regional restrictions, current pool operation, and its actual job/share compatibility must be checked before use. Its website and FAQ are the source of the port, mode, difficulty, fee, payout and TLS details:
+- https://bcmonster.com/bitcoin-cash-mining-pool.html
+- https://bcmonster.com/nerdminer-pool.html
+- https://bcmonster.com/faq.html
+
+Do not configure the relay until the physical-device benchmark establishes that the share interval is practical and the operator accepts the plaintext-upstream limitation.
+
 ## Critical browser limitation
 
 Safari cannot open a conventional Stratum TCP socket. A browser miner therefore needs a pool that explicitly supports WSS or a trusted TCP-to-WebSocket relay. Do not assume an ordinary `stratum+tcp://` pool URL will work in a browser. Any relay introduces another service and trust boundary.
