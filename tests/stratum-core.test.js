@@ -61,7 +61,7 @@ test("difficulty one maps to the canonical Bitcoin difficulty-one target", () =>
   assert.throws(() => targetHexFromDifficulty(0), /positive finite/);
   assert.equal(targetHexFromDifficulty(0.5), (BigInt("0x" + "00000000ffff0000000000000000000000000000000000000000000000000000") * 2n).toString(16).padStart(64, "0"));
   assert.equal(targetHexFromDifficulty(1e-12), "f".repeat(64), "very low difficulty must clamp to uint256 max without underflow");
-  assert.equal(targetHexFromDifficulty(1e12), "1", "very high difficulty must clamp to the minimum positive target");
+  assert.equal(targetHexFromDifficulty(1e300), "1", "very high difficulty must clamp to the minimum positive target");
 });
 
 test("Stratum Bitcoin header field byte-order helpers", () => {
