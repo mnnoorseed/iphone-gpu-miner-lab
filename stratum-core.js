@@ -99,14 +99,27 @@ export class NonceAllocator {
   }
 }
 const DIFF1_TARGET = 0xffffn << (8n * (0x1dn - 3n));
+function decimalNumberToFraction(value) {
+  const text = value.toString().toLowerCase();
+  const match = /^([0-9]+)(?:\\.([0-9]+))?(?:e([+-]?[0-9]+))?$/.exec(text);
+  if (!match) throw new RangeError("Difficulty cannot be represented as a decimal");
+  const fraction = match[2] ?? "";
+  const exponent = Number(match[3] ?? 0) - fraction.length;
+  let numerator = BigInt(match[1] + fraction);
+  let denominator = 1n;
+  if (exponent >= 0) numerator *= 10n ** BigInt(exponent);
+  else denominator = 10n ** BigInt(-exponent);
+  return { numerator, denominator };
+}
 export function targetHexFromDifficulty(difficulty) {
   if (typeof difficulty !== "number" || !Number.isFinite(difficulty) || difficulty <= 0) {
     throw new RangeError("Difficulty must be a positive finite number");
   }
-  const scaled = BigInt(Math.max(1, Math.floor(difficulty * 1_000_000_000)));
-  let target = (DIFF1_TARGET * 1_000_000_000n) / scaled;
+  const { numerator, denominator } = decimalNumberToFraction(difficulty);
+  let target = (DIFF1_TARGET * denominator) / numerator;
   const max = (1n << 256n) - 1n;
   if (target > max) target = max;
+  if (target < 1n) target = 1n;
   return target.toString(16).padStart(64, "0");
 }
 
