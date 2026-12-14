@@ -1,19 +1,25 @@
 # iPhone GPU Miner Lab
 
-An educational benchmarking project for testing legacy iPhone browser and GPU capabilities.
+An educational experiment for measuring legacy iPhone browser, cryptographic, and GPU capabilities.
 
-## Benchmarks
+## Project pages
 
-- [GPU shader benchmark](./) — open the GitHub Pages homepage.
-- [SHA-256d reference benchmark](./sha256d-reference.html) — sequential double-SHA-256 using the browser Web Crypto API.
+- [GPU shader benchmark](./)
+- [SHA-256d Web Crypto reference](./sha256d-reference.html) — sequential double-SHA-256 baseline.
+- [WebGL2 integer capability preflight](./gpu-capability.html) — checks WebGL2, 32-bit integer shader operations, and integer framebuffer readback.
 
-## Important scope notes
+## Current status
 
-- The SHA-256d reference test is a browser cryptography baseline. It does not directly measure GPU throughput, and browser implementations may use platform acceleration internally.
-- Neither benchmark connects to a mining pool, submits proof-of-work shares, or earns cryptocurrency.
-- The next engineering stage is a separate WebGL2 SHA-256 kernel experiment, followed by correctness checks against known SHA-256 test vectors before any performance claims.
-- Keep test sessions short, monitor device heat, and stop if the phone becomes unusually hot or displays a temperature warning.
+- Generic shader benchmark: completed by user.
+- SHA-256d Web Crypto reference: implemented; awaiting device measurements.
+- WebGL2 integer preflight: implemented; awaiting device test.
+- Full GPU SHA-256d kernel: not yet implemented or validated.
+- Pool protocol, job handling, share submission, and accepted-share verification: not implemented.
 
-## Run
+## Important limitations
 
-Open the project through GitHub Pages over HTTPS. On the SHA-256d page, run the 20-second test three times with cooling intervals, save each result, then export the JSON file for analysis.
+No current page connects to a mining pool, submits proof-of-work shares, or earns cryptocurrency. A browser benchmark is not a miner. A mining-ready release requires a validated algorithm implementation, correct target comparison, safe pool protocol handling, and verified accepted shares. Never enter a wallet seed phrase or private key into this project.
+
+## Test instructions
+
+Open pages through GitHub Pages over HTTPS. Run short tests with cooling intervals. Stop if a phone becomes unusually hot, displays a temperature warning, or behaves abnormally. Export JSON results and retain them with device model and iOS version when known.
