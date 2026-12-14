@@ -22,7 +22,7 @@ import {parseDifficulty,parseExtranonce,parseNotify,buildBitcoinHeaderPrefix,tar
 const $=id=>document.getElementById(id);
 let gpu=null,pool=null,validated=false,connected=false,authorized=false,running=false;
 let job=null,jobGeneration=0,headerPrefix=null,extranonce1=null,extranonce2Size=0,extranonce2="",shareTarget=null,blockTarget=null;
-let hashes=0,accepted=0,rejected=0,hashrate=0;
+let hashes=0,accepted=0,rejected=0,hashrate=0,submitRequestId=100;
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 const toHex=b=>Array.from(b,x=>x.toString(16).padStart(2,"0")).join("");
 function log(s){const el=$("log");el.textContent=(el.textContent+"\n"+new Date().toLocaleTimeString()+" "+s).split("\n").slice(-60).join("\n");el.scrollTop=el.scrollHeight;}
@@ -116,7 +116,7 @@ async function mine(){
     if(currentGen!==jobGeneration)continue; // A new pool job arrived during CPU verification.
     if(toHex(digest)!==toHex(hit.digest)||!hashMeetsTarget(digest,shareTarget)){rejected++;continue;}
     if(blockTarget&&hashMeetsTarget(digest,blockTarget))log("Block-target candidate; submitting.");
-    const result=await pool.submit(0,$("worker").value.trim(),currentJob.jobId,currentExtra,currentJob.ntime,hit.nonce.toString(16).padStart(8,"0"));
+    const result=await pool.submit(submitRequestId++,$("worker").value.trim(),currentJob.jobId,currentExtra,currentJob.ntime,hit.nonce.toString(16).padStart(8,"0"));
     if(result===true){accepted++;log("Share accepted: "+hit.nonce.toString(16).padStart(8,"0"));}
     else{rejected++;log("Share rejected by pool.");}
    }catch(err){rejected++;log("Share error: "+err.message);}
