@@ -1,11 +1,11 @@
 // WebGL2 SHA-256d engine. Each fragment hashes one 80-byte header with a distinct nonce.
 const K=[0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2];
 const shaderK=K.map(v=>'0x'+v.toString(16)+'u').join(',');
-const FRAGMENT = \`#version 300 es
+const FRAGMENT = `#version 300 es
 precision highp float; precision highp int;
 uniform uint uHeader[19]; uniform uint uBaseNonce; uniform uint uWidth; uniform uint uTarget[8];
 layout(location=0) out uvec4 out0; layout(location=1) out uvec4 out1; layout(location=2) out uvec4 out2;
-const uint K[64]=uint[64](\${shaderK});
+const uint K[64]=uint[64](${shaderK});
 uint rr(uint x,uint n){return (x>>n)|(x<<(32u-n));}
 void compress(inout uint h[8],uint block[16]){
  uint w[64]; for(int i=0;i<16;i++)w[i]=block[i];
@@ -25,9 +25,9 @@ void main(){
  uint digest[8]=uint[8](0x6a09e667u,0xbb67ae85u,0x3c6ef372u,0xa54ff53au,0x510e527fu,0x9b05688cu,0x1f83d9abu,0x5be0cd19u);compress(digest,third);
  bool hit=true;for(int i=0;i<8;i++){uint v=digest[7-i];uint hv=((v&0x000000ffu)<<24u)|((v&0x0000ff00u)<<8u)|((v&0x00ff0000u)>>8u)|((v&0xff000000u)>>24u);if(hv<uTarget[i])break;if(hv>uTarget[i]){hit=false;break;}}
  out0=uvec4(digest[0],digest[1],digest[2],digest[3]);out1=uvec4(digest[4],digest[5],digest[6],digest[7]);out2=uvec4(hit?1u:0u,nonce,0u,0u);
-}\`;
-const VERTEX = \`#version 300 es
-void main(){vec2 p=vec2(float((gl_VertexID<<1)&2),float(gl_VertexID&2));gl_Position=vec4(p*2.0-1.0,0.0,1.0);}\`;
+}`;
+const VERTEX = `#version 300 es
+void main(){vec2 p=vec2(float((gl_VertexID<<1)&2),float(gl_VertexID&2));gl_Position=vec4(p*2.0-1.0,0.0,1.0);}`;
 
 function bytesToWords(bytes) {
   if (!(bytes instanceof Uint8Array) || bytes.length !== 76) throw new TypeError("Header prefix must be 76 bytes");
