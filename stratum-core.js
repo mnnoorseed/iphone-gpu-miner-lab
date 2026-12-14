@@ -155,11 +155,11 @@ export async function buildBitcoinHeaderPrefix(job, extranonce1, extranonce2, op
     decodeHex(extranonce2, "extranonce2"),
     decodeHex(job.coinbase2, "coinbase2")
   );
-  // Bitcoin's internal uint256 byte representation is the reverse of SHA-256's digest byte order.
-  let merkle = reverseBytes(await sha256dBytes(coinbase));
+  // SHA-256d's raw 32-byte digest is the internal byte order used by Bitcoin's Merkle tree and header.
+  let merkle = await sha256dBytes(coinbase);
   for (const branchHex of job.merkleBranches) {
     const branch = decodeHex(branchHex, "merkle branch", 32);
-    merkle = reverseBytes(await sha256dBytes(concatBytes(merkle, branch)));
+    merkle = await sha256dBytes(concatBytes(merkle, branch));
   }
   const prefix = concatBytes(
     stratumU32ToLittleEndian(job.version, "version"),
