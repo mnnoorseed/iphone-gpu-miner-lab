@@ -49,6 +49,23 @@ async function validateGpu(){
 }
 try{gpu=new GpuSha256dEngine({width:16,height:16});gpu.setTarget("f".repeat(64));$("engine").textContent="WebGL2 shader ready";$("engine").className="good";$("renderer").textContent="Renderer: "+gpu.renderer+" | batch "+gpu.count;$("validate").disabled=false;}
 catch(e){$("engine").textContent="Unavailable: "+e.message;$("engine").className="bad";log(e.message);}
+if(gpu){
+ gpu.canvas.addEventListener("webglcontextlost",event=>{
+  event.preventDefault();
+  validated=false;stop();
+  try{pool?.close();}catch{}
+  pool=null;connected=false;authorized=false;
+  $("validation").innerHTML='<span class="bad">GPU context lost. Mining disabled; reload the page and re-run validation.</span>';
+  $("conn").textContent="Disconnected after GPU context loss";
+  log("GPU context lost; mining stopped and pool disconnected.");update();
+ });
+}
+document.addEventListener("visibilitychange",()=>{
+ if(document.hidden&&running){
+  stop();
+  log("Page hidden; mining paused for iOS thermal and background safety. Reopen the page and restart manually.");
+ }
+});
 $("validate").addEventListener("click",async()=>{ $("validate").disabled=true;try{await validateGpu();}catch(e){$("validation").textContent="Validation error: "+e.message;log(e.message);}finally{$("validate").disabled=false;update();}});
 async function rebuild(){
  if(!job||extranonce1===null||!extranonce2Size)return;
