@@ -3,7 +3,8 @@ import assert from "node:assert/strict";
 import {
   decodeHex, parseStratumMessage, parseDifficulty, parseExtranonce,
   parseNotify, createSubmitRequest, serializeRequest, NonceAllocator,
-  targetHexFromDifficulty
+  targetHexFromDifficulty, stratumPrevhashToHeader, stratumU32ToLittleEndian,
+  buildBitcoinHeaderPrefix, appendNonceLE, reverseBytes, sha256dBytes
 } from "../stratum-core.js";
 
 test("hex decoder accepts valid input and enforces byte count", () => {
@@ -56,4 +57,31 @@ test("difficulty one maps to the canonical Bitcoin difficulty-one target", () =>
     "00000000ffff0000000000000000000000000000000000000000000000000000");
   assert.ok(BigInt("0x" + targetHexFromDifficulty(2)) < BigInt("0x" + targetHexFromDifficulty(1)));
   assert.throws(() => targetHexFromDifficulty(0), /positive finite/);
+});
+
+test("Stratum Bitcoin header field byte-order helpers", () => {
+  assert.deepEqual([...stratumU32ToLittleEndian("20000000")], [0, 0, 0, 32]);
+  const input = Array.from({ length: 32 }, (_, i) => i.toString(16).padStart(2, "0")).join("");
+  const expected = [];
+  for (let i = 0; i < 32; i += 4) expected.push(i + 3, i + 2, i + 1, i);
+  assert.deepEqual([...stratumPrevhashToHeader(input)], expected);
+});
+
+test("Bitcoin Stratum job assembler creates an 80-byte header", async () => {
+  const job = {
+    coinbase1: "aa", coinbase2: "bb",
+    prevhash: Array.from({ length: 32 }, (_, i) => i.toString(16).padStart(2, "0")).join(""),
+    merkleBranches: [], version: "20000000", ntime: "65abcdef", nbits: "1d00ffff"
+  };
+  const prefix = await buildBitcoinHeaderPrefix(job, "cc", "dd");
+  assert.equal(prefix.length, 76);
+  assert.deepEqual([...prefix.slice(0, 4)], [0, 0, 0, 32]);
+  assert.deepEqual([...prefix.slice(4, 8)], [3, 2, 1, 0]);
+  assert.deepEqual([...prefix.slice(68, 72)], [0xef, 0xcd, 0xab, 0x65]);
+  assert.deepEqual([...prefix.slice(72, 76)], [0xff, 0xff, 0, 0x1d]);
+  const expectedMerkle = reverseBytes(await sha256dBytes(Uint8Array.from([0xaa, 0xcc, 0xdd, 0xbb])));
+  assert.deepEqual([...prefix.slice(36, 68)], [...expectedMerkle]);
+  const header = appendNonceLE(prefix, 0x12345678);
+  assert.equal(header.length, 80);
+  assert.equal(new DataView(header.buffer).getUint32(76, true), 0x12345678);
 });
