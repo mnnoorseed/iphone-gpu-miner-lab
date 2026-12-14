@@ -15,6 +15,21 @@ Set these in Cloudflare Workers & Pages → the Worker → Settings → Variable
 
 The browser connects to `wss://YOUR-WORKER.workers.dev/stratum?token=YOUR_TOKEN`. The token is checked by the Worker and is not sent to the mining pool.
 
+### Current BCH test candidate (only after device benchmark)
+
+If the low-difficulty BCMonster BCH pool is still accepting connections when you are ready to test, its published pool-mode lottery port is configured as:
+
+```text
+POOL_HOST=bcmonster.com
+POOL_PORT=9984
+POOL_TLS=false
+ALLOW_PLAINTEXT_POOL=true
+ALLOWED_ORIGIN=https://mnnoorseed.github.io
+RELAY_TOKEN=<your own long random secret>
+```
+
+This port is not TLS-enabled in the pool's published documentation. The explicit plaintext opt-in is therefore required. The pool's corresponding `9994` port is solo mode; do not use it for this PPLNS pool test. Verify the pool's current status and port details again before deployment.
+
 ## Upstream encryption
 
 Use a pool's TLS port whenever one exists. Some pools expose ultra-low-difficulty hobby ports only over plaintext TCP. In that case, the Worker-to-pool leg is not encrypted, even though browser-to-Worker is WSS. The pool username is a public payout address and the standard pool password is normally not a signing secret, but a network attacker could redirect your hashrate or tamper with jobs. Only enable `ALLOW_PLAINTEXT_POOL=true` if you accept that risk. Never enter a wallet seed phrase, private key, wallet PIN, or exchange credentials.
