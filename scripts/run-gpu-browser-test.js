@@ -38,7 +38,7 @@ try {
   await labPage.goto("http://127.0.0.1:" + address.port + "/gpu-sha256d-lab.html");
   await labPage.waitForFunction(() => document.getElementById("status")?.textContent.includes("shader compiled"), null, { timeout: 45000 });
   await labPage.click("#run");
-  await labPage.waitForFunction(() => document.getElementById("validation")?.textContent.includes("PASS"), null, { timeout: 45000 });
+  await labPage.waitForFunction(() => document.getElementById("output")?.textContent.includes('"benchmark"'), null, { timeout: 45000 });
   const labOutput = JSON.parse(await labPage.locator("#output").textContent());
   assert.equal(labOutput.genesis.pass, true, "Physical-device lab genesis vector did not pass");
   assert.equal(labOutput.targetComparator.pass, true, "Physical-device lab target boundary did not pass");
