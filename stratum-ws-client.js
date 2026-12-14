@@ -30,17 +30,27 @@ export class StratumWebSocketClient {
       const ws = new this.WebSocketImpl(this.url);
       this.socket = ws;
       let settled = false;
+      const connectTimer = setTimeout(() => {
+        if (settled) return;
+        settled = true;
+        this.onState("error");
+        try { ws.close(); } catch {}
+        reject(new Error("WebSocket connection timed out"));
+      }, this.requestTimeoutMs);
       this.onState("connecting");
       ws.addEventListener("open", () => {
+        clearTimeout(connectTimer);
         this.onState("connected");
         if (!settled) { settled = true; resolve(); }
       });
       ws.addEventListener("message", event => this.#handleMessage(event.data));
       ws.addEventListener("error", () => {
+        clearTimeout(connectTimer);
         this.onState("error");
         if (!settled) { settled = true; reject(new Error("WebSocket connection failed")); }
       });
       ws.addEventListener("close", () => {
+        clearTimeout(connectTimer);
         this.onState("disconnected");
         this.#rejectAll(new Error("WebSocket connection closed"));
         if (!settled) { settled = true; reject(new Error("WebSocket closed before opening")); }
