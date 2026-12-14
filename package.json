@@ -5,6 +5,10 @@
   "type": "module",
   "scripts": {
     "test": "node --test",
-    "check": "node --check stratum-core.js && node --check stratum-ws-client.js && node --check cloudflare-relay/src/index.js && node --check gpu-sha256d-engine.js"
+    "check": "node --check stratum-core.js && node --check stratum-ws-client.js && node --check cloudflare-relay/src/index.js && node --check gpu-sha256d-engine.js",
+    "test:browser": "node tests/run-gpu-browser-test.js"
+  },
+  "devDependencies": {
+    "playwright": "^1.55.0"
   }
 }
