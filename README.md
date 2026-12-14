@@ -10,7 +10,7 @@ An experimental, browser-based mining research project for legacy iPhones. The g
 - [GPU SHA-256d lab](./gpu-sha256d-lab.html) — experimental GPU SHA-256d kernel, CPU digest cross-check, target-comparison boundary test, and short throughput benchmark.
 - [GPU engine self-test](./gpu-engine-selftest.html) — canonical Bitcoin genesis header vector for WebGL2 runtime verification.
 - [Miner console](./miner-console.html) — integrated GPU validation, WSS Stratum connection, job assembly, share-target scanning, CPU verification of candidate shares, and pool submission.
-- [Stratum core tests](./stratum-core-tests.html) — browser unit tests for protocol parsing, share formatting, nonce allocation, and target conversion. GitHub Actions also runs Node-based unit and syntax checks plus a headless WebGL2 genesis-vector test on every push.
+- [Stratum core tests](./stratum-core-tests.html) — browser unit tests for protocol parsing, share formatting, nonce allocation, and target conversion. GitHub Actions runs Node unit tests, syntax checks, a headless WebGL2 genesis-vector test, and an end-to-end mock-pool accepted-share test on every push.
 - [Cloudflare relay source](./cloudflare-relay/) — optional fixed-upstream WSS-to-Stratum TCP/TLS bridge for browser-only devices; requires a Cloudflare Durable Object deployment and a verified pool endpoint.
 
 ## Current implementation
@@ -18,10 +18,10 @@ An experimental, browser-based mining research project for legacy iPhones. The g
 - Generic GPU workload benchmark: user-run test completed.
 - Web Crypto SHA-256d reference: implemented.
 - WebGL2 integer capability preflight: implemented; one submitted device result passed.
-- WebGL2 GPU SHA-256d kernel: implemented experimentally; headless Chromium/SwiftShader CI passes the canonical Bitcoin genesis block vector and target-boundary tests, but **physical iPhone digest and target-boundary tests are still required**.
+- WebGL2 GPU SHA-256d kernel: implemented experimentally; headless Chromium/SwiftShader CI passes the canonical Bitcoin genesis block vector and target-boundary tests. CI also completes a mock-pool end-to-end test from GPU hashing through CPU verification to an accepted simulated Stratum share. **Physical iPhone digest and target-boundary tests are still required**.
 - GPU-side 256-bit target comparison: implemented with equality and one-below boundary checks.
 - Stratum V1 primitives: message parser, job notification validation, difficulty/extranonce parsing, share formatting, nonce allocator, Bitcoin-style coinbase/Merkle/header assembly, compact nBits target decoding, and CPU target verification implemented. Header assembly is checked against the canonical Bitcoin genesis block vector; a selected pool's exact job encoding still needs live confirmation.
-- Browser WSS transport and miner console: implemented. The console can subscribe, authorize, assemble Bitcoin-style jobs, scan nonces, CPU-verify GPU candidates, and submit shares to a verified pool. Live pool testing remains outstanding.
+- Browser WSS transport and miner console: implemented. The console can subscribe, authorize, assemble Bitcoin-style jobs, scan nonces, CPU-verify GPU candidates, and submit shares. Automated CI verifies this flow against a mock pool; live pool compatibility and accepted shares from an actual pool remain outstanding.
 - Live pool selection, pool connection, accepted-share verification against a real server, and payout confirmation: not complete.
 
 ## Critical browser limitation
@@ -30,7 +30,7 @@ Safari cannot open a conventional Stratum TCP socket. A browser miner therefore 
 
 ## Safety and economics
 
-- This project does not currently mine, submit shares, or earn cryptocurrency.
+- No real pool has been configured or verified yet; the hosted project is not currently earning cryptocurrency. The CI mock pool is simulated and does not produce payouts.
 - SHA-256d mining on old iPhones is not expected to be economically competitive with dedicated ASIC hardware. A pool may reject or be unable to accept extremely low hashrates.
 - Never enter a wallet seed phrase or private key. A payout address is not a signing secret, but should only be entered after the pool and payout terms are verified.
 - Run short tests with cooling intervals. Stop if a phone becomes unusually hot, displays a temperature warning, swells, or shuts down.
