@@ -1,0 +1,18 @@
+{
+  "deviceModel": "iPhone 11 Pro",
+  "iosVersion": "18.7",
+  "browserEngine": "WebKit WebGL",
+  "webglVersion": "WebGL 2.0",
+  "glslVersion": "WebGL GLSL ES 3.00",
+  "batchSize": 256,
+  "benchmarkDurationSeconds": 3,
+  "hashes": 475904,
+  "hashesPerSecond": 158634.66666666666,
+  "validation": {
+    "fourCpuGpuDigestComparisons": "passed",
+    "bitcoinGenesisVector": "passed",
+    "exactTargetAccepted": true,
+    "oneBelowTargetRejected": true
+  },
+  "notes": "User-submitted physical-device result. Fixed-header nonce throughput only; not a pool-connected mining result."
+}
