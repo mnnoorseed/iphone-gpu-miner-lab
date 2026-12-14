@@ -8,7 +8,8 @@ An experimental, browser-based mining research project for legacy iPhones. The g
 - [SHA-256d Web Crypto reference](./sha256d-reference.html) — sequential CPU/browser baseline.
 - [WebGL2 integer capability preflight](./gpu-capability.html) — checks WebGL2 integer shader and framebuffer support.
 - [GPU SHA-256d lab](./gpu-sha256d-lab.html) — experimental GPU SHA-256d kernel, CPU digest cross-check, target-comparison boundary test, and short throughput benchmark.
-- [Stratum core tests](./stratum-core-tests.html) — browser unit tests for protocol parsing, share formatting, nonce allocation, and target conversion. GitHub Actions also runs Node-based unit and syntax checks on every push.
+- [GPU engine self-test](./gpu-engine-selftest.html) — canonical Bitcoin genesis header vector for WebGL2 runtime verification.
+- [Stratum core tests](./stratum-core-tests.html) — browser unit tests for protocol parsing, share formatting, nonce allocation, and target conversion. GitHub Actions also runs Node-based unit and syntax checks plus a headless WebGL2 genesis-vector test on every push.
 - [Cloudflare relay source](./cloudflare-relay/) — optional fixed-upstream WSS-to-Stratum TCP/TLS bridge for browser-only devices; requires a Cloudflare Durable Object deployment and a verified pool endpoint.
 
 ## Current implementation
@@ -16,7 +17,7 @@ An experimental, browser-based mining research project for legacy iPhones. The g
 - Generic GPU workload benchmark: user-run test completed.
 - Web Crypto SHA-256d reference: implemented.
 - WebGL2 integer capability preflight: implemented; one submitted device result passed.
-- WebGL2 GPU SHA-256d kernel: implemented experimentally; **must pass device-side digest and target-boundary tests before it is trusted**.
+- WebGL2 GPU SHA-256d kernel: implemented experimentally; headless Chromium/SwiftShader CI runs a canonical Bitcoin genesis block vector, but **physical iPhone digest and target-boundary tests are still required**.
 - GPU-side 256-bit target comparison: implemented with equality and one-below boundary checks.
 - Stratum V1 primitives: message parser, job notification validation, difficulty/extranonce parsing, share formatting, nonce allocator, Bitcoin-style coinbase/Merkle/header assembly, compact nBits target decoding, and CPU target verification implemented.
 - Browser WSS transport: implemented as a reusable client module. It can connect directly to WSS-enabled pools or through the optional Cloudflare relay for TCP-only pools.
