@@ -42,6 +42,6 @@ Use a pool's TLS port whenever one exists. Some pools expose ultra-low-difficult
 4. Use the deployed Worker URL with path `/stratum` and the secret query token as the miner's WSS endpoint.
 5. Keep the Worker private; do not publish the token or paste it into screenshots.
 
-The relay limits each Durable Object to four concurrent sessions and fixes the upstream endpoint in Worker configuration. The Free plan has finite daily request and duration quotas; verify current Cloudflare limits before relying on it for long sessions.
+The relay limits each Durable Object to four concurrent sessions, caps queued client data at 64 KiB per session, and closes sessions after six minutes. The upstream endpoint is fixed in Worker configuration. The Free plan has finite daily request and duration quotas; verify current Cloudflare limits before relying on it for long sessions.
 
 The relay does not store wallet credentials or payout addresses. It forwards Stratum traffic only.
