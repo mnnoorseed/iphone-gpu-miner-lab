@@ -4,7 +4,8 @@ import {
   decodeHex, parseStratumMessage, parseDifficulty, parseExtranonce,
   parseNotify, createSubmitRequest, serializeRequest, NonceAllocator,
   targetHexFromDifficulty, stratumPrevhashToHeader, stratumU32ToLittleEndian,
-  buildBitcoinHeaderPrefix, appendNonceLE, reverseBytes, sha256dBytes
+  buildBitcoinHeaderPrefix, appendNonceLE, reverseBytes, sha256dBytes,
+  compactBitsToTargetHex, hashMeetsTarget
 } from "../stratum-core.js";
 
 test("hex decoder accepts valid input and enforces byte count", () => {
@@ -84,4 +85,16 @@ test("Bitcoin Stratum job assembler creates an 80-byte header", async () => {
   const header = appendNonceLE(prefix, 0x12345678);
   assert.equal(header.length, 80);
   assert.equal(new DataView(header.buffer).getUint32(76, true), 0x12345678);
+});
+
+test("compact nBits decodes the Bitcoin difficulty-one block target", () => {
+  assert.equal(compactBitsToTargetHex("1d00ffff"),
+    "00000000ffff0000000000000000000000000000000000000000000000000000");
+  assert.throws(() => compactBitsToTargetHex("1d80ffff"), /negative/);
+});
+
+test("CPU target check uses Bitcoin's little-endian uint256 hash interpretation", () => {
+  const digest = new Uint8Array(32); digest[0] = 1;
+  assert.equal(hashMeetsTarget(digest, "00".repeat(31) + "01"), true);
+  assert.equal(hashMeetsTarget(digest, "00".repeat(32)), false);
 });
