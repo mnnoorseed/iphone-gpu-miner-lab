@@ -4,6 +4,8 @@ import { DurableObject } from "cloudflare:workers";
 const MAX_SESSIONS = 4;
 const MAX_CLIENT_MESSAGE_BYTES = 16 * 1024;
 const MAX_UPSTREAM_BUFFER_CHARS = 64 * 1024;
+const MAX_QUEUED_CLIENT_BYTES = 64 * 1024;
+const MAX_SESSION_MS = 6 * 60 * 1000;
 
 export class StratumRelay extends DurableObject {
   constructor(ctx, env) {
@@ -61,8 +63,13 @@ export class StratumRelay extends DurableObject {
     const id = this.nextSessionId++;
     const session = {
       id, server, upstream, reader: upstream.readable.getReader(),
-      writer: upstream.writable.getWriter(), closed: false, writeChain: Promise.resolve()
+      writer: upstream.writable.getWriter(), closed: false, writeChain: Promise.resolve(),
+      queuedClientBytes: 0
     };
+    session.maxAgeTimer = setTimeout(
+      () => this.closeSession(session, 1001, "Session time limit reached"),
+      MAX_SESSION_MS
+    );
     this.sessions.set(id, session);
 
     server.addEventListener("message", event => {
@@ -87,8 +94,27 @@ export class StratumRelay extends DurableObject {
       await this.closeSession(session, 1009, "Message too large");
       return;
     }
+    let parsed;
+    try { parsed = JSON.parse(event.data); } catch {
+      await this.closeSession(session, 1003, "Only JSON Stratum messages are accepted");
+      return;
+    }
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
+      await this.closeSession(session, 1003, "Invalid Stratum message");
+      return;
+    }
     const line = event.data.endsWith("\n") ? event.data : event.data + "\n";
-    session.writeChain = session.writeChain.then(() => session.writer.write(new TextEncoder().encode(line)));
+    const byteLength = new TextEncoder().encode(line).byteLength;
+    if (session.queuedClientBytes + byteLength > MAX_QUEUED_CLIENT_BYTES) {
+      await this.closeSession(session, 1008, "Client send queue limit exceeded");
+      return;
+    }
+    session.queuedClientBytes += byteLength;
+    session.writeChain = session.writeChain.then(async () => {
+      if (!session.closed) await session.writer.write(new TextEncoder().encode(line));
+    }).finally(() => {
+      session.queuedClientBytes = Math.max(0, session.queuedClientBytes - byteLength);
+    });
     await session.writeChain;
   }
 
@@ -118,6 +144,7 @@ export class StratumRelay extends DurableObject {
   async closeSession(session, code = 1000, reason = "Closed") {
     if (session.closed) return;
     session.closed = true;
+    clearTimeout(session.maxAgeTimer);
     this.sessions.delete(session.id);
     try { if (session.server.readyState < WebSocket.CLOSING) session.server.close(code, reason); } catch {}
     try { await session.reader.cancel(); } catch {}
