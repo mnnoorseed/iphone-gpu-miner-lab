@@ -32,6 +32,7 @@ The current candidate is BCMonster Bitcoin Cash (BCH), using its documented Stra
 - Host: `bcmonster.com`
 - Port: `9984` (BCH pool mode; `9994` is the corresponding solo port)
 - Advertised difficulty tier: ESP32 / lottery low-difficulty lane; the pool documents a starting difficulty of 0.001 for its lottery ports.
+- At the iPhone 11 Pro's measured 158,634.7 H/s, difficulty 0.001 implies about 27 seconds per share on average (4,294,967 expected hashes), or about 11 expected shares in a five-minute session. This is a statistical expectation, not a guaranteed share count; the pool must actually assign and accept this difficulty.
 - Worker username: a BCH CashAddr payout address, optionally followed by `.iphone6s` or `.iphone7`.
 - Password: `x` for pool mode.
 - Published pool fee: 1.5%; published BCH minimum payout: 0.001 BCH.
