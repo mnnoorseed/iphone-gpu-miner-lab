@@ -45,6 +45,7 @@ try {
   assert.ok(labOutput.device && labOutput.gpuCapabilities, "Device diagnostics missing from lab output");
   assert.deepEqual(labErrors, [], "GPU lab raised browser runtime errors");
   console.log("GPU lab full validation + benchmark test: PASS");
+  await labPage.close(); // Release the WebGL context before the independent console test.
 
   const consolePage = await browser.newPage();
   const pageErrors = [];
