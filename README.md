@@ -19,9 +19,9 @@ An experimental, browser-based mining research project for legacy iPhones. The g
 - WebGL2 integer capability preflight: implemented; one submitted device result passed.
 - WebGL2 GPU SHA-256d kernel: implemented experimentally; headless Chromium/SwiftShader CI runs a canonical Bitcoin genesis block vector, but **physical iPhone digest and target-boundary tests are still required**.
 - GPU-side 256-bit target comparison: implemented with equality and one-below boundary checks.
-- Stratum V1 primitives: message parser, job notification validation, difficulty/extranonce parsing, share formatting, nonce allocator, Bitcoin-style coinbase/Merkle/header assembly, compact nBits target decoding, and CPU target verification implemented.
+- Stratum V1 primitives: message parser, job notification validation, difficulty/extranonce parsing, share formatting, nonce allocator, Bitcoin-style coinbase/Merkle/header assembly, compact nBits target decoding, and CPU target verification implemented. Header assembly is checked against the canonical Bitcoin genesis block vector; a selected pool's exact job encoding still needs live confirmation.
 - Browser WSS transport: implemented as a reusable client module. It can connect directly to WSS-enabled pools or through the optional Cloudflare relay for TCP-only pools.
-- Live pool selection, end-to-end job assembly, coinbase/merkle/header byte-order integration, pool connection, accepted-share verification, and payout confirmation: not complete.
+- Live pool selection, pool connection, accepted-share verification against a real server, and payout confirmation: not complete.
 
 ## Critical browser limitation
 
