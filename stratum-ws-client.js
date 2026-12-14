@@ -48,7 +48,7 @@ export class StratumWebSocketClient {
     });
   }
   #handleMessage(raw) {
-    const payloads = typeof raw === "string" ? raw.split(/\\r?\\n/).filter(line => line.trim()) : [raw];
+    const payloads = typeof raw === "string" ? raw.split(/\r?\n/).filter(line => line.trim()) : [raw];
     for (const payload of payloads) {
       let message;
       try { message = parseStratumMessage(payload); }
