@@ -32,6 +32,20 @@ try {
   console.log(JSON.stringify(result, null, 2));
   assert.equal(result.pass, true, "GPU SHA-256d engine failed the Bitcoin genesis vector");
 
+  const labPage = await browser.newPage();
+  const labErrors = [];
+  labPage.on("pageerror", error => labErrors.push(error.message));
+  await labPage.goto("http://127.0.0.1:" + address.port + "/gpu-sha256d-lab.html");
+  await labPage.waitForFunction(() => document.getElementById("status")?.textContent.includes("shader compiled"), null, { timeout: 45000 });
+  await labPage.click("#run");
+  await labPage.waitForFunction(() => document.getElementById("validation")?.textContent.includes("PASS"), null, { timeout: 45000 });
+  const labOutput = JSON.parse(await labPage.locator("#output").textContent());
+  assert.equal(labOutput.genesis.pass, true, "Physical-device lab genesis vector did not pass");
+  assert.equal(labOutput.targetComparator.pass, true, "Physical-device lab target boundary did not pass");
+  assert.ok(labOutput.device && labOutput.gpuCapabilities, "Device diagnostics missing from lab output");
+  assert.deepEqual(labErrors, [], "GPU lab raised browser runtime errors");
+  console.log("GPU lab full validation + benchmark test: PASS");
+
   const consolePage = await browser.newPage();
   const pageErrors = [];
   consolePage.on("pageerror", error => pageErrors.push(error.message));
