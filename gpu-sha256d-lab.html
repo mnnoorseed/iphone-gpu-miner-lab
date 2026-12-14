@@ -62,7 +62,7 @@ $("run").addEventListener("click",async()=>{
  try{
   const validation=await validate(),checks=validation.digests;
   const passed=checks.every(x=>x.match)&&validation.targetComparator.pass&&validation.genesis.pass;
-  $("validation").innerHTML=passed?'<span class="good">PASS — all four digests match Web Crypto; target equality and one-below tests passed.</span>':'<span class="bad">FAIL — digest or target-comparison validation failed. Do not use this kernel for mining.</span>';
+  $("validation").innerHTML=passed?'<span class="good">PASS — four digests, Bitcoin genesis vector, and target-boundary checks passed.</span>':'<span class="bad">FAIL — digest or target-comparison validation failed. Do not use this kernel for mining.</span>';
   if(!passed){$("output").textContent=JSON.stringify(validation,null,2);$("rate").textContent="Validation failed";return;}
   const result=await engine.benchmark(3000);
   $("rate").textContent=result.hashesPerSecond.toLocaleString(undefined,{maximumFractionDigits:0})+" hashes/s";
