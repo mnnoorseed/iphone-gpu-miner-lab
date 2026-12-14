@@ -73,6 +73,7 @@ export class StratumRelay extends DurableObject {
 
     // The Durable Object remains active while its accepted WebSocket and upstream I/O are active.
     session.pumpPromise = this.pumpUpstream(session);
+    this.ctx.waitUntil(session.pumpPromise);
     return new Response(null, { status: 101, webSocket: client });
   }
 
