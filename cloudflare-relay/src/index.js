@@ -9,6 +9,7 @@ export class StratumRelay {
     this.ctx = ctx;
     this.env = env;
     this.sessions = new Map();
+    this.pendingSessions = 0;
     this.nextSessionId = 1;
   }
 
@@ -20,7 +21,7 @@ export class StratumRelay {
     if (request.headers.get("Upgrade")?.toLowerCase() !== "websocket") {
       return new Response("WebSocket upgrade required", { status: 426 });
     }
-    if (this.sessions.size >= MAX_SESSIONS) {
+    if (this.sessions.size + this.pendingSessions >= MAX_SESSIONS) {
       return new Response("Relay is at session capacity", { status: 429 });
     }
     const host = this.env.POOL_HOST;
@@ -29,6 +30,7 @@ export class StratumRelay {
       return new Response("Pool endpoint is not configured", { status: 503 });
     }
 
+    this.pendingSessions++;
     let upstream;
     try {
       upstream = connect(
@@ -37,9 +39,11 @@ export class StratumRelay {
       );
       await upstream.opened;
     } catch (error) {
+      this.pendingSessions--;
       try { await upstream?.close(); } catch {}
       return new Response("Could not connect to configured pool", { status: 502 });
     }
+    this.pendingSessions--;
 
     const pair = new WebSocketPair();
     const client = pair[0];
