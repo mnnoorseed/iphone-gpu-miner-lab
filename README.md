@@ -9,6 +9,7 @@ An experimental, browser-based mining research project for legacy iPhones. The g
 - [WebGL2 integer capability preflight](./gpu-capability.html) — checks WebGL2 integer shader and framebuffer support.
 - [GPU SHA-256d lab](./gpu-sha256d-lab.html) — experimental GPU SHA-256d kernel, CPU digest cross-check, target-comparison boundary test, and short throughput benchmark.
 - [GPU engine self-test](./gpu-engine-selftest.html) — canonical Bitcoin genesis header vector for WebGL2 runtime verification.
+- [Miner console](./miner-console.html) — integrated GPU validation, WSS Stratum connection, job assembly, share-target scanning, CPU verification of candidate shares, and pool submission.
 - [Stratum core tests](./stratum-core-tests.html) — browser unit tests for protocol parsing, share formatting, nonce allocation, and target conversion. GitHub Actions also runs Node-based unit and syntax checks plus a headless WebGL2 genesis-vector test on every push.
 - [Cloudflare relay source](./cloudflare-relay/) — optional fixed-upstream WSS-to-Stratum TCP/TLS bridge for browser-only devices; requires a Cloudflare Durable Object deployment and a verified pool endpoint.
 
@@ -20,7 +21,7 @@ An experimental, browser-based mining research project for legacy iPhones. The g
 - WebGL2 GPU SHA-256d kernel: implemented experimentally; headless Chromium/SwiftShader CI runs a canonical Bitcoin genesis block vector, but **physical iPhone digest and target-boundary tests are still required**.
 - GPU-side 256-bit target comparison: implemented with equality and one-below boundary checks.
 - Stratum V1 primitives: message parser, job notification validation, difficulty/extranonce parsing, share formatting, nonce allocator, Bitcoin-style coinbase/Merkle/header assembly, compact nBits target decoding, and CPU target verification implemented. Header assembly is checked against the canonical Bitcoin genesis block vector; a selected pool's exact job encoding still needs live confirmation.
-- Browser WSS transport: implemented as a reusable client module. It can connect directly to WSS-enabled pools or through the optional Cloudflare relay for TCP-only pools.
+- Browser WSS transport and miner console: implemented. The console can subscribe, authorize, assemble Bitcoin-style jobs, scan nonces, CPU-verify GPU candidates, and submit shares to a verified pool. Live pool testing remains outstanding.
 - Live pool selection, pool connection, accepted-share verification against a real server, and payout confirmation: not complete.
 
 ## Critical browser limitation
