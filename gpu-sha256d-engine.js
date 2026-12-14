@@ -111,8 +111,13 @@ export class GpuSha256dEngine {
   }
   async benchmark(durationMs=3000){
     const start=performance.now();let hashes=0,nonce=0x50000000;
-    while(performance.now()-start<durationMs){this.dispatch(nonce);hashes+=this.count;nonce=(nonce+this.count)>>>0;}
-    this.gl.finish();const seconds=(performance.now()-start)/1000;
+    while(performance.now()-start<durationMs){
+      this.dispatch(nonce);
+      this.readback();
+      hashes+=this.count;
+      nonce=(nonce+this.count)>>>0;
+    }
+    const seconds=(performance.now()-start)/1000;
     return {hashes,seconds,hashesPerSecond:hashes/seconds,batchSize:this.count};
   }
   dispose(){
