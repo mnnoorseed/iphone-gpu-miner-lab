@@ -1,13 +1,13 @@
 import { connect } from "cloudflare:sockets";
+import { DurableObject } from "cloudflare:workers";
 
 const MAX_SESSIONS = 4;
 const MAX_CLIENT_MESSAGE_BYTES = 16 * 1024;
 const MAX_UPSTREAM_BUFFER_CHARS = 64 * 1024;
 
-export class StratumRelay {
+export class StratumRelay extends DurableObject {
   constructor(ctx, env) {
-    this.ctx = ctx;
-    this.env = env;
+    super(ctx, env);
     this.sessions = new Map();
     this.pendingSessions = 0;
     this.nextSessionId = 1;
