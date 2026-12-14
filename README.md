@@ -23,3 +23,10 @@ No current page connects to a mining pool, submits proof-of-work shares, or earn
 ## Test instructions
 
 Open pages through GitHub Pages over HTTPS. Run short tests with cooling intervals. Stop if a phone becomes unusually hot, displays a temperature warning, or behaves abnormally. Export JSON results and retain them with device model and iOS version when known.
+
+
+### GPU SHA-256d kernel (new, awaiting device validation)
+- `gpu-sha256d-lab.html` implements a WebGL2 integer-shader SHA-256d path for an 80-byte Bitcoin-style header and parallel nonce batches.
+- It compares four GPU digests against the browser Web Crypto implementation before reporting a short throughput benchmark.
+- This is not yet a production miner: no target filtering, real block/job parsing, pool connection, share submission, or payout handling is implemented.
+- Do not treat the benchmark as mining profitability or connect a wallet/private key.
