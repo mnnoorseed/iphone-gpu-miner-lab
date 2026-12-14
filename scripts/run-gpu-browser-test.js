@@ -31,6 +31,19 @@ try {
   const result = await page.evaluate(() => window.__GPU_TEST_RESULT__);
   console.log(JSON.stringify(result, null, 2));
   assert.equal(result.pass, true, "GPU SHA-256d engine failed the Bitcoin genesis vector");
+
+  const consolePage = await browser.newPage();
+  const pageErrors = [];
+  consolePage.on("pageerror", error => pageErrors.push(error.message));
+  await consolePage.goto("http://127.0.0.1:" + address.port + "/miner-console.html");
+  await consolePage.waitForFunction(() => document.getElementById("engine")?.textContent.includes("shader ready"), null, { timeout: 45000 });
+  await consolePage.click("#validate");
+  await consolePage.waitForFunction(() => document.getElementById("validation")?.textContent.includes("PASS"), null, { timeout: 45000 });
+  await consolePage.locator("#url").fill("wss://example.invalid/stratum");
+  await consolePage.locator("#worker").fill("test-address.worker");
+  assert.equal(await consolePage.locator("#connect").isEnabled(), true, "Miner console did not unlock connection after GPU validation");
+  assert.deepEqual(pageErrors, [], "Miner console raised browser runtime errors");
+  console.log("Miner console browser smoke test: PASS");
 } finally {
   await browser?.close();
   server.close();
