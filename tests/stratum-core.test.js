@@ -80,7 +80,7 @@ test("Bitcoin Stratum job assembler creates an 80-byte header", async () => {
   assert.deepEqual([...prefix.slice(4, 8)], [3, 2, 1, 0]);
   assert.deepEqual([...prefix.slice(68, 72)], [0xef, 0xcd, 0xab, 0x65]);
   assert.deepEqual([...prefix.slice(72, 76)], [0xff, 0xff, 0, 0x1d]);
-  const expectedMerkle = reverseBytes(await sha256dBytes(Uint8Array.from([0xaa, 0xcc, 0xdd, 0xbb])));
+  const expectedMerkle = await sha256dBytes(Uint8Array.from([0xaa, 0xcc, 0xdd, 0xbb]));
   assert.deepEqual([...prefix.slice(36, 68)], [...expectedMerkle]);
   const header = appendNonceLE(prefix, 0x12345678);
   assert.equal(header.length, 80);
