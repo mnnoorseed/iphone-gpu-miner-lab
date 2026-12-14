@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { StratumWebSocketClient } from "../stratum-ws-client.js";
 import {
   decodeHex, parseStratumMessage, parseDifficulty, parseExtranonce,
   parseNotify, createSubmitRequest, serializeRequest, NonceAllocator,
@@ -122,4 +123,44 @@ test("Bitcoin genesis block vector validates coinbase, Merkle root, header endia
   const blockHash = await sha256dBytes(header);
   assert.equal([...blockHash].map(x => x.toString(16).padStart(2, "0")).join(""),
     "6fe28c0ab6f1b372c1a6a246ae63f74f931e8365e15a089c68d6190000000000");
+});
+
+test("WSS Stratum client handles subscribe, authorize, and batched notifications", async () => {
+  class MockWebSocket {
+    static CONNECTING = 0; static OPEN = 1; static CLOSING = 2; static CLOSED = 3;
+    constructor(url) { this.url = url; this.readyState = 0; this.listeners = new Map(); queueMicrotask(() => { this.readyState = 1; this.emit("open", {}); }); }
+    addEventListener(type, fn) { if (!this.listeners.has(type)) this.listeners.set(type, []); this.listeners.get(type).push(fn); }
+    emit(type, event) { for (const fn of this.listeners.get(type) || []) fn(event); }
+    send(raw) {
+      const request = JSON.parse(raw);
+      const result = request.method === "mining.subscribe" ? [[], "aabb", 4] :
+        request.method === "mining.authorize" ? true :
+        request.method === "mining.submit" ? true : null;
+      queueMicrotask(() => this.emit("message", { data: JSON.stringify({ id: request.id, result, error: null }) }));
+    }
+    close() { this.readyState = 3; this.emit("close", {}); }
+  }
+  const notifications = [];
+  const client = new StratumWebSocketClient({
+    url: "wss://pool.example/stratum",
+    WebSocketImpl: MockWebSocket,
+    onNotification: event => notifications.push(event)
+  });
+  await client.connect();
+  const subscription = await client.subscribe();
+  assert.equal(subscription[1], "aabb");
+  assert.equal(await client.authorize("wallet.worker", "x"), true);
+  const batched = [
+    { method: "mining.set_difficulty", params: [1] },
+    { method: "mining.notify", params: ["j", "00".repeat(32), "aa", "bb", [], "20000000", "1d00ffff", "65abcdef", true] }
+  ].map(x => JSON.stringify(x)).join("\\n");
+  client.socket.emit("message", { data: batched });
+  assert.equal(notifications.length, 2);
+  assert.equal(notifications[0].method, "mining.set_difficulty");
+  assert.equal(notifications[1].method, "mining.notify");
+  client.close();
+});
+
+test("WSS client rejects plaintext WebSocket pool URLs", () => {
+  assert.throws(() => new StratumWebSocketClient({ url: "ws://pool.example/stratum" }), /secure WebSocket/);
 });
