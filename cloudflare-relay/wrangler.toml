@@ -10,7 +10,10 @@ class_name = "StratumRelay"
 tag = "v1"
 new_sqlite_classes = ["StratumRelay"]
 
-# Configure these in the Cloudflare dashboard as Worker variables:
+[vars]
+ALLOWED_ORIGIN = "https://mnnoorseed.github.io"
+
+# Configure these in the Cloudflare dashboard as Worker variables/secrets:
 # POOL_HOST = verified mining pool hostname
 # POOL_PORT = verified TLS Stratum TCP port
 # POOL_TLS = "true"
