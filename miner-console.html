@@ -113,6 +113,7 @@ async function mine(){
    if(!running||currentGen!==jobGeneration)break;
    try{
     const digest=await gpu.verifyNonce(currentPrefix,hit.nonce);
+    if(currentGen!==jobGeneration)continue; // A new pool job arrived during CPU verification.
     if(toHex(digest)!==toHex(hit.digest)||!hashMeetsTarget(digest,shareTarget)){rejected++;continue;}
     if(blockTarget&&hashMeetsTarget(digest,blockTarget))log("Block-target candidate; submitting.");
     const result=await pool.submit(0,$("worker").value.trim(),currentJob.jobId,currentExtra,currentJob.ntime,hit.nonce.toString(16).padStart(8,"0"));
