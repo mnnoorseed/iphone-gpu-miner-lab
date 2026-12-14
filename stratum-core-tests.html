@@ -1,0 +1,15 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Stratum Core Tests</title><style>body{font:16px system-ui;max-width:760px;margin:24px auto;padding:0 16px;background:#101827;color:#edf3fb}.card{background:#192538;padding:16px;border-radius:12px}pre{white-space:pre-wrap;background:#0b1220;padding:12px;border-radius:8px}.pass{color:#8be0a8}.fail{color:#ff9c9c}</style></head><body><h1>Stratum Core — unit tests</h1><div class="card"><p id="summary">Running…</p><pre id="results"></pre></div><script type="module">
+import * as C from './stratum-core.js';
+const tests=[];
+function test(name,fn){try{fn();tests.push({name,pass:true});}catch(e){tests.push({name,pass:false,error:e.message});}}
+test('hex decoder accepts valid bytes',()=>{if(C.decodeHex('00aF').length!==2)throw Error('wrong length');});
+test('hex decoder rejects malformed input',()=>{let ok=false;try{C.decodeHex('xyz');}catch{ok=true;}if(!ok)throw Error('did not reject malformed hex');});
+test('notification parser',()=>{const m=C.parseStratumMessage(JSON.stringify({id:null,method:'mining.set_difficulty',params:[2]}));if(m.kind!=='notification'||m.method!=='mining.set_difficulty')throw Error('wrong parse');});
+test('difficulty parser',()=>{if(C.parseDifficulty([4])!==4)throw Error('wrong difficulty');});
+test('extranonce parser',()=>{const x=C.parseExtranonce(['aabb',4]);if(x.extranonce1!=='aabb'||x.extranonce2Size!==4)throw Error('wrong extranonce');});
+test('notify parser validates Bitcoin-style job shape',()=>{const j=C.parseNotify(['job','00'.repeat(32),'aa','bb',['11'.repeat(32)],'20000000','1d00ffff','65abcdef',true]);if(j.merkleBranches.length!==1||!j.cleanJobs)throw Error('wrong job');});
+test('share submit formatting',()=>{const s=C.createSubmitRequest(7,'worker','job','01020304','65abcdef','00000001');if(s.method!=='mining.submit'||s.params[4]!=='00000001')throw Error('wrong share');});
+test('nonce allocator never overlaps and exhausts cleanly',()=>{const a=new C.NonceAllocator(10,15),x=a.allocate(3),y=a.allocate(4);if(x.start!==10||x.count!==3||y.start!==13||y.count!==2||a.allocate(1)!==null)throw Error('bad allocation');});
+test('difficulty 1 target matches Bitcoin diff-1 target',()=>{if(C.targetHexFromDifficulty(1)!=='00000000ffff0000000000000000000000000000000000000000000000000000')throw Error(C.targetHexFromDifficulty(1));});
+const passed=tests.filter(x=>x.pass).length;document.getElementById('summary').innerHTML='<b class="'+(passed===tests.length?'pass':'fail')+'">'+passed+'/'+tests.length+' tests passed</b>';document.getElementById('results').textContent=JSON.stringify(tests,null,2);
+</script></body></html>
