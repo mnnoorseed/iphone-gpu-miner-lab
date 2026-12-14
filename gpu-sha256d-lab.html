@@ -13,8 +13,8 @@ const $=id=>document.getElementById(id);
 const prefix=new Uint8Array(76);for(let i=0;i<76;i++)prefix[i]=(i*37+11)&255;
 let engine;
 function hex(bytes){return Array.from(bytes,b=>b.toString(16).padStart(2,"0")).join("");}
-async function cpuDigest(nonce){
- const header=new Uint8Array(80);header.set(prefix);new DataView(header.buffer).setUint32(76,nonce>>>0,true);
+async function cpuDigest(nonce,headerPrefix=prefix){
+ const header=new Uint8Array(80);header.set(headerPrefix);new DataView(header.buffer).setUint32(76,nonce>>>0,true);
  const first=await crypto.subtle.digest("SHA-256",header);
  return new Uint8Array(await crypto.subtle.digest("SHA-256",first));
 }
@@ -37,7 +37,17 @@ async function validate(){
   const actual=engine.getDigest(i);
   digests.push({nonce:"0x"+nonce.toString(16),match:hex(expected)===hex(actual),gpu:hex(actual),cpu:hex(expected),targetAccepts:engine.getHit(i),targetNonce:"0x"+engine.getNonce(i).toString(16)});
  }
- return {digests,targetComparator:{exactTargetAccepted,oneBelowRejected,pass:exactTargetAccepted&&oneBelowRejected}};
+ const genesisPrefix=Uint8Array.from(("01000000"+"00".repeat(32)+"3ba3edfd7a7b12b27ac72c3e67768f617fc81bc3888a51323a9fb8aa4b1e5e4a"+"29ab5f49ffff001d").match(/../g),x=>parseInt(x,16));
+ const genesisNonce=0x7c2bac1d,genesisExpected="6fe28c0ab6f1b372c1a6a246ae63f74f931e8365e15a089c68d6190000000000";
+ engine.setHeaderPrefix(genesisPrefix);
+ engine.setTarget("00000000ffff0000000000000000000000000000000000000000000000000000");
+ engine.dispatch(genesisNonce);engine.gl.finish();engine.readback();
+ const genesisGpu=hex(engine.getDigest(0));
+ const genesisCpu=hex(await cpuDigest(genesisNonce,genesisPrefix));
+ const genesis={gpu:genesisGpu,cpu:genesisCpu,expected:genesisExpected,nonceEcho:"0x"+engine.getNonce(0).toString(16),targetAccepted:engine.getHit(0)};
+ genesis.pass=genesisGpu===genesisExpected&&genesisCpu===genesisExpected&&genesis.targetAccepted&&engine.getNonce(0)===genesisNonce;
+ engine.setHeaderPrefix(prefix);engine.setTarget("f".repeat(64));
+ return {digests,targetComparator:{exactTargetAccepted,oneBelowRejected,pass:exactTargetAccepted&&oneBelowRejected},genesis};
 }
 try{
  engine=new GpuSha256dEngine({width:16,height:16});
@@ -51,13 +61,13 @@ $("run").addEventListener("click",async()=>{
  $("run").disabled=true;$("validation").textContent="Comparing GPU digests and target boundary…";$("rate").textContent="Working…";
  try{
   const validation=await validate(),checks=validation.digests;
-  const passed=checks.every(x=>x.match)&&validation.targetComparator.pass;
+  const passed=checks.every(x=>x.match)&&validation.targetComparator.pass&&validation.genesis.pass;
   $("validation").innerHTML=passed?'<span class="good">PASS — all four digests match Web Crypto; target equality and one-below tests passed.</span>':'<span class="bad">FAIL — digest or target-comparison validation failed. Do not use this kernel for mining.</span>';
   if(!passed){$("output").textContent=JSON.stringify(validation,null,2);$("rate").textContent="Validation failed";return;}
   const result=await engine.benchmark(3000);
   $("rate").textContent=result.hashesPerSecond.toLocaleString(undefined,{maximumFractionDigits:0})+" hashes/s";
   $("count").textContent=result.hashes.toLocaleString()+" hashes in "+result.seconds.toFixed(2)+" seconds | batch "+result.batchSize;
-  $("output").textContent=JSON.stringify({result:"GPU SHA-256d digest and target-comparison validation passed",renderer:engine.renderer,batchSize:engine.count,validation:checks.map(x=>({nonce:x.nonce,match:x.match,digest:x.gpu,targetAccepts:x.targetAccepts})),targetComparator:validation.targetComparator,benchmark:result,note:"Fixed-header nonce throughput only. No live pool job, share submission, accepted-share verification, or payout."},null,2);
+  $("output").textContent=JSON.stringify({result:"GPU SHA-256d digest and target-comparison validation passed",renderer:engine.renderer,batchSize:engine.count,device:{userAgent:navigator.userAgent,platform:navigator.platform,hardwareConcurrency:navigator.hardwareConcurrency??null},gpuCapabilities:{webglVersion:engine.gl.getParameter(engine.gl.VERSION),glslVersion:engine.gl.getParameter(engine.gl.SHADING_LANGUAGE_VERSION),maxDrawBuffers:engine.gl.getParameter(engine.gl.MAX_DRAW_BUFFERS),maxColorAttachments:engine.gl.getParameter(engine.gl.MAX_COLOR_ATTACHMENTS),maxTextureSize:engine.gl.getParameter(engine.gl.MAX_TEXTURE_SIZE)},validation:checks.map(x=>({nonce:x.nonce,match:x.match,digest:x.gpu,targetAccepts:x.targetAccepts})),targetComparator:validation.targetComparator,genesis:validation.genesis,benchmark:result,note:"Fixed-header nonce throughput only. No live pool job, share submission, accepted-share verification, or payout."},null,2);
  }catch(e){$("validation").textContent="ERROR: "+e.message;$("output").textContent=e.stack||e.message;$("rate").textContent="Error";}
  finally{$("run").disabled=false;}
 });
