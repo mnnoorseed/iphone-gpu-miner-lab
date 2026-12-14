@@ -86,9 +86,14 @@ try {
   await consolePage.waitForFunction(() => document.getElementById("start")?.disabled === false, null, { timeout: 10000 });
   await consolePage.click("#start");
   await consolePage.waitForFunction(() => document.getElementById("log")?.textContent.includes("Share accepted"), null, { timeout: 30000 });
-  await consolePage.click("#stop");
+  await consolePage.evaluate(() => {
+    Object.defineProperty(document, "hidden", { configurable: true, value: true });
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+  await consolePage.waitForFunction(() => document.getElementById("log")?.textContent.includes("Page hidden; mining paused"), null, { timeout: 5000 });
+  await consolePage.waitForFunction(() => document.getElementById("stop")?.disabled === true, null, { timeout: 5000 });
   assert.deepEqual(pageErrors, [], "Miner console raised browser runtime errors");
-  console.log("Miner console end-to-end mock-pool test: PASS (GPU hash → CPU verification → accepted Stratum share)");
+  console.log("Miner console end-to-end mock-pool + background safety test: PASS (GPU hash → CPU verification → accepted Stratum share → hidden-page stop)");
 } finally {
   await browser?.close();
   server.close();
