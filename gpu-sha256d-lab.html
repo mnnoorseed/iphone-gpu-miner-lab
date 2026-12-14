@@ -6,7 +6,7 @@
 <div class="card"><b>GPU status:</b> <span id="status">Initializing…</span><div class="small" id="renderer"></div></div>
 <div class="card"><h3>Validation</h3><div id="validation">Not run</div></div>
 <div class="card"><h3>Benchmark</h3><div class="metric" id="rate">— hashes/s</div><div id="count" class="small">No benchmark run yet</div><p class="small">Runs for approximately 3 seconds. Stop if the phone becomes unusually hot or displays a temperature warning. Let it cool between tests.</p><button id="run" disabled>Run validation + 3-second benchmark</button></div>
-<div class="card"><h3>Technical output</h3><pre id="output">Waiting…</pre></div>
+<div class="card"><h3>Technical output</h3><pre id="output">Waiting…</pre><button id="copy" disabled>Copy diagnostic JSON</button><span id="copyStatus" class="small"></span></div>
 <script type="module">
 import { GpuSha256dEngine } from "./gpu-sha256d-engine.js";
 const $=id=>document.getElementById(id);
@@ -69,6 +69,14 @@ $("run").addEventListener("click",async()=>{
   $("count").textContent=result.hashes.toLocaleString()+" hashes in "+result.seconds.toFixed(2)+" seconds | batch "+result.batchSize;
   $("output").textContent=JSON.stringify({result:"GPU SHA-256d digest and target-comparison validation passed",renderer:engine.renderer,batchSize:engine.count,device:{userAgent:navigator.userAgent,platform:navigator.platform,hardwareConcurrency:navigator.hardwareConcurrency??null},gpuCapabilities:{webglVersion:engine.gl.getParameter(engine.gl.VERSION),glslVersion:engine.gl.getParameter(engine.gl.SHADING_LANGUAGE_VERSION),maxDrawBuffers:engine.gl.getParameter(engine.gl.MAX_DRAW_BUFFERS),maxColorAttachments:engine.gl.getParameter(engine.gl.MAX_COLOR_ATTACHMENTS),maxTextureSize:engine.gl.getParameter(engine.gl.MAX_TEXTURE_SIZE)},validation:checks.map(x=>({nonce:x.nonce,match:x.match,digest:x.gpu,targetAccepts:x.targetAccepts})),targetComparator:validation.targetComparator,genesis:validation.genesis,benchmark:result,note:"Fixed-header nonce throughput only. No live pool job, share submission, accepted-share verification, or payout."},null,2);
  }catch(e){$("validation").textContent="ERROR: "+e.message;$("output").textContent=e.stack||e.message;$("rate").textContent="Error";}
- finally{$("run").disabled=false;}
+ finally{$("run").disabled=false;$("copy").disabled=$("output").textContent==="Waiting…";}
+});
+$("copy").addEventListener("click",async()=>{
+ try{
+  await navigator.clipboard.writeText($("output").textContent);
+  $("copyStatus").textContent="Copied. Paste the complete JSON into the project chat.";
+ }catch{
+  $("copyStatus").textContent="Clipboard unavailable. Select the JSON above and copy it manually.";
+ }
 });
 </script></body></html>
