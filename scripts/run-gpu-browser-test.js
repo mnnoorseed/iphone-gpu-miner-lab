@@ -35,15 +35,45 @@ try {
   const consolePage = await browser.newPage();
   const pageErrors = [];
   consolePage.on("pageerror", error => pageErrors.push(error.message));
+  await consolePage.addInitScript(() => {
+    class MockWebSocket {
+      static CONNECTING=0; static OPEN=1; static CLOSING=2; static CLOSED=3;
+      constructor(url){this.url=url;this.readyState=0;this.listeners={};queueMicrotask(()=>{this.readyState=1;this.emit("open",{});});}
+      addEventListener(type,fn){(this.listeners[type]??=[]).push(fn);}
+      emit(type,event){for(const fn of this.listeners[type]??[])fn(event);}
+      send(raw){
+        const req=JSON.parse(raw);
+        let result=null;
+        if(req.method==="mining.subscribe")result=[[],"aabb",4];
+        else if(req.method==="mining.authorize")result=true;
+        else if(req.method==="mining.submit")result=true;
+        queueMicrotask(()=>{
+          this.emit("message",{data:JSON.stringify({id:req.id,result,error:null})});
+          if(req.method==="mining.subscribe"){
+            this.emit("message",{data:JSON.stringify({method:"mining.set_difficulty",params:[1e-12]})});
+            this.emit("message",{data:JSON.stringify({method:"mining.notify",params:["ci-job","00".repeat(32),"01000000","",[],"20000000","1d00ffff","65abcdef",true]})});
+          }
+        });
+      }
+      close(){this.readyState=3;this.emit("close",{});}
+    }
+    Object.defineProperty(window,"WebSocket",{configurable:true,writable:true,value:MockWebSocket});
+  });
   await consolePage.goto("http://127.0.0.1:" + address.port + "/miner-console.html");
   await consolePage.waitForFunction(() => document.getElementById("engine")?.textContent.includes("shader ready"), null, { timeout: 45000 });
   await consolePage.click("#validate");
   await consolePage.waitForFunction(() => document.getElementById("validation")?.textContent.includes("PASS"), null, { timeout: 45000 });
-  await consolePage.locator("#url").fill("wss://example.invalid/stratum");
+  await consolePage.locator("#url").fill("wss://mock-pool.invalid/stratum");
   await consolePage.locator("#worker").fill("test-address.worker");
   assert.equal(await consolePage.locator("#connect").isEnabled(), true, "Miner console did not unlock connection after GPU validation");
+  await consolePage.click("#connect");
+  await consolePage.waitForFunction(() => document.getElementById("conn")?.textContent.includes("authorized"), null, { timeout: 10000 });
+  await consolePage.waitForFunction(() => document.getElementById("start")?.disabled === false, null, { timeout: 10000 });
+  await consolePage.click("#start");
+  await consolePage.waitForFunction(() => document.getElementById("log")?.textContent.includes("Share accepted"), null, { timeout: 30000 });
+  await consolePage.click("#stop");
   assert.deepEqual(pageErrors, [], "Miner console raised browser runtime errors");
-  console.log("Miner console browser smoke test: PASS");
+  console.log("Miner console end-to-end mock-pool test: PASS (GPU hash → CPU verification → accepted Stratum share)");
 } finally {
   await browser?.close();
   server.close();
