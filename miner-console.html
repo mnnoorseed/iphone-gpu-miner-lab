@@ -29,7 +29,8 @@ let hashes=0,accepted=0,rejected=0,hashrate=0,submitRequestId=100,runDeadline=0;
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 const toHex=b=>Array.from(b,x=>x.toString(16).padStart(2,"0")).join("");
 function log(s){const el=$("log");el.textContent=(el.textContent+"\n"+new Date().toLocaleTimeString()+" "+s).split("\n").slice(-60).join("\n");el.scrollTop=el.scrollHeight;}
-function formatRemaining(ms){const total=Math.ceil(ms/1000),minutes=Math.floor(total/60),seconds=total%60;return minutes+"m "+String(seconds).padStart(2,"0")+"s";}\nfunction update(){
+function formatRemaining(ms){const total=Math.ceil(ms/1000),minutes=Math.floor(total/60),seconds=total%60;return minutes+"m "+String(seconds).padStart(2,"0")+"s";}
+function update(){
  $("connect").disabled=!validated||connected||!$("url").value.trim()||!$("worker").value.trim();
  $("disconnect").disabled=!connected;
  const duration=Number($("duration").value),durationValid=Number.isInteger(duration)&&duration>=2&&duration<=720;\n $("start").disabled=!validated||!connected||!authorized||!headerPrefix||!shareTarget||running||!durationValid;\n $("duration").disabled=running;\n $("remaining").textContent=running?formatRemaining(Math.max(0,runDeadline-performance.now())):"Not running";
