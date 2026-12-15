@@ -44,7 +44,7 @@ function targetToWords(targetHex) {
 function bytesToHex(bytes) { return Array.from(bytes,b=>b.toString(16).padStart(2,"0")).join(""); }
 
 export class GpuSha256dEngine {
-  constructor({width=32,height=32,canvas=null}={}) {
+  constructor({width=64,height=32,canvas=null}={}) {
     this.width=width;this.height=height;this.count=width*height;
     if(!Number.isInteger(width)||!Number.isInteger(height)||width<1||height<1||this.count>4096)throw new RangeError("Invalid GPU batch dimensions");
     this.canvas=canvas||document.createElement("canvas");
