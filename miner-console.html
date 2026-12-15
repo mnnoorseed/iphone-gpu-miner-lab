@@ -54,7 +54,7 @@ async function validateGpu(){
  $("validation").innerHTML=validated?'<span class="good">PASS — exact genesis SHA-256d and target check.</span>':'<span class="bad">FAILED — live mining remains disabled.</span>';
  gpu.setTarget("f".repeat(64));log(validated?"GPU genesis self-test passed.":"GPU genesis self-test failed.");update();
 }
-try{gpu=new GpuSha256dEngine({width:64,height:32});gpu.setTarget("f".repeat(64));$("engine").textContent="WebGL2 shader ready";$("engine").className="good";$("renderer").textContent="Renderer: "+gpu.renderer+" | batch "+gpu.count;$("validate").disabled=false;}
+try{gpu=new GpuSha256dEngine({width:64,height:64});gpu.setTarget("f".repeat(64));$("engine").textContent="WebGL2 shader ready";$("engine").className="good";$("renderer").textContent="Renderer: "+gpu.renderer+" | batch "+gpu.count;$("validate").disabled=false;}
 catch(e){$("engine").textContent="Unavailable: "+e.message;$("engine").className="bad";log(e.message);}
 if(gpu){
  gpu.canvas.addEventListener("webglcontextlost",event=>{
