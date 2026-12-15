@@ -49,9 +49,9 @@ export class StratumWebSocketClient {
         this.onState("error");
         if (!settled) { settled = true; reject(new Error("WebSocket connection failed")); }
       });
-      ws.addEventListener("close", () => {
+      ws.addEventListener("close", event => {
         clearTimeout(connectTimer);
-        this.onState("disconnected");
+        this.onState("disconnected", { code: event.code, reason: event.reason, wasClean: event.wasClean });
         this.#rejectAll(new Error("WebSocket connection closed"));
         if (!settled) { settled = true; reject(new Error("WebSocket closed before opening")); }
       });
