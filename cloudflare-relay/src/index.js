@@ -5,7 +5,7 @@ const MAX_SESSIONS = 4;
 const MAX_CLIENT_MESSAGE_BYTES = 16 * 1024;
 const MAX_UPSTREAM_BUFFER_CHARS = 64 * 1024;
 const MAX_QUEUED_CLIENT_BYTES = 64 * 1024;
-const MAX_SESSION_MS = 6 * 60 * 1000;
+const MAX_SESSION_MS = 12 * 60 * 60 * 1000;
 
 export class StratumRelay extends DurableObject {
   constructor(ctx, env) {
