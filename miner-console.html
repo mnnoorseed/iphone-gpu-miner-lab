@@ -94,7 +94,7 @@ function notification(e){
 async function connect(){
  $("connect").disabled=true;
  try{
-  pool=new StratumWebSocketClient({url:$("url").value.trim(),onNotification:notification,onState:s=>{$("conn").textContent=s;if(s==="disconnected"||s==="error"){connected=false;authorized=false;running=false;update();}}});
+  pool=new StratumWebSocketClient({url:$("url").value.trim(),onNotification:notification,onState:(s,detail)=>{$("conn").textContent=s;if(s==="disconnected"||s==="error"){const wasRunning=running;connected=false;authorized=false;running=false;if(wasRunning)log("Mining halted because the pool WebSocket became "+s+".");if(detail)log("WebSocket close: code "+detail.code+", clean="+detail.wasClean+", reason="+(detail.reason||"(none)"));else if(s==="error")log("WebSocket transport error; close reason unavailable.");update();}}});
   await pool.connect();connected=true;$("conn").textContent="Connected; subscribing…";
   const sub=await pool.subscribe();if(!Array.isArray(sub)||sub.length<3)throw Error("Unsupported subscribe response");
   const x=parseExtranonce([sub[1],sub[2]]);extranonce1=x.extranonce1;extranonce2Size=x.extranonce2Size;
@@ -131,7 +131,7 @@ async function mine(){
   const now=performance.now();if(now-lastUi>=1000){hashrate=windowHashes/((now-windowStart)/1000);windowHashes=0;windowStart=now;lastUi=now;update();}
   await wait(0);
  }
- running=false;runDeadline=0;hashrate=0;log(performance.now()>=stopAt?"Selected runtime reached; let the phone cool.":"Mining stopped.");update();
+ running=false;runDeadline=0;hashrate=0;log(performance.now()>=stopAt?"Selected runtime reached; let the phone cool.":"Mining loop exited before selected runtime; see preceding event for cause.");update();
 }
 function start(){const minutes=Number($("duration").value);if(!validated||!connected||!authorized||!job||!headerPrefix||!shareTarget||!Number.isInteger(minutes)||minutes<2||minutes>720)return;runDeadline=performance.now()+minutes*60000;running=true;log("Mining started for "+minutes+" minute(s); keep Safari foregrounded.");update();mine().catch(e=>{running=false;runDeadline=0;log("Mining loop error: "+e.message);update();});}
 function stop(){if(running){running=false;log("Stop requested.");}}
