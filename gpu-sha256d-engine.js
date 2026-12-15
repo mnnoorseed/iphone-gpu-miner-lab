@@ -44,7 +44,7 @@ function targetToWords(targetHex) {
 function bytesToHex(bytes) { return Array.from(bytes,b=>b.toString(16).padStart(2,"0")).join(""); }
 
 export class GpuSha256dEngine {
-  constructor({width=16,height=16,canvas=null}={}) {
+  constructor({width=32,height=32,canvas=null}={}) {
     this.width=width;this.height=height;this.count=width*height;
     if(!Number.isInteger(width)||!Number.isInteger(height)||width<1||height<1||this.count>4096)throw new RangeError("Invalid GPU batch dimensions");
     this.canvas=canvas||document.createElement("canvas");
@@ -88,10 +88,22 @@ export class GpuSha256dEngine {
     const gl=this.gl;gl.useProgram(this.program);gl.bindFramebuffer(gl.FRAMEBUFFER,this.framebuffer);gl.bindVertexArray(this.vao);
     gl.uniform1ui(this.locBase,startNonce>>>0);gl.drawArrays(gl.TRIANGLES,0,3);
   }
-  readback(){
+  readbackHits(){
     const gl=this.gl;gl.bindFramebuffer(gl.FRAMEBUFFER,this.framebuffer);
-    for(let i=0;i<3;i++){gl.readBuffer(gl.COLOR_ATTACHMENT0+i);gl.readPixels(0,0,this.width,this.height,gl.RGBA_INTEGER,gl.UNSIGNED_INT,this.pixels[i]);}
-    const err=gl.getError();if(err!==gl.NO_ERROR)throw new Error("GPU readback error 0x"+err.toString(16));
+    gl.readBuffer(gl.COLOR_ATTACHMENT2);
+    gl.readPixels(0,0,this.width,this.height,gl.RGBA_INTEGER,gl.UNSIGNED_INT,this.pixels[2]);
+    const err=gl.getError();if(err!==gl.NO_ERROR)throw new Error("GPU hit readback error 0x"+err.toString(16));
+    return this.pixels[2];
+  }
+  readbackDigests(){
+    const gl=this.gl;gl.bindFramebuffer(gl.FRAMEBUFFER,this.framebuffer);
+    for(let i=0;i<2;i++){gl.readBuffer(gl.COLOR_ATTACHMENT0+i);gl.readPixels(0,0,this.width,this.height,gl.RGBA_INTEGER,gl.UNSIGNED_INT,this.pixels[i]);}
+    const err=gl.getError();if(err!==gl.NO_ERROR)throw new Error("GPU digest readback error 0x"+err.toString(16));
+    return this.pixels;
+  }
+  readback(){
+    this.readbackHits();
+    this.readbackDigests();
     return this.pixels;
   }
   getDigest(index){
@@ -103,7 +115,12 @@ export class GpuSha256dEngine {
   }
   getHit(index){return this.pixels[2][index*4]===1;}
   getNonce(index){return this.pixels[2][index*4+1]>>>0;}
-  getHits(){const hits=[];for(let i=0;i<this.count;i++)if(this.getHit(i))hits.push({index:i,nonce:this.getNonce(i),digest:this.getDigest(i)});return hits;}
+  getHits(){
+    const candidates=[];
+    for(let i=0;i<this.count;i++)if(this.getHit(i))candidates.push({index:i,nonce:this.getNonce(i)});
+    if(candidates.length)this.readbackDigests();
+    return candidates.map(hit=>({...hit,digest:this.getDigest(hit.index)}));
+  }
   async verifyNonce(prefix,nonce){
     const header=new Uint8Array(80);header.set(prefix);new DataView(header.buffer).setUint32(76,nonce>>>0,true);
     const first=await crypto.subtle.digest("SHA-256",header);
