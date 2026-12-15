@@ -33,7 +33,10 @@ function formatRemaining(ms){const total=Math.ceil(ms/1000),minutes=Math.floor(t
 function update(){
  $("connect").disabled=!validated||connected||!$("url").value.trim()||!$("worker").value.trim();
  $("disconnect").disabled=!connected;
- const duration=Number($("duration").value),durationValid=Number.isInteger(duration)&&duration>=2&&duration<=720;\n $("start").disabled=!validated||!connected||!authorized||!headerPrefix||!shareTarget||running||!durationValid;\n $("duration").disabled=running;\n $("remaining").textContent=running?formatRemaining(Math.max(0,runDeadline-performance.now())):"Not running";
+ const duration=Number($("duration").value),durationValid=Number.isInteger(duration)&&duration>=2&&duration<=720;
+ $("start").disabled=!validated||!connected||!authorized||!headerPrefix||!shareTarget||running||!durationValid;
+ $("duration").disabled=running;
+ $("remaining").textContent=running?formatRemaining(Math.max(0,runDeadline-performance.now())):"Not running";
  $("stop").disabled=!running;
  $("rate").textContent=hashrate.toLocaleString(undefined,{maximumFractionDigits:1})+" H/s";
  $("hashes").textContent=hashes.toLocaleString();$("accepted").textContent=accepted.toLocaleString();$("rejected").textContent=rejected.toLocaleString();
