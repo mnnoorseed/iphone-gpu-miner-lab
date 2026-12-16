@@ -29,7 +29,7 @@ import {parseDifficulty,parseExtranonce,parseNotify,buildBitcoinHeaderPrefix,tar
 const $=id=>document.getElementById(id);
 let gpu=null,pool=null,validated=false,connected=false,authorized=false,running=false;
 let job=null,jobGeneration=0,headerPrefix=null,extranonce1=null,extranonce2Size=0,extranonce2="",shareTarget=null,blockTarget=null;
-let hashes=0,accepted=0,rejected=0,hashrate=0,submitRequestId=100,runDeadline=0,uploadedPrefix=null,shareDifficulty=null,difficultyGeneration=0,submitted=0;
+let hashes=0,accepted=0,rejected=0,hashrate=0,submitRequestId=100,runDeadline=0,uploadedPrefix=null,shareDifficulty=null,difficultyGeneration=0,submitted=0,sessionStart=0,sessionHashesStart=0,sessionAcceptedStart=0,sessionRejectedStart=0,sessionSubmittedStart=0;
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 const toHex=b=>Array.from(b,x=>x.toString(16).padStart(2,"0")).join("");
 function log(s){const el=$("log");el.textContent=(el.textContent+"\n"+new Date().toLocaleTimeString()+" "+s).split("\n").slice(-60).join("\n");el.scrollTop=el.scrollHeight;}
@@ -157,9 +157,9 @@ async function mine(){
   const now=performance.now();if(now-lastUi>=1000){hashrate=windowHashes/((now-windowStart)/1000);windowHashes=0;windowStart=now;lastUi=now;update();}
   if(++batchesSinceYield>=4){batchesSinceYield=0;await wait(0);}
  }
- running=false;runDeadline=0;hashrate=0;log(performance.now()>=stopAt?"Selected runtime reached; let the phone cool.":"Mining loop exited before selected runtime; see preceding event for cause.");update();
+ running=false;runDeadline=0;const endedAt=performance.now(),elapsedSeconds=Math.max(0.001,(endedAt-sessionStart)/1000),sessionHashCount=hashes-sessionHashesStart,averageRate=sessionHashCount/elapsedSeconds,sessionSubmissions=submitted-sessionSubmittedStart,sessionAccepts=accepted-sessionAcceptedStart,sessionRejects=rejected-sessionRejectedStart;log(performance.now()>=stopAt?"Selected runtime reached; let the phone cool.":"Mining loop exited before selected runtime; see preceding event for cause.");log("SESSION SUMMARY: elapsed="+(elapsedSeconds/60).toFixed(2)+" min; hashes="+sessionHashCount.toLocaleString()+"; average hashrate="+averageRate.toFixed(1)+" H/s; submitted="+sessionSubmissions+"; accepted="+sessionAccepts+"; rejected/errors="+sessionRejects+".");update();
 }
-function start(){const minutes=Number($("duration").value);if(!validated||!connected||!authorized||!job||!headerPrefix||!shareTarget||!Number.isInteger(minutes)||minutes<2||minutes>720)return;runDeadline=performance.now()+minutes*60000;running=true;log("Mining started for "+minutes+" minute(s); keep Safari foregrounded.");update();mine().catch(e=>{running=false;runDeadline=0;log("Mining loop error: "+e.message);update();});}
+function start(){const minutes=Number($("duration").value);if(!validated||!connected||!authorized||!job||!headerPrefix||!shareTarget||!Number.isInteger(minutes)||minutes<2||minutes>720)return;sessionStart=performance.now();sessionHashesStart=hashes;sessionAcceptedStart=accepted;sessionRejectedStart=rejected;sessionSubmittedStart=submitted;hashrate=0;runDeadline=sessionStart+minutes*60000;running=true;log("Mining started for "+minutes+" minute(s); keep Safari foregrounded.");update();mine().catch(e=>{running=false;runDeadline=0;log("Mining loop error: "+e.message);const elapsedSeconds=Math.max(0.001,(performance.now()-sessionStart)/1000),sessionHashCount=hashes-sessionHashesStart;log("SESSION SUMMARY (error): elapsed="+(elapsedSeconds/60).toFixed(2)+" min; hashes="+sessionHashCount.toLocaleString()+"; average hashrate="+(sessionHashCount/elapsedSeconds).toFixed(1)+" H/s; submitted="+(submitted-sessionSubmittedStart)+"; accepted="+(accepted-sessionAcceptedStart)+"; rejected/errors="+(rejected-sessionRejectedStart)+".");update();});}
 function stop(){if(running){running=false;log("Stop requested.");}}
 $("start").addEventListener("click",start);$("stop").addEventListener("click",stop);
 for(const id of ["url","worker","duration"])$(id).addEventListener("input",update);
