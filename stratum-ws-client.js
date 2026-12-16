@@ -95,6 +95,12 @@ export class StratumWebSocketClient {
     if (typeof workerName !== "string" || !workerName.trim()) return Promise.reject(new StratumProtocolError("Pool worker name is required"));
     return this.request("mining.authorize", [workerName, password]);
   }
+  suggestDifficulty(difficulty = 1) {
+    if (typeof difficulty !== "number" || !Number.isFinite(difficulty) || difficulty <= 0) {
+      return Promise.reject(new StratumProtocolError("Suggested share difficulty must be a positive finite number"));
+    }
+    return this.request("mining.suggest_difficulty", [difficulty]);
+  }
   submit(id, workerName, jobId, extranonce2, ntime, nonce, versionBits = null) {
     const request = createSubmitRequest(id, workerName, jobId, extranonce2, ntime, nonce, versionBits);
     return this.request(request.method, request.params);
