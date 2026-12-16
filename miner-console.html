@@ -132,7 +132,8 @@ async function connect(){
   if(job){jobGeneration++;rebuild();}update();
  }catch(e){log("Connection failed: "+e.message);$("conn").textContent=e.message;$("conn").className="bad";try{pool?.close();}catch{}pool=null;connected=false;authorized=false;update();}
 }
-$("connect").addEventListener("click",connect);\n$("lowDifficulty").addEventListener("click",()=>{if(connected||running)return;$("password").value="d=1,md=1";log("Prepared ViaBTC low-difficulty request: d=1,md=1. Reconnect to apply; verify the difficulty actually assigned by the pool.");});
+$("connect").addEventListener("click",connect);
+$("lowDifficulty").addEventListener("click",()=>{if(connected||running)return;$("password").value="d=1,md=1";log("Prepared ViaBTC low-difficulty request: d=1,md=1. Reconnect to apply; verify the difficulty actually assigned by the pool.");});
 function disconnect(){stop();try{pool?.close();}catch{}pool=null;connected=false;authorized=false;job=null;headerPrefix=null;$("conn").textContent="Disconnected";$("job").textContent="No mining job";log("Disconnected.");update();}
 $("disconnect").addEventListener("click",disconnect);
 async function mine(){
