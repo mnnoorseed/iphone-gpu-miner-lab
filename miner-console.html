@@ -30,6 +30,17 @@ const wait=ms=>new Promise(r=>setTimeout(r,ms));
 const toHex=b=>Array.from(b,x=>x.toString(16).padStart(2,"0")).join("");
 function log(s){const el=$("log");el.textContent=(el.textContent+"\n"+new Date().toLocaleTimeString()+" "+s).split("\n").slice(-60).join("\n");el.scrollTop=el.scrollHeight;}
 function formatRemaining(ms){const total=Math.ceil(ms/1000),minutes=Math.floor(total/60),seconds=total%60;return minutes+"m "+String(seconds).padStart(2,"0")+"s";}
+const PROFILE_KEY="miniMiner.poolProfiles.v1",LAST_PROFILE_KEY="miniMiner.lastPoolProfile.v1";
+let profiles=[];
+function loadProfiles(){try{const raw=localStorage.getItem(PROFILE_KEY);const parsed=raw?JSON.parse(raw):[];profiles=Array.isArray(parsed)?parsed.filter(p=>p&&typeof p.id==="string"&&typeof p.name==="string"):[];}catch{profiles=[];}renderProfiles();}
+function renderProfiles(selected=""){const select=$("profileSelect");select.replaceChildren(new Option("New connection",""));for(const p of profiles)select.add(new Option(p.name,p.id));select.value=selected||localStorage.getItem(LAST_PROFILE_KEY)||"";if(select.value&&!profiles.some(p=>p.id===select.value))select.value="";$("deleteProfile").disabled=!select.value;}
+function saveProfiles(){try{localStorage.setItem(PROFILE_KEY,JSON.stringify(profiles));}catch(e){log("Could not save connection profile: "+e.message);}}
+function sanitizedEndpoint(value){try{const u=new URL(value);for(const key of [...u.searchParams.keys()])if(/token|auth|secret|password|api.?key/i.test(key))u.searchParams.delete(key);return u.toString();}catch{return value;}}
+function applyProfile(id){const p=profiles.find(x=>x.id===id);if(!p)return;$("profileName").value=p.name;$("url").value=p.url||"";$("worker").value=p.worker||"";$("password").value=p.password||"x";$("rememberSecrets").checked=!!p.rememberSecrets;renderProfiles(id);update();}
+function saveCurrentProfile(){const name=$("profileName").value.trim()||$("worker").value.trim()||"Pool connection";const id=$("profileSelect").value||("profile-"+Date.now());const remember=$("rememberSecrets").checked;const url=$("url").value.trim();const profile={id,name,url:remember?url:sanitizedEndpoint(url),worker:$("worker").value.trim(),rememberSecrets:remember,password:remember?$("password").value:""};const index=profiles.findIndex(p=>p.id===id);if(index>=0)profiles[index]=profile;else profiles.push(profile);saveProfiles();localStorage.setItem(LAST_PROFILE_KEY,id);renderProfiles(id);$("profileName").value=name;log("Connection profile saved locally: "+name+(remember?" (including sensitive values)":" (sensitive values excluded)"));}
+$("profileSelect").addEventListener("change",()=>{if($("profileSelect").value)applyProfile($("profileSelect").value);else{$("profileName").value="";$("password").value="x";$("rememberSecrets").checked=false;update();}});
+$("newProfile").addEventListener("click",()=>{$("profileSelect").value="";$("profileName").value="";$("url").value="";$("worker").value="";$("password").value="x";$("rememberSecrets").checked=false;renderProfiles("");update();});
+$("deleteProfile").addEventListener("click",()=>{const id=$("profileSelect").value;if(!id)return;const p=profiles.find(x=>x.id===id);profiles=profiles.filter(x=>x.id!==id);saveProfiles();if(localStorage.getItem(LAST_PROFILE_KEY)===id)localStorage.removeItem(LAST_PROFILE_KEY);$("profileSelect").value="";$("profileName").value="";$("password").value="x";$("rememberSecrets").checked=false;renderProfiles("");log("Deleted saved connection profile: "+(p?.name||id));update();});
 function update(){
  $("connect").disabled=!validated||connected||!$("url").value.trim()||!$("worker").value.trim();
  $("disconnect").disabled=!connected;
@@ -100,6 +111,7 @@ async function connect(){
   const x=parseExtranonce([sub[1],sub[2]]);extranonce1=x.extranonce1;extranonce2Size=x.extranonce2Size;
   const ok=await pool.authorize($("worker").value.trim(),$("password").value);if(ok!==true)throw Error("Pool authorization rejected");
   authorized=true;$("conn").innerHTML='<span class="good">Connected and authorized</span>';log("Authorized worker "+$("worker").value.trim());
+  saveCurrentProfile();
   if(job){jobGeneration++;rebuild();}update();
  }catch(e){log("Connection failed: "+e.message);$("conn").textContent=e.message;$("conn").className="bad";try{pool?.close();}catch{}pool=null;connected=false;authorized=false;update();}
 }
@@ -147,6 +159,7 @@ function start(){const minutes=Number($("duration").value);if(!validated||!conne
 function stop(){if(running){running=false;log("Stop requested.");}}
 $("start").addEventListener("click",start);$("stop").addEventListener("click",stop);
 for(const id of ["url","worker","duration"])$(id).addEventListener("input",update);
+loadProfiles();
 window.addEventListener("beforeunload",()=>{try{pool?.close();gpu?.dispose();}catch{}});
 update();
 </script></body></html>
