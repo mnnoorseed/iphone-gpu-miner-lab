@@ -78,8 +78,18 @@ try {
     }
     Object.defineProperty(window,"WebSocket",{configurable:true,writable:true,value:MockWebSocket});
   });
+  const failedRequests = [];
+  consolePage.on("requestfailed", request => failedRequests.push(request.url() + ": " + (request.failure()?.errorText || "unknown")));
+  consolePage.on("response", response => { if (response.status() >= 400) consoleErrors.push("HTTP " + response.status() + " " + response.url()); });
   await consolePage.goto("http://127.0.0.1:" + address.port + "/miner-console.html");
-  await consolePage.waitForFunction(() => document.getElementById("engine")?.textContent.includes("shader ready"), null, { timeout: 45000 });
+  // Wait briefly for module loading/GPU initialization, then report the actual failure instead of timing out opaquely.
+  await consolePage.waitForTimeout(3000);
+  const engineStatus = (await consolePage.locator("#engine").textContent())?.trim() || "(missing #engine)";
+  assert.match(engineStatus, /shader ready/i,
+    "Miner GPU engine did not initialize: " + engineStatus +
+    " | page errors: " + pageErrors.join(" | ") +
+    " | console errors: " + consoleErrors.join(" | ") +
+    " | failed requests: " + failedRequests.join(" | "));
   await consolePage.click("#validate");
   await consolePage.waitForFunction(() => document.getElementById("validation")?.textContent.includes("PASS"), null, { timeout: 45000 });
   await consolePage.locator("#url").fill("wss://mock-pool.invalid/stratum");
