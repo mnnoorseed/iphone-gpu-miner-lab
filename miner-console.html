@@ -10,7 +10,7 @@
 <button id="newProfile" class="secondary" type="button">New profile</button><button id="deleteProfile" class="secondary" type="button">Delete selected</button>
 <label for="url">Secure WebSocket (WSS) endpoint</label><input id="url" type="url" placeholder="wss://your-verified-pool-or-relay/stratum" autocomplete="off">
 <label for="worker">Worker / payout address</label><input id="worker" type="text" placeholder="your-address.worker01" autocomplete="off">
-<label for="password">Pool password / ViaBTC difficulty parameters</label><input id="password" type="password" value="x" autocomplete="off"><button id="lowDifficulty" class="secondary" type="button">Prepare ViaBTC low-difficulty settings</button><div class="small">ViaBTC supports d=initial difficulty and md=minimum difficulty in this field. Click to request d=1,md=1 for this low-hashrate browser miner. The pool may enforce its own minimum. Use this only with ViaBTC; it replaces the current password-field value.</div>
+<label for="password">Pool password / ViaBTC difficulty parameters</label><input id="password" type="password" value="x" autocomplete="off"><button id="lowDifficulty" class="secondary" type="button">Prepare ViaBTC low-difficulty settings</button><button id="requestDifficulty" class="secondary" type="button" disabled>Request share difficulty 1</button><div class="small">ViaBTC supports d=initial difficulty and md=minimum difficulty in this field. The button above prepares d=1,md=1 for ViaBTC. After authorization, Request share difficulty 1 sends the optional Stratum mining.suggest_difficulty extension. Pools may ignore or reject it; the assigned difficulty shown below is authoritative. Neither request can force a pool to lower its minimum.</div>
 <label style="display:flex;align-items:flex-start;gap:9px"><input id="rememberSecrets" type="checkbox" style="width:auto;margin-top:3px"> <span>Remember password and sensitive URL parameters (such as relay token) on this device</span></label><div class="small">Sensitive values are stored in Safari local storage, which is not encrypted by this app. Leave unchecked to save only the profile name, endpoint without sensitive query parameters, and worker name.</div>
 <button id="connect" disabled>Connect and authorize</button><button id="disconnect" class="secondary" disabled>Disconnect</button><div id="conn" class="small">Not connected</div></div>
 <div class="card"><h3>Mining session</h3><div class="grid">
@@ -66,7 +66,7 @@ function update(){
  $("remaining").textContent=running?formatRemaining(Math.max(0,runDeadline-performance.now())):"Not running";
  $("stop").disabled=!running;
  $("rate").textContent=hashrate.toLocaleString(undefined,{maximumFractionDigits:1})+" H/s";
- $("hashes").textContent=hashes.toLocaleString();$("submitted").textContent=submitted.toLocaleString();$("accepted").textContent=accepted.toLocaleString();$("rejected").textContent=rejected.toLocaleString();$("shareDifficulty").textContent=shareDifficulty===null?"Not received":Number(shareDifficulty).toLocaleString();$("shareInterval").textContent=shareDifficulty&&hashrate>0?formatShareInterval(4294967296*shareDifficulty/hashrate):"Waiting for hashrate";$("lowDifficulty").disabled=connected||running;
+ $("hashes").textContent=hashes.toLocaleString();$("submitted").textContent=submitted.toLocaleString();$("accepted").textContent=accepted.toLocaleString();$("rejected").textContent=rejected.toLocaleString();$("shareDifficulty").textContent=shareDifficulty===null?"Not received":Number(shareDifficulty).toLocaleString();$("shareInterval").textContent=shareDifficulty&&hashrate>0?formatShareInterval(4294967296*shareDifficulty/hashrate):"Waiting for hashrate";$("lowDifficulty").disabled=connected||running;$("requestDifficulty").disabled=!connected||!authorized||running;
 }
 function extra2(){const b=new Uint8Array(extranonce2Size);crypto.getRandomValues(b);return toHex(b);}
 async function validateGpu(){
@@ -134,6 +134,7 @@ async function connect(){
 }
 $("connect").addEventListener("click",connect);
 $("lowDifficulty").addEventListener("click",()=>{if(connected||running)return;$("password").value="d=1,md=1";log("Prepared ViaBTC low-difficulty request: d=1,md=1. Reconnect to apply; verify the difficulty actually assigned by the pool.");});
+$("requestDifficulty").addEventListener("click",async()=>{if(!connected||!authorized||running||!pool)return;const button=$("requestDifficulty");button.disabled=true;try{const result=await pool.suggestDifficulty(1);log("Pool response to mining.suggest_difficulty(1): "+JSON.stringify(result)+"; check the Share difficulty notification to confirm what was actually assigned.");}catch(e){log("Pool did not accept or support mining.suggest_difficulty(1): "+e.message+"; the current assigned difficulty remains in effect.");}finally{update();}});
 function disconnect(){stop();try{pool?.close();}catch{}pool=null;connected=false;authorized=false;job=null;headerPrefix=null;$("conn").textContent="Disconnected";$("job").textContent="No mining job";log("Disconnected.");update();}
 $("disconnect").addEventListener("click",disconnect);
 async function mine(){
