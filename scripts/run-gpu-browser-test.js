@@ -26,11 +26,15 @@ try {
     args: ["--enable-webgl", "--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"]
   });
   const page = await browser.newPage();
+  const selfTestErrors = [];
+  page.on("pageerror", error => selfTestErrors.push(error.message));
   await page.goto("http://127.0.0.1:" + address.port + "/gpu-engine-selftest.html");
   await page.waitForFunction(() => window.__GPU_TEST_RESULT__ !== undefined, null, { timeout: 45000 });
   const result = await page.evaluate(() => window.__GPU_TEST_RESULT__);
   console.log(JSON.stringify(result, null, 2));
   assert.equal(result.pass, true, "GPU SHA-256d engine failed the Bitcoin genesis vector");
+  assert.deepEqual(selfTestErrors, [], "GPU self-test page raised browser runtime errors");
+  await page.close(); // Release the first WebGL context before the next GPU test.
 
   const labPage = await browser.newPage();
   const labErrors = [];
