@@ -164,7 +164,8 @@ async function mine(){
 function start(){const minutes=Number($("duration").value);if(!validated||!connected||!authorized||!job||!headerPrefix||!shareTarget||!Number.isInteger(minutes)||minutes<2||minutes>720)return;sessionStart=performance.now();sessionHashesStart=hashes;sessionAcceptedStart=accepted;sessionRejectedStart=rejected;sessionSubmittedStart=submitted;hashrate=0;runDeadline=sessionStart+minutes*60000;running=true;log("Mining started for "+minutes+" minute(s) at GPU intensity "+$("intensity").value+" batch(es) per Safari yield; keep Safari foregrounded.");update();mine().catch(e=>{running=false;runDeadline=0;log("Mining loop error: "+e.message);const elapsedSeconds=Math.max(0.001,(performance.now()-sessionStart)/1000),sessionHashCount=hashes-sessionHashesStart;log("SESSION SUMMARY (error): elapsed="+(elapsedSeconds/60).toFixed(2)+" min; hashes="+sessionHashCount.toLocaleString()+"; average hashrate="+(sessionHashCount/elapsedSeconds).toFixed(1)+" H/s; submitted="+(submitted-sessionSubmittedStart)+"; accepted="+(accepted-sessionAcceptedStart)+"; rejected/errors="+(rejected-sessionRejectedStart)+".");update();});}
 function stop(){if(running){running=false;log("Stop requested.");}}
 $("start").addEventListener("click",start);$("stop").addEventListener("click",stop);
-for(const id of ["url","worker","duration"])$(id).addEventListener("input",update);\n$("intensity").addEventListener("change",()=>{if(running)log("GPU intensity changed to "+$("intensity").value+" batch(es) per Safari yield.");});
+for(const id of ["url","worker","duration"])$(id).addEventListener("input",update);
+$("intensity").addEventListener("change",()=>{if(running)log("GPU intensity changed to "+$("intensity").value+" batch(es) per Safari yield.");});
 loadProfiles();
 window.addEventListener("beforeunload",()=>{try{pool?.close();gpu?.dispose();}catch{}});
 update();
