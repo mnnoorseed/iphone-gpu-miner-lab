@@ -32,7 +32,7 @@ import {parseDifficulty,parseExtranonce,parseNotify,buildBitcoinHeaderPrefix,tar
 const $=id=>document.getElementById(id);
 let gpu=null,pool=null,validated=false,connected=false,authorized=false,running=false,gpuContextLost=false;
 // Keep the established 4,096-nonce profile on multi-core phones (including iPhone 11 Pro).
-// Older two-core iPhones use a smaller 256-nonce batch to reduce GPU/driver pressure.
+// Compact-screen legacy iPhones use a smaller 256-nonce batch to reduce GPU/driver pressure.
 const smallIPhoneScreen=/iPhone/.test(navigator.userAgent)&&Math.max(screen.width,screen.height)<=736;
 // Use screen geometry rather than hardwareConcurrency: Safari may mask CPU core counts.
 // iPhone 11 Pro has a taller CSS screen and therefore stays on its original 4,096 batch.
