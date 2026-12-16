@@ -14,8 +14,10 @@
 <label style="display:flex;align-items:flex-start;gap:9px"><input id="rememberSecrets" type="checkbox" style="width:auto;margin-top:3px"> <span>Remember password and sensitive URL parameters (such as relay token) on this device</span></label><div class="small">Sensitive values are stored in Safari local storage, which is not encrypted by this app. Leave unchecked to save only the profile name, endpoint without sensitive query parameters, and worker name.</div>
 <button id="connect" disabled>Connect and authorize</button><button id="disconnect" class="secondary" disabled>Disconnect</button><div id="conn" class="small">Not connected</div></div>
 <div class="card"><h3>Mining session</h3><div class="grid">
-<div><div class="small">Hashrate</div><div class="metric" id="rate">0 H/s</div></div><div><div class="small">Hashes</div><div class="metric" id="hashes">0</div></div>
+<div><div class="small">Local hashrate (GPU)</div><div class="metric" id="rate">0 H/s</div></div><div><div class="small">Pool-reported hashrate</div><div class="metric" id="poolRate">Waiting for accepted shares</div></div>
+<div><div class="small">Hashes processed</div><div class="metric" id="hashes">0</div></div><div><div class="small">Shares submitted</div><div class="metric" id="submitted">0</div></div>
 <div><div class="small">Accepted shares</div><div class="metric" id="accepted">0</div></div><div><div class="small">Rejected / errors</div><div class="metric" id="rejected">0</div></div></div>
+<p class="small">Local hashrate is measured by this device. Pool-reported hashrate is calculated by ViaBTC from accepted shares and is not transmitted by this miner as a claimed number. This console does not currently retrieve ViaBTC's dashboard estimate.</p>
 <div id="job" class="small">No mining job</div>
 <label for="duration">Run duration (minutes, 2–720)</label><input id="duration" type="number" inputmode="numeric" min="2" max="720" step="1" value="5">
 <div class="small">Time remaining: <b id="remaining">Not running</b></div>
@@ -54,7 +56,7 @@ function update(){
  $("remaining").textContent=running?formatRemaining(Math.max(0,runDeadline-performance.now())):"Not running";
  $("stop").disabled=!running;
  $("rate").textContent=hashrate.toLocaleString(undefined,{maximumFractionDigits:1})+" H/s";
- $("hashes").textContent=hashes.toLocaleString();$("accepted").textContent=accepted.toLocaleString();$("rejected").textContent=rejected.toLocaleString();
+ $("hashes").textContent=hashes.toLocaleString();$("submitted").textContent=submitted.toLocaleString();$("accepted").textContent=accepted.toLocaleString();$("rejected").textContent=rejected.toLocaleString();
 }
 function extra2(){const b=new Uint8Array(extranonce2Size);crypto.getRandomValues(b);return toHex(b);}
 async function validateGpu(){
