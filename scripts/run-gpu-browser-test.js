@@ -79,8 +79,14 @@ try {
     Object.defineProperty(window,"WebSocket",{configurable:true,writable:true,value:MockWebSocket});
   });
   const failedRequests = [];
+  const consoleErrors = [];
+  consolePage.on("console", message => {
+    if (message.type() === "error") consoleErrors.push(message.text());
+  });
   consolePage.on("requestfailed", request => failedRequests.push(request.url() + ": " + (request.failure()?.errorText || "unknown")));
-  consolePage.on("response", response => { if (response.status() >= 400) consoleErrors.push("HTTP " + response.status() + " " + response.url()); });
+  consolePage.on("response", response => {
+    if (response.status() >= 400) consoleErrors.push("HTTP " + response.status() + " " + response.url());
+  });
   await consolePage.goto("http://127.0.0.1:" + address.port + "/miner-console.html");
   // Wait briefly for module loading/GPU initialization, then report the actual failure instead of timing out opaquely.
   await consolePage.waitForTimeout(3000);
