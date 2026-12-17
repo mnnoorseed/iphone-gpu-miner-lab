@@ -10,3 +10,5 @@ CREATE INDEX telemetry_device_time_idx ON telemetry(device_id, created_at);
 CREATE TABLE share_events (id INTEGER PRIMARY KEY AUTOINCREMENT, device_id TEXT NOT NULL REFERENCES devices(id), difficulty REAL, accepted INTEGER NOT NULL, pool TEXT, created_at TEXT NOT NULL);
 CREATE INDEX shares_device_time_idx ON share_events(device_id, created_at);
 CREATE TABLE audit_events (id INTEGER PRIMARY KEY AUTOINCREMENT, owner_id TEXT, action TEXT NOT NULL, subject_id TEXT, created_at TEXT NOT NULL);
+CREATE TABLE auth_limits (bucket TEXT PRIMARY KEY, window_started INTEGER NOT NULL, attempts INTEGER NOT NULL DEFAULT 0);
+CREATE INDEX auth_limits_window_idx ON auth_limits(window_started);
