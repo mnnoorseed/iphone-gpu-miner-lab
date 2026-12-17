@@ -50,3 +50,13 @@ test("owner payout settings are authenticated and validated", () => {
   assert.match(worker, /p===\"\/api\/config\"&&r\.method===\"POST\"/);
   assert.match(worker, /Bitcoin mainnet address/);
 });
+
+test("V2 device page requires device verification, GPU validation and explicit start", () => {
+  const page = readFileSync(new URL("../v2/worker/src/device-page.js", import.meta.url), "utf8");
+  assert.match(page, /\/api\/device\/ticket/);
+  assert.match(page, /\/api\/device\/revoke/);
+  assert.match(page, /Run GPU self-test/);
+  assert.match(page, /Start mining/);
+  assert.match(page, /sessionStorage\.setItem\(KEY,credential\)/);
+  assert.match(page, /document\.hidden&&running/);
+});
