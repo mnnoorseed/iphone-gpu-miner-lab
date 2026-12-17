@@ -1,0 +1,12 @@
+CREATE TABLE app_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+CREATE TABLE owners (id TEXT PRIMARY KEY, email TEXT NOT NULL UNIQUE, password_salt TEXT NOT NULL, password_hash TEXT NOT NULL, created_at TEXT NOT NULL);
+CREATE TABLE sessions (token_hash TEXT PRIMARY KEY, owner_id TEXT NOT NULL REFERENCES owners(id), expires_at TEXT NOT NULL, created_at TEXT NOT NULL);
+CREATE INDEX sessions_expiry_idx ON sessions(expires_at);
+CREATE TABLE invitations (id TEXT PRIMARY KEY, code_hash TEXT NOT NULL UNIQUE, created_by TEXT NOT NULL REFERENCES owners(id), expires_at TEXT NOT NULL, max_uses INTEGER NOT NULL DEFAULT 1, uses INTEGER NOT NULL DEFAULT 0, revoked_at TEXT, created_at TEXT NOT NULL);
+CREATE TABLE devices (id TEXT PRIMARY KEY, label TEXT NOT NULL, device_token_hash TEXT NOT NULL UNIQUE, status TEXT NOT NULL DEFAULT 'active', enrolled_at TEXT NOT NULL, last_seen_at TEXT, last_hashrate REAL NOT NULL DEFAULT 0, total_hashes TEXT NOT NULL DEFAULT '0', accepted_shares INTEGER NOT NULL DEFAULT 0, rejected_shares INTEGER NOT NULL DEFAULT 0, user_agent TEXT, revoked_at TEXT, consent_at TEXT);
+CREATE INDEX devices_status_idx ON devices(status);
+CREATE TABLE telemetry (id INTEGER PRIMARY KEY AUTOINCREMENT, device_id TEXT NOT NULL REFERENCES devices(id), hashrate REAL NOT NULL DEFAULT 0, hashes TEXT NOT NULL DEFAULT '0', temperature_c REAL, battery_pct REAL, state TEXT NOT NULL, created_at TEXT NOT NULL);
+CREATE INDEX telemetry_device_time_idx ON telemetry(device_id, created_at);
+CREATE TABLE share_events (id INTEGER PRIMARY KEY AUTOINCREMENT, device_id TEXT NOT NULL REFERENCES devices(id), difficulty REAL, accepted INTEGER NOT NULL, pool TEXT, created_at TEXT NOT NULL);
+CREATE INDEX shares_device_time_idx ON share_events(device_id, created_at);
+CREATE TABLE audit_events (id INTEGER PRIMARY KEY AUTOINCREMENT, owner_id TEXT, action TEXT NOT NULL, subject_id TEXT, created_at TEXT NOT NULL);
