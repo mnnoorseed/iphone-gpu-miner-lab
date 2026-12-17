@@ -73,3 +73,9 @@ test("relay closes sessions when the payout configuration changes", () => {
 test("device telemetry samples are throttled to five-minute intervals", () => {
   assert.match(worker, /created_at>datetime\('now','-5 minutes'\)/);
 });
+
+test("device verification distinguishes pending approval from revoked credentials", () => {
+  assert.match(worker, /p===\"\/api\/device\/verify\"&&r\.method===\"POST\"/);
+  assert.match(worker, /Device is pending owner approval/);
+  assert.match(worker, /status:\"pending\"/);
+});
