@@ -20,4 +20,18 @@ for (const [path, method] of [
   });
   assert.equal(response.status, 401, path + " must reject unauthenticated requests");
 }
-console.log("V2 API smoke tests passed.");
+
+const devicePage = await fetch(base + "/device", { cache: "no-store" });
+assert.equal(devicePage.status, 200, "V2 device page must be served");
+assert.match(devicePage.headers.get("content-type") || "", /text\/html/);
+const pageText = await devicePage.text();
+assert.match(pageText, /Verify device/);
+for (const file of ["gpu-sha256d-engine.js", "stratum-ws-client.js", "stratum-core.js"]) {
+  const url = "https://mnnoorseed.github.io/iphone-gpu-miner-lab/" + file;
+  const moduleResponse = await fetch(url, { cache: "no-store" });
+  assert.equal(moduleResponse.status, 200, file + " must be available from V1 static hosting");
+  assert.match(moduleResponse.headers.get("content-type") || "", /javascript/i, file + " must have a JavaScript MIME type");
+  const allowOrigin = moduleResponse.headers.get("access-control-allow-origin");
+  assert.ok(allowOrigin === "*" || allowOrigin === base, file + " must allow cross-origin module import");
+}
+console.log("V2 API and device module smoke tests passed.");
