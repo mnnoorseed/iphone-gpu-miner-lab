@@ -10,7 +10,9 @@ assert.equal(status.service, "mini-miner-v2-api");
 for (const [path, method] of [
   ["/api/dashboard", "GET"],
   ["/api/config", "GET"],
-  ["/api/device/ticket", "POST"]
+  ["/api/device/ticket", "POST"],
+  ["/api/device/verify", "POST"],
+  ["/api/device/revoke", "POST"]
 ]) {
   const response = await fetch(base + path, {
     method,
