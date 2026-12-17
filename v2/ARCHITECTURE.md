@@ -20,7 +20,7 @@ V2 must not alter V1's GPU shader, device batch defaults, pool endpoint, payout 
 2. **Enrollment service** — one-time, expiring invitation codes; participant-facing disclosure and consent; pending device approval; credential issuance and revocation.
 3. **Device agent** — browser client with stable generated device ID, explicit start/stop controls, heartbeat, local GPU validation, and reconnect with backoff. No background mining claim: mobile Safari must remain foregrounded and can suspend execution.
 4. **Credential broker** — short-lived, single-use enrollment/connection tickets exchanged for scoped per-device credentials. The long-lived relay secret must never be sent to browsers or participants.
-5. **Stratum relay** — authenticated per-device sessions, rate limits, connection quotas, bounded queues, health metrics and safe upstream lifecycle. Capacity is validated progressively; 100 sessions is a target, not an assumed Cloudflare entitlement.
+5. **Stratum relay** — a one-use 60-second ticket is exchanged for one per-device Durable Object WebSocket session. The relay validates active device status, enforces one session per device, rewrites pool authorization to the central payout address, bounds queues, monitors revocation, and correlates pool responses to submitted shares. Capacity is validated progressively; 100 sessions is a target, not an assumed Cloudflare entitlement.
 6. **Telemetry store** — device heartbeat and client-reported hashrate kept distinct from pool-confirmed accepted/rejected share events. Never label a client-reported share as accepted without a pool response.
 7. **Pool adapter** — Solo pool endpoint and payout address remain owner-controlled. Worker names are unique per device where supported. A common payout address does not create an automatic participant reward-sharing agreement.
 
@@ -52,11 +52,11 @@ Avoid storing payout private keys or seed phrases. Only the public payout addres
 - Cloudflare D1 database: `mini-miner-v2` (APAC primary).
 - Cloudflare Worker API: `mini-miner-v2-api`, served on the account's workers.dev subdomain.
 - The existing `mini-miner-stratum-relay` Worker was not modified.
-- API endpoints currently cover one-time owner setup, owner login, invitation issuance, participant consent and enrollment, owner approval/revocation, device heartbeat, device-reported share events, and private dashboard reads.
+- API endpoints cover owner setup/login, rate limiting, invitation/enrollment, owner approval/revocation, device heartbeat, device-reported share events, central payout configuration, one-use relay ticket issuance, WebSocket relay, and private dashboard reads.
 - Bootstrap is one-time and guarded by a high-entropy code hash in the Worker. The plaintext code is not committed to the repository.
 - Owner sessions are bearer tokens stored as hashes in D1. Device credentials are also stored as hashes.
 - Device enrollment is pending until the owner approves it. Heartbeats are accepted only for approved active devices.
-- Current telemetry/share endpoints accept client-reported data. They are not cryptographic proof of GPU work or pool acceptance. Pool-confirmed share attribution still requires a dedicated V2 Stratum relay.
+- Device heartbeat and hashrate telemetry remain client-reported. Pool share outcomes are separately recorded only after the upstream Stratum response is received by the V2 relay.
 - V2 web UI is available under `v2/` on the existing GitHub Pages origin. It does not change the V1 root page or its miner console.
 
 ## Rollout and acceptance gates
@@ -73,9 +73,10 @@ Each stage must pass security checks, automated tests, and a manual review. Do n
 ## Current limitations / open implementation requirements
 
 - The current V1 relay has a shared-token gate and a four-session limit in one Durable Object. It is not suitable for the target fleet as-is.
-- A static HTML page is not private authentication. The V2 dashboard remains a non-production shell until an owner-authenticated backend and durable database are connected.
+- The relay is deployed, but the browser GPU mining agent has not yet been connected. Do not treat V2 as ready to mine.
 - Cloudflare plan limits, Durable Object architecture, storage choice, and billing must be verified before promising 100 concurrent long-lived upstream sessions.
-- Public Pool worker naming and reporting behavior must be tested; do not assume a dashboard's worker count is real-time.
+- Public Pool authorization, share acceptance, and per-device attribution still require an end-to-end live pilot.
+- The owner must set and verify the central payout address before any device can obtain a relay ticket.
 - Browser mining is subject to thermal throttling, battery wear, foreground restrictions, and device-specific GPU limits.
 
 ## V1 preservation check
