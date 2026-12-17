@@ -32,7 +32,8 @@ V2 must not alter V1's GPU shader, device batch defaults, pool endpoint, payout 
 - Per-device credentials are scoped, revocable, and never equal to the relay master secret.
 - Do not collect precise location, contacts, unrelated browsing data, or device identifiers beyond what is necessary.
 - Audit owner actions: invitation create/revoke, device approve/suspend/revoke, config publish.
-- Rate-limit enrollment and relay handshakes; enforce origin checks, message-size limits, and session quotas.
+- Rate-limit owner login by hashed IP and email buckets; rate-limit enrollment and relay handshakes; enforce origin checks, message-size limits, and session quotas.
+- Enforce the 100-device limit in the enrollment transaction, not only in the dashboard or invitation UI.
 - No remote start without participant's explicit action. Participants can stop and revoke locally.
 
 ## Data model (initial)
