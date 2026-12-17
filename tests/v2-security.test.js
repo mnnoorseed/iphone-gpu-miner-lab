@@ -79,3 +79,8 @@ test("device verification distinguishes pending approval from revoked credential
   assert.match(worker, /Device is pending owner approval/);
   assert.match(worker, /status:\"pending\"/);
 });
+
+test("pending device credentials are retained for later approval retry", () => {
+  const page = readFileSync(new URL("../v2/worker/src/device-page.js", import.meta.url), "utf8");
+  assert.match(page, /e\.message\.includes\("pending owner approval"\)/);
+});
