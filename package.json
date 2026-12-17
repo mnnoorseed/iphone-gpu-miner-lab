@@ -4,8 +4,8 @@
   "version": "0.1.0",
   "type": "module",
   "scripts": {
-    "test": "node --test tests/stratum-core.test.js",
-    "check": "node --check stratum-core.js && node --check stratum-ws-client.js && node --check cloudflare-relay/src/index.js && node --check gpu-sha256d-engine.js && node --check scripts/run-gpu-browser-test.js",
+    "test": "node --test tests/*.test.js",
+    "check": "node --check stratum-core.js && node --check stratum-ws-client.js && node --check cloudflare-relay/src/index.js && node --check gpu-sha256d-engine.js && node --check v2/worker/src/index.js && node --check v2/worker/src/device-page.js && node --check v2/worker/src/bitcoin-address.js && node scripts/check-v2-device-page.js && node --check scripts/run-gpu-browser-test.js",
     "test:browser": "node scripts/run-gpu-browser-test.js"
   },
   "devDependencies": {
