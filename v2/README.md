@@ -4,6 +4,7 @@
 
 - Owner dashboard: https://mini-miner-v2-api.noor-dood.workers.dev/
 - Participant invitation page: https://mini-miner-v2-api.noor-dood.workers.dev/enroll
+- Participant device miner: https://mini-miner-v2-api.noor-dood.workers.dev/device
 - Health endpoint: https://mini-miner-v2-api.noor-dood.workers.dev/health
 
 The dashboard is hosted by the dedicated V2 Worker. It is not the V1 GitHub Pages miner and does not change the existing miner URL.
@@ -47,11 +48,13 @@ The bootstrap code is intentionally not stored in this repository. Do not paste 
 ## Not yet implemented
 
 - No GPU mining agent is connected to the V2 enrollment flow.
-- The V2 Stratum relay is deployed, but no GPU mining agent is connected to it yet.
-- The relay records pool-confirmed share accept/reject responses, but end-to-end device-to-pool mining has not yet been tested.
+- The V2 participant device page is deployed with the existing WebGL2 SHA-256d engine, genesis self-test, manual pool connection, explicit start/stop, and self-revocation.
+- The V2 relay records pool-confirmed share accept/reject responses. A live end-to-end mining pilot on a physical iPhone is still required before relying on it.
 - Owner login rate limits are enforced per hashed IP and email bucket (15-minute windows); MFA, account recovery, and session management UI are not implemented yet.
 - A valid central payout address must be saved by the owner before the relay will issue connection tickets.
 - No 100-device concurrency/load test has been completed.
 - No automatic compensation or reward splitting. The payout remains central.
+
+The device page imports the unchanged V1 GPU/protocol modules from the existing GitHub Pages deployment. V1 source and its live settings remain untouched.
 
 Treat this as a private development foundation, not a production mining fleet. Keep V1 in use until V2 passes security, pool, load and device testing.
