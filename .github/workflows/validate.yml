@@ -1,7 +1,7 @@
 name: Project validation
 on:
   push:
-    branches: [ main ]
+    branches: [ main, v2/fleet-foundation ]
   pull_request:
     branches: [ main ]
   workflow_dispatch:
