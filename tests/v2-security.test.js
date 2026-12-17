@@ -60,3 +60,16 @@ test("V2 device page requires device verification, GPU validation and explicit s
   assert.match(page, /sessionStorage\.setItem\(KEY,credential\)/);
   assert.match(page, /document\.hidden&&running/);
 });
+
+test("participants can revoke their own active or pending credential", () => {
+  assert.match(worker, /p===\"\/api\/device\/revoke\"&&r\.method===\"POST\"/);
+  assert.match(worker, /device_self_revoked/);
+});
+
+test("relay closes sessions when the payout configuration changes", () => {
+  assert.match(worker, /row\.payout!==session\.payoutAddress/);
+});
+
+test("device telemetry samples are throttled to five-minute intervals", () => {
+  assert.match(worker, /created_at>datetime\('now','-5 minutes'\)/);
+});
