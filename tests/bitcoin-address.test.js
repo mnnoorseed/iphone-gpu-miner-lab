@@ -18,5 +18,5 @@ test("rejects non-mainnet and malformed addresses", async () => {
 
 test("accepts valid native SegWit Bech32 and Bech32m addresses", async () => {
   assert.equal(await isValidBitcoinMainnetAddress("bc1qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqq9e75rs", webcrypto.subtle), true);
-  assert.equal(await isValidBitcoinMainnetAddress("bc1qqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqs9wcxj", webcrypto.subtle), true);
+  assert.equal(await isValidBitcoinMainnetAddress("bc1pqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqqpqqenm", webcrypto.subtle), true);
 });
