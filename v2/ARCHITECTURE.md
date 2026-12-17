@@ -57,7 +57,7 @@ Avoid storing payout private keys or seed phrases. Only the public payout addres
 - Owner sessions are bearer tokens stored as hashes in D1. Device credentials are also stored as hashes.
 - Device enrollment is pending until the owner approves it. Heartbeats are accepted only for approved active devices.
 - Device heartbeat and hashrate telemetry remain client-reported. Pool share outcomes are separately recorded only after the upstream Stratum response is received by the V2 relay.
-- V2 web UI is available under `v2/` on the existing GitHub Pages origin. It does not change the V1 root page or its miner console.
+- V2 owner dashboard, enrollment page, and participant device miner are served by the dedicated V2 Worker. The device page imports the unchanged V1 GPU/protocol modules from the existing GitHub Pages deployment; V1 files are not modified.
 
 ## Rollout and acceptance gates
 
@@ -73,7 +73,7 @@ Each stage must pass security checks, automated tests, and a manual review. Do n
 ## Current limitations / open implementation requirements
 
 - The current V1 relay has a shared-token gate and a four-session limit in one Durable Object. It is not suitable for the target fleet as-is.
-- The relay is deployed, but the browser GPU mining agent has not yet been connected. Do not treat V2 as ready to mine.
+- The browser GPU mining page and relay are deployed, but they have not yet completed a live physical-device end-to-end pilot. Do not treat V2 as production-ready.
 - Cloudflare plan limits, Durable Object architecture, storage choice, and billing must be verified before promising 100 concurrent long-lived upstream sessions.
 - Public Pool authorization, share acceptance, and per-device attribution still require an end-to-end live pilot.
 - The owner must set and verify the central payout address before any device can obtain a relay ticket.
