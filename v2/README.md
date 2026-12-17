@@ -33,7 +33,8 @@ The bootstrap code is intentionally not stored in this repository. Do not paste 
 - Participant disclosure and explicit consent before enrollment.
 - Device credential issued once and stored hashed in D1.
 - New devices enter pending state and require owner approval.
-- Owner can approve or revoke devices.
+- Owner can approve or revoke devices; participants can self-revoke from the device page.
+- Device verification distinguishes pending owner approval from invalid or revoked credentials.
 - Server-side owner logout invalidates the session in D1.
 - Owner login is rate-limited by IP and email; email and IP values are hashed before storage.
 - Enrollment enforces a hard maximum of 100 active or pending devices.
