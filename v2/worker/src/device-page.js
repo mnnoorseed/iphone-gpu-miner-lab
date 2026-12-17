@@ -55,6 +55,6 @@ setInterval(async()=>{if(deviceVerified&&Date.now()-lastHeartbeatAt>=60000){try{
 document.addEventListener("visibilitychange",()=>{if(document.hidden&&running){stopMining();disconnectPool();log("Page hidden. Mining stopped and pool disconnected for iOS safety.")}});
 if(gpu)gpu.canvas.addEventListener("webglcontextlost",event=>{event.preventDefault();validated=false;stopMining();disconnectPool();$("validation").textContent="GPU context lost. Reload and re-run the self-test.";$("validation").className="bad";log("GPU context lost; mining halted.")});
 window.addEventListener("beforeunload",()=>{try{stopMining();pool?.close();gpu?.dispose()}catch{}});
-if(credential){api("/api/device/verify",{}).then(()=>{deviceVerified=true;$("deviceStatus").textContent="Saved device credential verified.";$("deviceStatus").className="good";update()}).catch(()=>{sessionStorage.removeItem(KEY);credential="";$("credential").value=""})}
+if(credential){api("/api/device/verify",{}).then(()=>{deviceVerified=true;$("deviceStatus").textContent="Saved device credential verified.";$("deviceStatus").className="good";heartbeat("ready").catch(()=>{});update()}).catch(e=>{if(e.message.includes("pending owner approval")){$("deviceStatus").textContent=e.message;$("deviceStatus").className="bad";}else{sessionStorage.removeItem(KEY);credential="";$("credential").value=""}update()})}
 update();
 </script></body></html>`;
