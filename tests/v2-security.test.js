@@ -29,3 +29,24 @@ test("device credentials are accepted only for active devices", () => {
 test("D1 schema includes persistent login rate-limit buckets", () => {
   assert.match(schema, /CREATE TABLE auth_limits \(bucket TEXT PRIMARY KEY, window_started INTEGER NOT NULL, attempts INTEGER NOT NULL DEFAULT 0\)/);
 });
+
+test("Stratum relay requires a one-time hashed device ticket", () => {
+  assert.match(worker, /UPDATE relay_tickets SET used_at=\? WHERE ticket_hash=\? AND used_at IS NULL AND expires_at>\? RETURNING device_id/);
+  assert.match(worker, /RELAY_SESSIONS\.idFromName\(claim\.device_id\)/);
+});
+
+test("relay enforces central payout and records pool-confirmed share outcomes", () => {
+  assert.match(worker, /message\.params=\[session\.payoutAddress,\"x\"\]/);
+  assert.match(worker, /verification_source,request_id,job_id,nonce/);
+  assert.match(worker, /'pool-response'/);
+});
+
+test("owner device revocation closes its active relay session", () => {
+  assert.match(worker, /device_revoked/);
+  assert.match(worker, /https:\/\/relay\.internal\/revoke/);
+});
+
+test("owner payout settings are authenticated and validated", () => {
+  assert.match(worker, /p===\"\/api\/config\"&&r\.method===\"POST\"/);
+  assert.match(worker, /Bitcoin mainnet address/);
+});
