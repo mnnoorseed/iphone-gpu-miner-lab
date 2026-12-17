@@ -46,6 +46,18 @@ V2 must not alter V1's GPU shader, device batch defaults, pool endpoint, payout 
 
 Avoid storing payout private keys or seed phrases. Only the public payout address is needed.
 
+## Deployed backend foundation (development only)
+
+- Cloudflare D1 database: `mini-miner-v2` (APAC primary).
+- Cloudflare Worker API: `mini-miner-v2-api`, served on the account's workers.dev subdomain.
+- The existing `mini-miner-stratum-relay` Worker was not modified.
+- API endpoints currently cover one-time owner setup, owner login, invitation issuance, participant consent and enrollment, owner approval/revocation, device heartbeat, device-reported share events, and private dashboard reads.
+- Bootstrap is one-time and guarded by a high-entropy code hash in the Worker. The plaintext code is not committed to the repository.
+- Owner sessions are bearer tokens stored as hashes in D1. Device credentials are also stored as hashes.
+- Device enrollment is pending until the owner approves it. Heartbeats are accepted only for approved active devices.
+- Current telemetry/share endpoints accept client-reported data. They are not cryptographic proof of GPU work or pool acceptance. Pool-confirmed share attribution still requires a dedicated V2 Stratum relay.
+- V2 web UI is available under `v2/` on the existing GitHub Pages origin. It does not change the V1 root page or its miner console.
+
 ## Rollout and acceptance gates
 
 1. **Foundation (this branch):** isolated V2 docs and dashboard shell; no production changes.
