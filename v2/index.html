@@ -1,67 +1,50 @@
 <!doctype html>
 <html lang="en">
 <head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#0b1220">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#0b1220">
 <title>Mini Miner V2 · Fleet Control</title>
 <style>
-:root{color-scheme:dark;font-family:Inter,ui-sans-serif,system-ui,-apple-system,sans-serif;background:#0b1220;color:#edf3fc;font-synthesis:none}
-*{box-sizing:border-box}body{margin:0;min-height:100vh;background:radial-gradient(ellipse at 80% -10%,#1c3550 0,transparent 40%),#0b1220}
-.shell{max-width:1180px;margin:auto;padding:28px 22px 60px}.top{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap}
-.brand{display:flex;align-items:center;gap:12px}.mark{width:42px;height:42px;border-radius:13px;background:linear-gradient(145deg,#5ee0ad,#269b83);display:grid;place-items:center;color:#06251f;font-weight:900;font-size:19px}.eyebrow{color:#8ca4bd;font-size:11px;letter-spacing:.14em;text-transform:uppercase;font-weight:750}.brand h1{font-size:19px;margin:3px 0 0;letter-spacing:-.03em}
-.status{border:1px solid #34465b;background:#111e2d;color:#c6d5e5;border-radius:999px;padding:8px 12px;font-size:12px;display:flex;align-items:center;gap:8px}.dot{width:7px;height:7px;border-radius:50%;background:#e6b45a}
-.hero{margin:36px 0 24px;max-width:760px}.hero h2{font-size:clamp(28px,5vw,42px);line-height:1.08;letter-spacing:-.045em;margin:0 0 12px}.hero p{color:#9db0c5;line-height:1.65;margin:0;font-size:14px}
-.notice{border:1px solid #6d552c;background:#2b2417;color:#f1d7a5;border-radius:13px;padding:13px 15px;font-size:13px;line-height:1.5;margin:20px 0 22px}
-.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}.panel{border:1px solid #26384c;background:linear-gradient(155deg,#142235,#101b2a);border-radius:16px;padding:17px;min-width:0}.label{color:#91a6bb;font-size:12px}.value{font-size:27px;font-weight:750;letter-spacing:-.04em;margin-top:9px}.hint{font-size:11px;color:#738aa2;margin-top:5px}
-.section{margin-top:26px}.section-head{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:12px}.section h3{font-size:15px;margin:0;letter-spacing:-.01em}.muted{color:#8ea3b9;font-size:12px}
-.empty{min-height:180px;display:grid;place-items:center;text-align:center;padding:26px}.empty-icon{width:42px;height:42px;border:1px solid #34475c;border-radius:13px;display:grid;place-items:center;margin:0 auto 12px;color:#a9c4d9;font-size:20px}.empty strong{font-size:14px}.empty p{color:#8ea3b9;font-size:12px;line-height:1.55;max-width:400px;margin:7px auto 0}
-.grid2{display:grid;grid-template-columns:1.2fr .8fr;gap:12px}.rows{display:grid;gap:12px}.item{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid #26384c}.item:last-child{border:0}.item b{font-size:12px}.item span{font-size:11px;color:#8ea3b9;text-align:right}
-button{border:1px solid #3a5068;background:#1a2b3e;color:#dce9f7;border-radius:10px;padding:9px 12px;font-weight:650;font-size:12px}
-footer{margin-top:28px;color:#667f98;font-size:11px;line-height:1.6}
-@media(max-width:760px){.stats{grid-template-columns:repeat(2,minmax(0,1fr))}.grid2{grid-template-columns:1fr}.shell{padding:20px 15px 42px}}
-</style>
-</head>
-<body>
-<main class="shell">
-<header class="top">
-  <div class="brand"><div class="mark">M</div><div><div class="eyebrow">Mini Miner · Version 2</div><h1>Fleet Control</h1></div></div>
-  <div class="status"><span class="dot"></span> Backend not connected · Preview</div>
-</header>
-<section class="hero">
-  <div class="eyebrow">Solo mining · Distributed fleet</div>
-  <h2>One place to monitor<br>every miner.</h2>
-  <p>A private owner control plane for locally operated and invited remote devices. V2 is being built separately from your existing V1 miner.</p>
+:root{color-scheme:dark;font-family:Inter,ui-sans-serif,system-ui,-apple-system,sans-serif;background:#0b1220;color:#edf3fc}*{box-sizing:border-box}body{margin:0;min-height:100vh;background:radial-gradient(ellipse at 80% -10%,#1c3550 0,transparent 40%),#0b1220}.shell{max-width:1180px;margin:auto;padding:26px 18px 60px}.top,.brand,.head{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}.brand{justify-content:flex-start}.mark{width:42px;height:42px;border-radius:13px;background:linear-gradient(145deg,#5ee0ad,#269b83);display:grid;place-items:center;color:#06251f;font-weight:900;font-size:19px}.eyebrow{color:#8ca4bd;font-size:11px;letter-spacing:.14em;text-transform:uppercase;font-weight:750}.brand h1{font-size:19px;margin:3px 0 0}.pill{border:1px solid #34465b;background:#111e2d;color:#c6d5e5;border-radius:999px;padding:8px 12px;font-size:12px}.hero{margin:34px 0 22px}.hero h2{font-size:clamp(28px,5vw,42px);line-height:1.08;letter-spacing:-.045em;margin:0 0 10px}.hero p{color:#9db0c5;line-height:1.6;margin:0;font-size:14px;max-width:720px}.panel{border:1px solid #26384c;background:linear-gradient(155deg,#142235,#101b2a);border-radius:16px;padding:18px;min-width:0}.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}.label{color:#91a6bb;font-size:12px}.value{font-size:27px;font-weight:750;margin-top:8px}.hint,.muted{font-size:11px;color:#8197ad;margin-top:5px}.section{margin-top:22px}.section h3{font-size:15px;margin:0}.grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}.field{display:grid;gap:6px;margin:12px 0}.field label{font-size:12px;color:#9db0c5}.field input{width:100%;padding:12px;border-radius:10px;border:1px solid #344a61;background:#0c1725;color:#fff;font:inherit;font-size:14px}button{border:1px solid #3a5068;background:#1a2b3e;color:#dce9f7;border-radius:10px;padding:10px 13px;font-weight:650;font-size:12px;cursor:pointer}button.primary{background:#1d8c75;border-color:#2cb493;color:#041b17}button.danger{border-color:#70424a;color:#ffc6cb;background:#301d25}button:disabled{opacity:.45;cursor:not-allowed}.actions{display:flex;gap:8px;flex-wrap:wrap}.notice{border:1px solid #6d552c;background:#2b2417;color:#f1d7a5;border-radius:12px;padding:12px 14px;font-size:12px;line-height:1.5;margin:14px 0}.error{color:#ffadb6;font-size:12px;min-height:18px}.success{color:#8ee3c2;font-size:12px;min-height:18px}.tablewrap{overflow-x:auto}table{width:100%;border-collapse:collapse;min-width:720px}th,td{text-align:left;padding:12px 9px;border-bottom:1px solid #26384c;font-size:12px}th{color:#8ea3b9;font-weight:600}td{color:#d8e4f1}.status{display:inline-block;border:1px solid #3b5267;border-radius:99px;padding:4px 8px;font-size:10px}.status.active{color:#8ee3c2;border-color:#2e7968}.status.pending{color:#f1d7a5;border-color:#806a3c}.hidden{display:none!important}.invitebox{margin-top:12px;padding:12px;border:1px solid #2e7968;border-radius:12px;background:#102a29;overflow-wrap:anywhere}.invitebox code{color:#a9f0d4;font-size:13px}footer{margin-top:28px;color:#667f98;font-size:11px;line-height:1.6}@media(max-width:760px){.stats{grid-template-columns:repeat(2,minmax(0,1fr))}.grid{grid-template-columns:1fr}.shell{padding:18px 14px 40px}.value{font-size:23px}}
+</style></head>
+<body><main class="shell">
+<header class="top"><div class="brand"><div class="mark">M</div><div><div class="eyebrow">Mini Miner · Version 2</div><h1>Fleet Control</h1></div></div><div class="pill" id="connection">API · Checking</div></header>
+<section class="hero"><div class="eyebrow">Solo mining · Distributed fleet</div><h2>One place to monitor<br>every miner.</h2><p>Private owner control for up to 100 invited devices. V2 is separate from your existing V1 miner, relay and payout configuration.</p></section>
+<div class="notice"><b>V2 rollout:</b> This backend currently supports owner setup/login, one-time invitations, participant registration, owner approval, device credentials, and telemetry endpoints. Actual GPU mining integration and pool-verified share ingestion are not enabled yet. Do not use V2 to mine or assume reported shares are pool-confirmed.</div>
+<section id="auth" class="grid">
+<div class="panel"><div class="head"><h3>Owner sign in</h3><span class="muted">Private dashboard</span></div><form id="login"><div class="field"><label>Email</label><input id="email" type="email" autocomplete="username" required></div><div class="field"><label>Password</label><input id="password" type="password" autocomplete="current-password" required></div><div class="actions"><button class="primary" type="submit">Sign in</button></div><p class="error" id="loginError"></p></form></div>
+<div class="panel"><div class="head"><h3>First-time owner setup</h3><span class="muted">One time only</span></div><form id="setup"><div class="field"><label>One-time setup code</label><input id="bootstrap" type="password" autocomplete="off" required></div><div class="field"><label>Owner email</label><input id="setupEmail" type="email" required></div><div class="field"><label>Create password · 14 characters minimum</label><input id="setupPassword" type="password" minlength="14" required></div><button type="submit">Create owner account</button><p class="error" id="setupError"></p><p class="muted">The setup code is not stored in this page. Once an owner is created, setup is permanently closed.</p></form></div>
 </section>
-<div class="notice"><strong>Development preview.</strong> This page is a UI foundation only. No owner authentication, invitations, device enrollment, telemetry, or relay credentials are connected. Do not use it to register real devices or enter secrets.</div>
-<section class="stats" aria-label="Fleet summary">
-  <div class="panel"><div class="label">Registered devices</div><div class="value">—</div><div class="hint">Awaiting secure backend</div></div>
-  <div class="panel"><div class="label">Online now</div><div class="value">—</div><div class="hint">Heartbeat service pending</div></div>
-  <div class="panel"><div class="label">Fleet hashrate</div><div class="value">—</div><div class="hint">No client telemetry connected</div></div>
-  <div class="panel"><div class="label">Pool-accepted shares</div><div class="value">—</div><div class="hint">Pool event ingestion pending</div></div>
+<section id="dashboard" class="hidden">
+<div class="head section"><h3>Fleet overview</h3><div class="actions"><button id="refresh">Refresh</button><button id="logout">Sign out</button></div></div>
+<div class="stats">
+<div class="panel"><div class="label">Registered devices</div><div class="value" id="total">0</div><div class="hint">Maximum target · 100</div></div>
+<div class="panel"><div class="label">Online devices</div><div class="value" id="online">0</div><div class="hint">Heartbeat in last 3 minutes</div></div>
+<div class="panel"><div class="label">Reported fleet hashrate</div><div class="value" id="rate">0 H/s</div><div class="hint">Client-reported, not independently measured</div></div>
+<div class="panel"><div class="label">Device-reported accepted shares</div><div class="value" id="shares">0</div><div class="hint">Not yet verified against pool responses</div></div>
+</div>
+<div class="grid section">
+<div class="panel"><div class="head"><h3>Invite a device</h3><span class="muted">Single use · 24 hours</span></div><p class="muted">Each invitation enrolls one device. Participant consent is required; the device remains pending until you approve it.</p><div class="actions"><button class="primary" id="createInvite">Create invitation</button></div><div id="inviteResult"></div></div>
+<div class="panel"><div class="head"><h3>Operating policy</h3><span class="muted">Configured decisions</span></div><p class="item">Mining mode: <b>Solo</b></p><p class="item">Payout: <b>Central address</b></p><p class="item">Enrollment: <b>Invitation + owner approval</b></p><p class="item">Dashboard: <b>Private · Owner only</b></p><p class="item">V1: <b>Unchanged</b></p></div>
+</div>
+<div class="panel section"><div class="head"><h3>Device fleet</h3><span class="muted">Maximum 100</span></div><div class="tablewrap"><table><thead><tr><th>Device</th><th>Status</th><th>Last seen</th><th>Reported hashrate</th><th>Shares</th><th>Actions</th></tr></thead><tbody id="devices"><tr><td colspan="6">No devices registered.</td></tr></tbody></table></div></div>
 </section>
-<section class="section">
-  <div class="section-head"><h3>Device fleet</h3><span class="muted">Target capacity · 100 devices</span></div>
-  <div class="panel empty"><div><div class="empty-icon">⌁</div><strong>No devices registered</strong><p>Devices will appear here after owner-approved invitation enrollment and explicit participant consent.</p></div></div>
-</section>
-<section class="section grid2">
-  <div class="panel">
-    <div class="section-head"><h3>Enrollment</h3><span class="muted">Invitation only</span></div>
-    <div class="item"><b>Invitation codes</b><span>Backend pending</span></div>
-    <div class="item"><b>Participant consent</b><span>Required before activation</span></div>
-    <div class="item"><b>Device approval</b><span>Owner-controlled</span></div>
-    <div class="item"><b>Credential revocation</b><span>Per device</span></div>
-    <div style="margin-top:14px"><button type="button" disabled title="Available after secure backend implementation">Create invitation · Not available yet</button></div>
-  </div>
-  <div class="panel">
-    <div class="section-head"><h3>Operating policy</h3><span class="muted">Configured plan</span></div>
-    <div class="item"><b>Mining mode</b><span>Solo</span></div>
-    <div class="item"><b>Payout</b><span>Central address</span></div>
-    <div class="item"><b>Dashboard</b><span>Private · Owner only</span></div>
-    <div class="item"><b>V1 compatibility</b><span>Isolated · Unchanged</span></div>
-  </div>
-</section>
-<footer>V2 foundation · This preview contains no credentials or live mining controls. Device-reported hashrate and pool-confirmed accepted shares will be displayed as separate measurements when telemetry is implemented.</footer>
+<footer>V2 development deployment · Device-reported telemetry is not proof of pool acceptance. Mobile Safari may suspend background work and can thermally throttle. Do not share your owner password or setup code.</footer>
 </main>
-</body>
-</html>
+<script>
+const API="https://mini-miner-v2-api.noor-dood.workers.dev";
+const $=id=>document.getElementById(id), tokenKey="mmv2_owner_session";
+const token=()=>sessionStorage.getItem(tokenKey);
+async function call(path,options={}){const headers={"Content-Type":"application/json",...(options.headers||{})};if(token())headers.Authorization="Bearer "+token();const r=await fetch(API+path,{...options,headers,mode:"cors",credentials:"omit"});let data={};try{data=await r.json()}catch{}if(!r.ok)throw new Error(data.error||"Request failed ("+r.status+")");return data}
+function showAuth(){ $("auth").classList.remove("hidden");$("dashboard").classList.add("hidden")}
+function showDash(){ $("auth").classList.add("hidden");$("dashboard").classList.remove("hidden");load()}
+function fmt(n){n=Number(n)||0;return n>=1e9?(n/1e9).toFixed(2)+" GH/s":n>=1e6?(n/1e6).toFixed(2)+" MH/s":n>=1e3?(n/1e3).toFixed(2)+" kH/s":n.toFixed(0)+" H/s"}
+function esc(s){return String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
+async function load(){try{const d=await call("/api/dashboard");const a=d.devices||[];$("total").textContent=a.length;$("online").textContent=d.counts?.online||0;$("rate").textContent=fmt(a.reduce((s,x)=>s+(Number(x.last_hashrate)||0),0));$("shares").textContent=a.reduce((s,x)=>s+(Number(x.accepted_shares)||0),0);$("devices").innerHTML=a.length?a.map(x=>{const status=x.status||"unknown",st=status==="active"?"active":status==="pending"?"pending":"";const seen=x.last_seen_at?new Date(x.last_seen_at).toLocaleString():"Never";return '<tr><td><b>'+esc(x.label)+'</b><br><small>'+esc(x.id)+'</small></td><td><span class="status '+st+'">'+esc(status)+'</span></td><td>'+esc(seen)+'</td><td>'+fmt(x.last_hashrate)+'</td><td>'+Number(x.accepted_shares||0)+' / '+Number(x.rejected_shares||0)+'</td><td><div class="actions">'+(status==="pending"?'<button data-approve="'+esc(x.id)+'">Approve</button>':'')+(status!=="revoked"?'<button class="danger" data-revoke="'+esc(x.id)+'">Revoke</button>':'')+'</div></td></tr>'}).join(""):'<tr><td colspan="6">No devices registered yet.</td></tr>'}catch(e){if(e.message.includes("Authentication")){sessionStorage.removeItem(tokenKey);showAuth()}else alert(e.message)}}
+$("login").addEventListener("submit",async e=>{e.preventDefault();$("loginError").textContent="";try{const d=await call("/api/login",{method:"POST",body:JSON.stringify({email:$("email").value,password:$("password").value})});sessionStorage.setItem(tokenKey,d.token);showDash()}catch(x){$("loginError").textContent=x.message}});
+$("setup").addEventListener("submit",async e=>{e.preventDefault();$("setupError").textContent="";try{await call("/api/setup",{method:"POST",body:JSON.stringify({bootstrap:$("bootstrap").value,email:$("setupEmail").value,password:$("setupPassword").value})});$("setupError").textContent="Owner created. Sign in using the owner form."; $("setupError").className="success";$("bootstrap").value="";$("setupPassword").value=""}catch(x){$("setupError").textContent=x.message}});
+$("createInvite").addEventListener("click",async()=>{const box=$("inviteResult");box.textContent="Creating…";try{const d=await call("/api/invitations",{method:"POST",body:JSON.stringify({hours:24})});const link=location.href.replace(/index\.html.*$/,"")+"enroll.html?invite="+encodeURIComponent(d.code);box.innerHTML='<div class="invitebox"><div class="muted">Single-use invitation · expires '+esc(new Date(d.expires_at).toLocaleString())+'</div><p><code>'+esc(d.code)+'</code></p><p><a style="color:#a9f0d4" href="'+esc(link)+'">'+esc(link)+'</a></p><button id="copyInvite">Copy invitation link</button></div>';$("copyInvite").onclick=()=>navigator.clipboard.writeText(link)}catch(e){box.textContent=e.message}});
+$("refresh").onclick=load;$("logout").onclick=()=>{sessionStorage.removeItem(tokenKey);showAuth()};
+$("devices").addEventListener("click",async e=>{const a=e.target.closest("[data-approve]"),r=e.target.closest("[data-revoke]");try{if(a)await call("/api/devices/"+encodeURIComponent(a.dataset.approve)+"/approve",{method:"POST",body:"{}"});if(r&&confirm("Revoke this device credential?"))await call("/api/devices/"+encodeURIComponent(r.dataset.revoke)+"/revoke",{method:"POST",body:"{}"});await load()}catch(x){alert(x.message)}});
+fetch(API+"/health").then(r=>r.json()).then(x=>$("connection").textContent=x.ok?"API · Connected":"API · Error").catch(()=>$("connection").textContent="API · Unreachable");
+if(token())showDash();else showAuth();
+</script></body></html>
