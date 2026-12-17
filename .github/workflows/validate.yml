@@ -21,3 +21,4 @@ jobs:
       - run: npm run check
       - run: npx playwright install --with-deps chromium
       - run: npm run test:browser
+      - run: node scripts/test-v2-api.js
