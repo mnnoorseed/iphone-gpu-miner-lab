@@ -37,14 +37,20 @@ The bootstrap code is intentionally not stored in this repository. Do not paste 
 - Owner login is rate-limited by IP and email; email and IP values are hashed before storage.
 - Enrollment enforces a hard maximum of 100 active or pending devices.
 - Device heartbeat and client-reported telemetry endpoints.
-- Audit records for owner setup, invitation creation, approval and revocation.
+- V2 Stratum relay on the API Worker using one Durable Object session per approved device.
+- Device credentials are exchanged for hashed, one-time, 60-second relay tickets; tickets are consumed once and query strings are redacted from Worker observability.
+- Relay rewrites `mining.authorize` to the owner-configured central payout address and fixed pool password; participant devices cannot select a different payout address.
+- Pool `mining.submit` responses are correlated and persisted as `pool-response` share events; these are distinct from client-reported share claims.
+- Owner can configure the central Bitcoin mainnet payout address in the dashboard; changing it closes active relay sessions.
+- Audit records for owner setup, invitation creation, approval, revocation and payout changes.
 
 ## Not yet implemented
 
 - No GPU mining agent is connected to the V2 enrollment flow.
-- No V2 Stratum relay or per-device pool worker sessions yet.
-- Share-event API currently records device-reported outcomes only; these are not independently pool-verified.
+- The V2 Stratum relay is deployed, but no GPU mining agent is connected to it yet.
+- The relay records pool-confirmed share accept/reject responses, but end-to-end device-to-pool mining has not yet been tested.
 - Owner login rate limits are enforced per hashed IP and email bucket (15-minute windows); MFA, account recovery, and session management UI are not implemented yet.
+- A valid central payout address must be saved by the owner before the relay will issue connection tickets.
 - No 100-device concurrency/load test has been completed.
 - No automatic compensation or reward splitting. The payout remains central.
 
