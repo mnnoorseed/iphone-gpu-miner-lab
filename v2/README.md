@@ -25,37 +25,35 @@ The dashboard is hosted by the dedicated V2 Worker. It is not the V1 GitHub Page
 
 The bootstrap code is intentionally not stored in this repository. Do not paste it into issues, commits, or public messages.
 
-## Current capabilities
+## Implemented capabilities
 
 - Owner bootstrap and password login.
-- Owner-only dashboard API using a bearer session token.
-- Single-use invitation codes with expiry (1–168 hours).
-- Participant disclosure and explicit consent before enrollment.
-- Device credential issued once and stored hashed in D1.
-- New devices enter pending state and require owner approval.
-- Owner can approve or revoke devices; participants can self-revoke from the device page.
-- Device verification distinguishes pending owner approval from invalid or revoked credentials.
-- Server-side owner logout invalidates the session in D1.
-- Owner login is rate-limited by IP and email; email and IP values are hashed before storage.
+- Owner-only dashboard API using a bearer session token; server-side logout invalidates the session.
+- Owner login rate limits by hashed IP and email buckets (15-minute windows).
+- Single-use invitation codes with expiry (1–168 hours), participant disclosure and explicit consent.
+- Device credentials issued once and stored hashed in D1; new devices remain pending until owner approval.
+- Owner approval/revocation and participant self-revocation.
 - Enrollment enforces a hard maximum of 100 active or pending devices.
-- Device heartbeat and client-reported telemetry endpoints.
-- V2 Stratum relay on the API Worker using one Durable Object session per approved device.
+- Device heartbeat and client-reported telemetry endpoints. Client-reported hashrate is not independently verified.
+- V2 participant page imports the unchanged V1 WebGL2 SHA-256d engine and Stratum protocol modules; it runs the Bitcoin genesis GPU/CPU self-test and requires explicit user start/stop.
+- V2 Stratum relay uses one Durable Object session per approved device.
 - Device credentials are exchanged for hashed, one-time, 60-second relay tickets; tickets are consumed once and query strings are redacted from Worker observability.
 - Relay rewrites `mining.authorize` to the owner-configured central payout address and fixed pool password; participant devices cannot select a different payout address.
-- Pool `mining.submit` responses are correlated and persisted as `pool-response` share events; these are distinct from client-reported share claims.
+- Pool `mining.submit` responses are correlated and persisted as `pool-response` share events. These are separate from client-reported share claims.
 - Owner can configure the central Bitcoin mainnet payout address in the dashboard; changing it closes active relay sessions.
-- Audit records for owner setup, invitation creation, approval, revocation and payout changes.
+- Audit records cover owner setup, invitation creation, approval, revocation and payout changes.
 
-## Not yet implemented
+## Validation status and remaining limits
 
-- No GPU mining agent is connected to the V2 enrollment flow.
-- The V2 participant device page is deployed with the existing WebGL2 SHA-256d engine, genesis self-test, manual pool connection, explicit start/stop, and self-revocation.
-- The V2 relay records pool-confirmed share accept/reject responses. A live end-to-end mining pilot on a physical iPhone is still required before relying on it.
-- Owner login rate limits are enforced per hashed IP and email bucket (15-minute windows); MFA, account recovery, and session management UI are not implemented yet.
+- The V2 GPU miner, relay and pool-response attribution are implemented and deployed to the dedicated development Worker. A successful automated smoke test is not a substitute for a live physical-device end-to-end pilot.
+- The next required acceptance gate is a live iPhone test: verify device, pass genesis self-test, connect through the V2 relay, submit a share, and confirm the matching pool-response event appears in the owner dashboard.
+- MFA, account recovery and session-management UI are not implemented.
 - A valid central payout address must be saved by the owner before the relay will issue connection tickets.
-- No 100-device concurrency/load test has been completed.
-- No automatic compensation or reward splitting. The payout remains central.
+- No 2-device simultaneous pilot or 10/25/50/100-device concurrency/load test has been completed. The 100-device figure is an enrollment cap/target, not a verified concurrency guarantee.
+- Cloudflare plan limits, Durable Object capacity, storage usage and billing must be checked during staged load testing.
+- No automatic compensation or reward splitting exists. All accepted mining rewards go to the single central payout address.
+- Browser mining is foreground-only by design and may be suspended by mobile Safari. Thermal throttling, battery wear and device-specific GPU limits apply.
 
-The device page imports the unchanged V1 GPU/protocol modules from the existing GitHub Pages deployment. V1 source and its live settings remain untouched.
+The device page imports the unchanged V1 GPU/protocol modules from the existing GitHub Pages deployment. V1 source, relay and live settings remain untouched.
 
-Treat this as a private development foundation, not a production mining fleet. Keep V1 in use until V2 passes security, pool, load and device testing.
+Treat this as a private development system, not a production mining fleet. Keep V1 in use until V2 passes physical-device, pool, security and progressive load testing.
