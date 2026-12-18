@@ -46,7 +46,7 @@ function bytesToHex(bytes) { return Array.from(bytes,b=>b.toString(16).padStart(
 export class GpuSha256dEngine {
   constructor({width=64,height=64,canvas=null}={}) {
     this.width=width;this.height=height;this.count=width*height;
-    if(!Number.isInteger(width)||!Number.isInteger(height)||width<1||height<1||this.count>4096)throw new RangeError("Invalid GPU batch dimensions");
+    if(!Number.isInteger(width)||!Number.isInteger(height)||width<1||height<1||this.count>32768)throw new RangeError("Invalid GPU batch dimensions (maximum 32,768 nonces)");
     this.canvas=canvas||document.createElement("canvas");
     this.gl=this.canvas.getContext("webgl2",{antialias:false,alpha:false,depth:false,stencil:false});
     if(!this.gl)throw new Error("WebGL2 unavailable");
