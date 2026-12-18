@@ -104,7 +104,7 @@ try {
   await consolePage.click("#connect");
   await consolePage.waitForFunction(() => document.getElementById("conn")?.textContent.includes("authorized"), null, { timeout: 10000 });
   await consolePage.waitForFunction(() => document.getElementById("start")?.disabled === false, null, { timeout: 10000 });
-  await consolePage.click("#start");
+  await consolePage.locator("#start").click({noWaitAfter:true});
   await consolePage.waitForFunction(() => document.getElementById("log")?.textContent.includes("POOL ACCEPTED share #"), null, { timeout: 30000 });
   await consolePage.evaluate(() => {
     Object.defineProperty(document, "hidden", { configurable: true, value: true });
