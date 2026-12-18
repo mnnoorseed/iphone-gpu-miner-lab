@@ -102,7 +102,20 @@ try {
   await consolePage.locator("#worker").fill("test-address.worker");
   assert.equal(await consolePage.locator("#connect").isEnabled(), true, "Miner console did not unlock connection after GPU validation");
   await consolePage.click("#connect");
-  await consolePage.waitForFunction(() => document.getElementById("conn")?.textContent.includes("authorized"), null, { timeout: 10000 });
+  try {
+    await consolePage.waitForFunction(() => document.getElementById("conn")?.textContent.includes("authorized"), null, { timeout: 10000 });
+  } catch (error) {
+    const diagnostics = await consolePage.evaluate(() => ({
+      connection: document.getElementById("conn")?.textContent,
+      log: document.getElementById("log")?.textContent,
+      validation: document.getElementById("validation")?.textContent
+    }));
+    throw new Error("Mock-pool authorization did not complete: " + JSON.stringify(diagnostics) +
+      " | page errors: " + pageErrors.join(" | ") +
+      " | console errors: " + consoleErrors.join(" | ") +
+      " | failed requests: " + failedRequests.join(" | ") +
+      " | original: " + error.message);
+  }
   await consolePage.waitForFunction(() => document.getElementById("start")?.disabled === false, null, { timeout: 10000 });
   await consolePage.locator("#start").click({noWaitAfter:true});
   await consolePage.waitForFunction(() => document.getElementById("log")?.textContent.includes("POOL ACCEPTED share #"), null, { timeout: 30000 });
