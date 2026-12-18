@@ -162,7 +162,7 @@ async function connect(){
   const x=parseExtranonce([sub[1],sub[2]]);extranonce1=x.extranonce1;extranonce2Size=x.extranonce2Size;
   const ok=await pool.authorize($("worker").value.trim(),$("password").value);if(ok!==true)throw Error("Pool authorization rejected");
   authorized=true;$("conn").innerHTML='<span class="good">Connected and authorized</span>';log("Authorized worker "+$("worker").value.trim());
-  saveCurrentProfile();
+  saveCurrentProfile();refreshPoolStats();
   if(job){jobGeneration++;rebuild();}update();
  }catch(e){log("Connection failed: "+e.message);$("conn").textContent=e.message;$("conn").className="bad";try{pool?.close();}catch{}pool=null;connected=false;authorized=false;update();}
 }
