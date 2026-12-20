@@ -91,6 +91,7 @@ $("newProfile").addEventListener("click",()=>{$("profileSelect").value="";$("pro
 $("deleteProfile").addEventListener("click",()=>{const id=$("profileSelect").value;if(!id)return;const p=profiles.find(x=>x.id===id);profiles=profiles.filter(x=>x.id!==id);saveProfiles();try{if(localStorage.getItem(LAST_PROFILE_KEY)===id)localStorage.removeItem(LAST_PROFILE_KEY);}catch{}$("profileSelect").value="";$("profileName").value="";$("url").value="wss://mini-miner-stratum-relay.noor-dood.workers.dev/stratum";$("password").value="x";$("rememberSecrets").checked=false;renderProfiles("");log("Deleted saved connection profile: "+(p?.name||id));update();});
 function validationAllowed(){return !gpuSafetyFault&&(validated||($("skipValidation").checked&&!!gpu&&!gpuContextLost));}
 function update(){
+ $("validate").disabled=running||!gpu;
  $("connect").disabled=!validationAllowed()||connected||!$("url").value.trim()||!$("worker").value.trim();
  $("disconnect").disabled=!connected;
  const duration=Number($("duration").value),durationValid=Number.isInteger(duration)&&duration>=2&&duration<=720;
@@ -103,6 +104,8 @@ function update(){
 }
 function extra2(){const b=new Uint8Array(extranonce2Size);crypto.getRandomValues(b);return toHex(b);}
 async function validateGpu(){
+ if(running)throw new Error("Stop mining before running GPU validation.");
+ const priorPrefix=headerPrefix,priorTarget=shareTarget;
  gpuContextLost=false;
  $("validation").textContent="Checking the Bitcoin genesis header against Web Crypto…";
  const prefix=Uint8Array.from(("01000000"+"00".repeat(32)+"3ba3edfd7a7b12b27ac72c3e67768f617fc81bc3888a51323a9fb8aa4b1e5e4a"+"29ab5f49ffff001d").match(/../g),x=>parseInt(x,16));
@@ -128,7 +131,8 @@ async function validateGpu(){
    }
   }
  }
- gpu.setTarget("f".repeat(64));
+ gpu.setTarget(priorTarget||"f".repeat(64));
+ if(priorPrefix)gpu.setHeaderPrefix(priorPrefix);
  validated=genesisPass&&sweepFailures.length===0;
  if(!validated)gpuSafetyFault=true;
  $("validation").innerHTML=validated?'<span class="good">PASS — genesis vector and GPU target sweep verified against CPU.</span>':'<span class="bad">FAILED — GPU safety lock engaged; live mining disabled.</span>';
