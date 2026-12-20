@@ -23,8 +23,20 @@ void main(){
  second[4]=0x80000000u;for(int i=5;i<15;i++)second[i]=0u;second[15]=640u;compress(h,second);
  uint third[16];for(int i=0;i<8;i++)third[i]=h[i];third[8]=0x80000000u;for(int i=9;i<15;i++)third[i]=0u;third[15]=256u;
  uint digest[8]=uint[8](0x6a09e667u,0xbb67ae85u,0x3c6ef372u,0xa54ff53au,0x510e527fu,0x9b05688cu,0x1f83d9abu,0x5be0cd19u);compress(digest,third);
- bool hit=true;for(int i=0;i<8;i++){uint v=digest[7-i];uint hv=((v&0x000000ffu)<<24u)|((v&0x0000ff00u)<<8u)|((v&0x00ff0000u)>>8u)|((v&0xff000000u)>>24u);if(hv<uTarget[i])break;if(hv>uTarget[i]){hit=false;break;}}
- out0=uvec4(digest[0],digest[1],digest[2],digest[3]);out1=uvec4(digest[4],digest[5],digest[6],digest[7]);out2=uvec4(hit?1u:0u,nonce,0u,0u);
+ // Bitcoin interprets the displayed SHA-256d digest as a little-endian uint256.
+ // Compare its most-significant numeric word first against the big-endian target.
+ bool hit=true;
+ for(int i=0;i<8;i++){
+   uint word=digest[7-i];
+   uint hashWord=((word&0x000000ffu)<<24u)|((word&0x0000ff00u)<<8u)|
+                 ((word&0x00ff0000u)>>8u)|((word&0xff000000u)>>24u);
+   uint targetWord=uTarget[i];
+   if(hashWord<targetWord){hit=true;break;}
+   if(hashWord>targetWord){hit=false;break;}
+ }
+ out0=uvec4(digest[0],digest[1],digest[2],digest[3]);
+ out1=uvec4(digest[4],digest[5],digest[6],digest[7]);
+ out2=uvec4(hit?1u:0u,nonce,0u,0u);
 }`;
 const VERTEX = `#version 300 es
 void main(){vec2 p=vec2(float((gl_VertexID<<1)&2),float(gl_VertexID&2));gl_Position=vec4(p*2.0-1.0,0.0,1.0);}`;
@@ -82,7 +94,18 @@ export class GpuSha256dEngine {
     this.renderer=gl.getParameter(gl.RENDERER);
   }
   setHeaderPrefix(prefix){this.gl.useProgram(this.program);this.gl.uniform1uiv(this.locHeader,bytesToWords(prefix));}
-  setTarget(targetHex){this.gl.useProgram(this.program);this.gl.uniform1uiv(this.locTarget,targetToWords(targetHex));}
+  setTarget(targetHex){
+    const gl=this.gl,expected=targetToWords(targetHex);
+    gl.useProgram(this.program);
+    gl.uniform1uiv(this.locTarget,expected);
+    // WebGL drivers must retain all eight uint words; fail closed if the target upload is not exact.
+    const actual=gl.getUniform(this.program,this.locTarget);
+    if(!actual||actual.length!==8||expected.some((word,index)=>Number(actual[index])!==word)){
+      throw new Error("GPU target uniform upload mismatch; mining is unsafe");
+    }
+    const err=gl.getError();
+    if(err!==gl.NO_ERROR)throw new Error("GPU target uniform upload error 0x"+err.toString(16));
+  }
   dispatch(startNonce){
     if(!Number.isInteger(startNonce)||startNonce<0||startNonce>0xffffffff)throw new RangeError("Nonce must be uint32");
     const gl=this.gl;gl.useProgram(this.program);gl.bindFramebuffer(gl.FRAMEBUFFER,this.framebuffer);gl.bindVertexArray(this.vao);
