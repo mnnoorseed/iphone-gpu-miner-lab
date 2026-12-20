@@ -119,12 +119,31 @@ try {
   await consolePage.waitForFunction(() => document.getElementById("start")?.disabled === false, null, { timeout: 10000 });
   await consolePage.locator("#start").click({noWaitAfter:true});
   await consolePage.waitForFunction(() => document.getElementById("log")?.textContent.includes("POOL ACCEPTED share #"), null, { timeout: 30000 });
+  const beforeHide = await consolePage.locator("#stop").isDisabled();
+  assert.equal(beforeHide, false, "Mining was not active before the hidden-page safety check");
   await consolePage.evaluate(() => {
     Object.defineProperty(document, "hidden", { configurable: true, value: true });
+    Object.defineProperty(document, "visibilityState", { configurable: true, value: "hidden" });
     document.dispatchEvent(new Event("visibilitychange"));
   });
-  await consolePage.waitForFunction(() => document.getElementById("log")?.textContent.includes("Page hidden; mining paused"), null, { timeout: 5000 });
-  await consolePage.waitForFunction(() => document.getElementById("stop")?.disabled === true, null, { timeout: 5000 });
+  try {
+    await consolePage.waitForFunction(() => document.getElementById("stop")?.disabled === true, null, { timeout: 5000 });
+    const safetyLog = await consolePage.locator("#log").textContent();
+    assert.match(safetyLog || "", /Page hidden; mining paused/, "Hidden-page stop occurred without the expected safety log");
+  } catch (error) {
+    const diagnostics = await consolePage.evaluate(() => ({
+      hidden: document.hidden,
+      visibilityState: document.visibilityState,
+      connection: document.getElementById("conn")?.textContent,
+      stopDisabled: document.getElementById("stop")?.disabled,
+      startDisabled: document.getElementById("start")?.disabled,
+      log: document.getElementById("log")?.textContent?.slice(-5000)
+    }));
+    throw new Error("Hidden-page safety check failed: " + JSON.stringify(diagnostics) +
+      " | page errors: " + pageErrors.join(" | ") +
+      " | console errors: " + consoleErrors.join(" | ") +
+      " | original: " + error.message);
+  }
   assert.deepEqual(pageErrors, [], "Miner console raised browser runtime errors");
   console.log("Miner console end-to-end mock-pool + background safety test: PASS (GPU hash → CPU verification → accepted Stratum share → hidden-page stop)");
 } finally {
