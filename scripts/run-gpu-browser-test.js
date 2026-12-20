@@ -77,6 +77,16 @@ try {
       close(){this.readyState=3;this.emit("close",{});}
     }
     Object.defineProperty(window,"WebSocket",{configurable:true,writable:true,value:MockWebSocket});
+    const nativeFetch=window.fetch.bind(window);
+    window.fetch=(input,init)=>{
+      const url=typeof input==="string"?input:input?.url||"";
+      if(url.includes("public-pool.io:40557/api/client/")){
+        return Promise.resolve(new Response(JSON.stringify({workers:[],workersCount:0}),{
+          status:200,headers:{"Content-Type":"application/json"}
+        }));
+      }
+      return nativeFetch(input,init);
+    };
   });
   const failedRequests = [];
   const consoleErrors = [];
