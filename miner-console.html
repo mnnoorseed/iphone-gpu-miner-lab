@@ -159,6 +159,7 @@ document.addEventListener("visibilitychange",()=>{
   log("Page hidden; mining paused for iOS thermal and background safety. Reopen the page and restart manually.");
  }
 });
+$("skipValidation").addEventListener("change",update);
 $("validate").addEventListener("click",async()=>{ $("validate").disabled=true;try{await validateGpu();}catch(e){validated=false;gpuSafetyFault=true;try{localStorage.setItem("miniMiner.gpuSafetyFault.v1","1");}catch{}$("validation").textContent="Validation error — GPU safety lock engaged: "+e.message;log("GPU validation error; safety lock engaged: "+e.message);}finally{$("validate").disabled=false;update();}});
 async function rebuild(){
  if(!job||extranonce1===null||!extranonce2Size)return;
