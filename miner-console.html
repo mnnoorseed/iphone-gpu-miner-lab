@@ -41,7 +41,7 @@ const legacyIPhone=smallIPhoneScreen;
 const batchDimensions=size=>size===4096?{width:64,height:64}:size===8192?{width:128,height:64}:size===16384?{width:128,height:128}:{width:256,height:128};
 let selectedNonceBatch=legacyIPhone?256:4096;
 let job=null,jobGeneration=0,headerPrefix=null,extranonce1=null,extranonce2Size=0,extranonce2="",shareTarget=null,blockTarget=null;
-const validJobs=new Set(),jobWorkStats=new Map();let sessionJobs=new Set(),sessionJobBaselines=new Map();let sessionJobs=new Set(),sessionJobBaselines=new Map();
+const validJobs=new Set(),jobWorkStats=new Map();let sessionJobs=new Set(),sessionJobBaselines=new Map();
 let hashes=0,accepted=0,rejected=0,hashrate=0,submitRequestId=100,runDeadline=0,uploadedPrefix=null,shareDifficulty=null,difficultyGeneration=0,submitted=0,sessionStart=0,sessionHashesStart=0,sessionAcceptedStart=0,sessionRejectedStart=0,sessionSubmittedStart=0;
 function maxTargetHex(a,b){if(!a)return b;if(!b)return a;return BigInt("0x"+a)>=BigInt("0x"+b)?a:b;}
 function setMiningTarget(){if(gpu)gpu.setTarget(maxTargetHex(shareTarget,blockTarget)||"f".repeat(64));}
