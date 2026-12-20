@@ -98,19 +98,18 @@ export class GpuSha256dEngine {
     const gl=this.gl,expected=targetToWords(targetHex);
     gl.useProgram(this.program);
     gl.uniform1uiv(this.locTarget,expected);
-    // WebGL2 returns an unsigned typed array for an active uint uniform array.
-    // Read the array through its base location and compare all eight words.
-    // Querying individual array elements is not portable across WebGL implementations:
-    // some drivers expose element locations as the complete array, not scalar values.
-    const actual=gl.getUniform(this.program,this.locTarget);
-    if(!(actual instanceof Uint32Array)||actual.length!==8){
-      throw new Error("GPU target uniform read-back has unexpected type/length ("+
-        (actual?.constructor?.name||typeof actual)+", length="+(actual?.length??"n/a")+"); mining is unsafe");
-    }
+    // Verify every element. WebGL implementations differ in whether getUniform()
+    // returns a scalar or a typed array for an array-element location.
     for(let index=0;index<8;index++){
-      if(actual[index]!==expected[index]){
+      const location=gl.getUniformLocation(this.program,"uTarget["+index+"]");
+      if(location===null)throw new Error("GPU target uniform element "+index+" is inactive; mining is unsafe");
+      const value=gl.getUniform(this.program,location);
+      const actualWord=typeof value==="number"?value:
+        (value&&typeof value.length==="number"?(value.length===1?value[0]:value[index]):NaN);
+      if(actualWord!==expected[index]){
         throw new Error("GPU target uniform upload mismatch at word "+index+
-          " (expected 0x"+expected[index].toString(16)+", received 0x"+actual[index].toString(16)+"); mining is unsafe");
+          " (expected 0x"+expected[index].toString(16)+", received "+String(actualWord)+
+          ", raw="+String(value)+"); mining is unsafe");
       }
     }
     const err=gl.getError();
