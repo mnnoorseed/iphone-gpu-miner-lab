@@ -41,6 +41,7 @@ const legacyIPhone=smallIPhoneScreen;
 const batchDimensions=size=>size===4096?{width:64,height:64}:size===8192?{width:128,height:64}:size===16384?{width:128,height:128}:{width:256,height:128};
 let selectedNonceBatch=legacyIPhone?256:4096;
 let job=null,jobGeneration=0,headerPrefix=null,extranonce1=null,extranonce2Size=0,extranonce2="",shareTarget=null,blockTarget=null;
+const validJobs=new Set(),jobWorkStats=new Map();
 let hashes=0,accepted=0,rejected=0,hashrate=0,submitRequestId=100,runDeadline=0,uploadedPrefix=null,shareDifficulty=null,difficultyGeneration=0,submitted=0,sessionStart=0,sessionHashesStart=0,sessionAcceptedStart=0,sessionRejectedStart=0,sessionSubmittedStart=0;
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 const toHex=b=>Array.from(b,x=>x.toString(16).padStart(2,"0")).join("");
@@ -185,8 +186,8 @@ function notification(e){
  if(e.type!=="notification"){if(e.type==="protocol-error")log("Protocol error: "+e.error.message);return;}
  try{
   if(e.method==="mining.set_difficulty"){const d=parseDifficulty(e.params);shareDifficulty=d;shareTarget=targetHexFromDifficulty(d);difficultyGeneration++;gpu.setTarget(shareTarget);log("Share difficulty "+d+" (target "+shareTarget+")");update();}
-  else if(e.method==="mining.set_extranonce"){const x=parseExtranonce(e.params);extranonce1=x.extranonce1;extranonce2Size=x.extranonce2Size;jobGeneration++;rebuild();}
-  else if(e.method==="mining.notify"){job=parseNotify(e.params);jobGeneration++;headerPrefix=null;log("New job "+job.jobId);rebuild();}
+  else if(e.method==="mining.set_extranonce"){const x=parseExtranonce(e.params);if(job){const old=job;validJobs.clear();job={...job};validJobs.add(job);jobWorkStats.set(job,{batches:0,hashes:0,startedAt:performance.now()});log("JOB INVALIDATED: "+old.jobId+" because mining.set_extranonce changed the header context.");}extranonce1=x.extranonce1;extranonce2Size=x.extranonce2Size;jobGeneration++;rebuild();}
+  else if(e.method==="mining.notify"){const next=parseNotify(e.params);if(next.cleanJobs){for(const stale of validJobs){const stats=jobWorkStats.get(stale)||{batches:0,hashes:0};log("JOB INVALIDATED: "+stale.jobId+" by clean_jobs=true; completed batches="+stats.batches+", hashes="+stats.hashes+".");}validJobs.clear();}validJobs.add(next);job=next;jobGeneration++;headerPrefix=null;jobWorkStats.set(next,{batches:0,hashes:0,startedAt:performance.now()});while(jobWorkStats.size>64){const oldest=jobWorkStats.keys().next().value;if(oldest===next)break;jobWorkStats.delete(oldest);}log("New job "+next.jobId+"; clean_jobs="+next.cleanJobs+"; "+(next.cleanJobs?"previous jobs invalidated":"previous jobs remain valid for candidate submission")+".");rebuild();}
   else log("Pool notification "+e.method);
  }catch(err){log("Invalid pool notification: "+err.message);}
 }
@@ -194,7 +195,7 @@ async function connect(){
  $("connect").disabled=true;
  try{
   let socketUrl=$("url").value.trim();const endpoint=new URL(socketUrl);if(endpoint.hostname==="mini-miner-stratum-relay.noor-dood.workers.dev"&&endpoint.pathname==="/stratum"){const ticketResponse=await fetch("https://mini-miner-stratum-relay.noor-dood.workers.dev/ticket",{method:"GET",mode:"cors",cache:"no-store"});if(!ticketResponse.ok)throw Error("Could not obtain a secure relay ticket (HTTP "+ticketResponse.status+")");const ticketData=await ticketResponse.json();if(typeof ticketData.ticket!=="string"||!ticketData.ticket)throw Error("Relay returned an invalid connection ticket");endpoint.searchParams.set("ticket",ticketData.ticket);socketUrl=endpoint.href;}
- pool=new StratumWebSocketClient({url:socketUrl,onNotification:notification,onState:(s,detail)=>{$("conn").textContent=s;if(s==="disconnected"||s==="error"){const wasRunning=running;connected=false;authorized=false;running=false;if(wasRunning)log("Mining halted because the pool WebSocket became "+s+".");if(detail)log("WebSocket close: code "+detail.code+", clean="+detail.wasClean+", reason="+(detail.reason||"(none)"));else if(s==="error")log("WebSocket transport error; close reason unavailable.");update();}}});
+ pool=new StratumWebSocketClient({url:socketUrl,onNotification:notification,onState:(s,detail)=>{$("conn").textContent=s;if(s==="disconnected"||s==="error"){const wasRunning=running;connected=false;authorized=false;running=false;validJobs.clear();job=null;headerPrefix=null;jobGeneration++;if(wasRunning)log("Mining halted because the pool WebSocket became "+s+".");if(detail)log("WebSocket close: code "+detail.code+", clean="+detail.wasClean+", reason="+(detail.reason||"(none)"));else if(s==="error")log("WebSocket transport error; close reason unavailable.");update();}}});
   await pool.connect();connected=true;$("conn").textContent="Connected; subscribing…";
   const sub=await pool.subscribe();if(!Array.isArray(sub)||sub.length<3)throw Error("Unsupported subscribe response");
   const x=parseExtranonce([sub[1],sub[2]]);extranonce1=x.extranonce1;extranonce2Size=x.extranonce2Size;
@@ -208,25 +209,27 @@ $("connect").addEventListener("click",connect);
 $("worker").addEventListener("change",()=>refreshPoolStats());
 setInterval(()=>{if(document.visibilityState==="visible")refreshPoolStats();},60000);
 $("refreshPoolStats").addEventListener("click",()=>refreshPoolStats());
-function disconnect(){stop();try{pool?.close();}catch{}pool=null;connected=false;authorized=false;job=null;headerPrefix=null;$("conn").textContent="Disconnected";$("job").textContent="No mining job";log("Disconnected.");update();}
+function disconnect(){stop();try{pool?.close();}catch{}pool=null;connected=false;authorized=false;validJobs.clear();jobWorkStats.clear();job=null;headerPrefix=null;$("conn").textContent="Disconnected";$("job").textContent="No mining job";log("Disconnected.");update();}
 $("disconnect").addEventListener("click",disconnect);
 async function mine(){
- const stopAt=runDeadline;let seenGeneration=-1,nonce=crypto.getRandomValues(new Uint32Array(1))[0]>>>0;
+ const stopAt=runDeadline;let seenGeneration=-1,scheduledJob=null,nonce=crypto.getRandomValues(new Uint32Array(1))[0]>>>0;
  let windowStart=performance.now(),windowHashes=0,lastUi=windowStart,batchesSinceYield=0;
  while(running&&performance.now()<stopAt){
   if(!job||!headerPrefix||!shareTarget){await wait(100);continue;}
-  if(seenGeneration!==jobGeneration){seenGeneration=jobGeneration;nonce=crypto.getRandomValues(new Uint32Array(1))[0]>>>0;}
+  if(seenGeneration!==jobGeneration){const previous=scheduledJob;seenGeneration=jobGeneration;nonce=crypto.getRandomValues(new Uint32Array(1))[0]>>>0;if(previous&&previous!==job){const stats=jobWorkStats.get(previous)||{batches:0,hashes:0};log("GPU JOB SWITCH: "+previous.jobId+" -> "+job.jobId+"; previous work="+stats.batches+" batch(es), "+stats.hashes+" hashes; previous job "+(validJobs.has(previous)?"remains valid for candidate submission":"was invalidated")+".");}else if(previous===job&&previous)log("GPU WORK RESTARTED: job="+job.jobId+" with a fresh nonce range.");scheduledJob=job;log("GPU WORK STARTED: job="+job.jobId+"; batch="+gpu.count+" nonces; clean_jobs="+job.cleanJobs+".");}
   if(nonce+gpu.count>0x100000000){jobGeneration++;await rebuild();nonce=0;continue;}
-  const currentJob=job,currentPrefix=headerPrefix,currentExtra=extranonce2,currentGen=jobGeneration,currentDifficultyGen=difficultyGeneration,currentShareTarget=shareTarget,currentDifficulty=shareDifficulty,start=nonce;nonce+=gpu.count;
+  const currentJob=job,currentPrefix=headerPrefix,currentExtra=extranonce2,currentDifficultyGen=difficultyGeneration,currentShareTarget=shareTarget,currentDifficulty=shareDifficulty,start=nonce;nonce+=gpu.count;
   if(uploadedPrefix!==currentPrefix){gpu.setHeaderPrefix(currentPrefix);uploadedPrefix=currentPrefix;}
   gpu.dispatch(start);gpu.readbackHits();
   hashes+=gpu.count;windowHashes+=gpu.count;
+  const workStats=jobWorkStats.get(currentJob);if(workStats){workStats.batches++;workStats.hashes+=gpu.count;workStats.lastBatchAt=performance.now();}
   for(const hit of gpu.getHits()){
-   if(!running||currentGen!==jobGeneration)break;
+   if(!running)break;
+   if(!validJobs.has(currentJob)){log("Candidate discarded: job="+currentJob.jobId+" was invalidated before verification.");break;}
    const nonceHex=hit.nonce.toString(16).padStart(8,"0"),candidateHash=toHex(hit.digest);
    try{
     const digest=await gpu.verifyNonce(currentPrefix,hit.nonce);
-    if(currentGen!==jobGeneration)continue; // A new pool job arrived during CPU verification.
+    if(!validJobs.has(currentJob)){log("Candidate discarded: job="+currentJob.jobId+" was invalidated during CPU verification.");continue;}
     const verifiedHash=toHex(digest);
     if(verifiedHash!==candidateHash||!hashMeetsTarget(digest,currentShareTarget)){
      rejected++;validated=false;gpuSafetyFault=true;running=false;
