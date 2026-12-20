@@ -20,15 +20,28 @@ async function cpuDigest(nonce,headerPrefix=prefix){
 }
 function targetFromDigest(digest){return hex(Uint8Array.from(digest).reverse());}
 function decrementTarget(target){return (BigInt("0x"+target)-1n).toString(16).padStart(64,"0");}
+function incrementTarget(target){return (BigInt("0x"+target)+1n).toString(16).padStart(64,"0");}
 async function validate(){
  const base=0x10203040>>>0;
  engine.setHeaderPrefix(prefix);
  const firstCpu=await cpuDigest(base);
  const exactTarget=targetFromDigest(firstCpu);
- engine.setTarget(exactTarget);engine.dispatch(base);engine.gl.finish();engine.readback();
- const exactTargetAccepted=engine.getHit(0);
- engine.setTarget(decrementTarget(exactTarget));engine.dispatch(base);engine.gl.finish();engine.readback();
- const oneBelowRejected=!engine.getHit(0);
+ const targetCases=[
+  {name:"zero",target:"0".repeat(64),expected:BigInt("0x"+exactTarget)===0n},
+  {name:"one-below",target:decrementTarget(exactTarget),expected:false},
+  {name:"exact",target:exactTarget,expected:true},
+  {name:"one-above",target:incrementTarget(exactTarget),expected:true},
+  {name:"maximum",target:"f".repeat(64),expected:true}
+ ];
+ const targetMatrix=[];
+ for(const item of targetCases){
+  engine.setTarget(item.target);engine.dispatch(base);engine.gl.finish();engine.readback();
+  const actual=engine.getHit(0);
+  targetMatrix.push({name:item.name,expected:item.expected,actual,pass:actual===item.expected});
+ }
+ const exactTargetAccepted=targetMatrix.find(x=>x.name==="exact").actual;
+ const oneBelowRejected=!targetMatrix.find(x=>x.name==="one-below").actual;
+ const targetMatrixPass=targetMatrix.every(x=>x.pass);
  engine.setTarget("f".repeat(64));engine.dispatch(base);engine.gl.finish();engine.readback();
  const digests=[];
  for(let i=0;i<4;i++){
@@ -47,7 +60,7 @@ async function validate(){
  const genesis={gpu:genesisGpu,cpu:genesisCpu,expected:genesisExpected,nonceEcho:"0x"+engine.getNonce(0).toString(16),targetAccepted:engine.getHit(0)};
  genesis.pass=genesisGpu===genesisExpected&&genesisCpu===genesisExpected&&genesis.targetAccepted&&engine.getNonce(0)===genesisNonce;
  engine.setHeaderPrefix(prefix);engine.setTarget("f".repeat(64));
- return {digests,targetComparator:{exactTargetAccepted,oneBelowRejected,pass:exactTargetAccepted&&oneBelowRejected},genesis};
+ return {digests,targetComparator:{exactTargetAccepted,oneBelowRejected,targetMatrix,targetMatrixPass,pass:exactTargetAccepted&&oneBelowRejected&&targetMatrixPass},genesis};
 }
 try{
  engine=new GpuSha256dEngine({width:16,height:16});
