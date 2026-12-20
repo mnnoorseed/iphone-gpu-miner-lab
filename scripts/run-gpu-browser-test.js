@@ -74,10 +74,10 @@ try {
         queueMicrotask(()=>{
           this.emit("message",{data:JSON.stringify({id:req.id,result,error:null})});
           if(req.method==="mining.subscribe"){
-            this.emit("message",{data:JSON.stringify({method:"mining.set_difficulty",params:[0.000001]})});
-            this.emit("message",{data:JSON.stringify({method:"mining.notify",params:["ci-job","00".repeat(32),"01000000","",[],"20000000","207fffff","65abcdef",true]})});
-            this.emit("message",{data:JSON.stringify({method:"mining.notify",params:["ci-job-2","00".repeat(32),"01000000","",[],"20000000","207fffff","65abcdf0",false]})});
-            this.emit("message",{data:JSON.stringify({method:"mining.notify",params:["ci-job-3","00".repeat(32),"01000000","",[],"20000000","207fffff","65abcdf1",true]})});
+            this.emit("message",{data:JSON.stringify({method:"mining.set_difficulty",params:[1000000000000]})});
+            this.emit("message",{data:JSON.stringify({method:"mining.notify",params:["ci-job","00".repeat(32),"01000000","",[],"20000000","1f7fffff","65abcdef",true]})});
+            this.emit("message",{data:JSON.stringify({method:"mining.notify",params:["ci-job-2","00".repeat(32),"01000000","",[],"20000000","1f7fffff","65abcdf0",false]})});
+            this.emit("message",{data:JSON.stringify({method:"mining.notify",params:["ci-job-3","00".repeat(32),"01000000","",[],"20000000","1f7fffff","65abcdf1",true]})});
           }
         });
       }
