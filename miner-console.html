@@ -17,7 +17,7 @@
 <div><div class="small">Local hashrate (GPU)</div><div class="metric" id="rate">0 H/s</div></div><div><div class="small">Pool-reported hashrate (active workers)</div><div class="metric" id="poolRate">Waiting for Public Pool API</div><div class="small" id="poolStatsStatus">Not checked yet</div><button id="refreshPoolStats" class="secondary" type="button">Refresh pool stats</button></div>
 <div><div class="small">Hashes processed</div><div class="metric" id="hashes">0</div></div><div><div class="small">Shares submitted</div><div class="metric" id="submitted">0</div></div>
 <div><div class="small">Accepted shares</div><div class="metric" id="accepted">0</div></div><div><div class="small">Rejected / errors</div><div class="metric" id="rejected">0</div></div><div><div class="small">Pool share difficulty</div><div class="metric" id="shareDifficulty">Not received</div></div><div><div class="small">Expected time per share</div><div class="metric" id="shareInterval">Waiting for hashrate</div></div></div>
-<p class="small">Local hashrate is measured by this device. Pool-reported hashrate is read from Public Pool’s address API and reflects its currently listed worker sessions. Public Pool may show zero workers between accepted shares; this is not the same as zero local GPU activity.</p>
+<p class="small">Local hashrate is measured by this device. Pool-reported hashrate comes only from Public Pool’s address API. Public Pool creates an address worker record after the first accepted share, not merely when Stratum authorizes a connection; until then this panel shows “Not yet indexed” rather than incorrectly reporting zero pool hashrate. Local GPU activity and pool-indexed worker activity are separate measurements.</p>
 <div id="job" class="small">No mining job</div>
 <label for="nonceBatch">GPU nonce batch size</label><select id="nonceBatch" style="box-sizing:border-box;width:100%;padding:12px;border-radius:9px;border:1px solid #40536f;background:#0b1220;color:#eef3fb;font-size:1rem"><option value="4096" selected>4,096 nonces</option><option value="8192">8,192 nonces</option></select><p class="small" id="nonceBatchInfo">Choose how many nonces the GPU processes per dispatch. Larger batches may improve throughput but require more GPU resources and can reduce responsiveness.</p>
 <label for="intensity">GPU intensity (batches between Safari yields)</label><select id="intensity" style="box-sizing:border-box;width:100%;padding:12px;border-radius:9px;border:1px solid #40536f;background:#0b1220;color:#eef3fb;font-size:1rem"><option value="4" selected>4 batches</option><option value="8">8 batches</option><option value="16">16 batches</option><option value="24">24 batches</option><option value="32">32 batches</option><option value="48">48 batches</option><option value="64">64 batches</option></select><p class="small" id="batchInfo">The batch size is selected automatically for this device. Higher intensity runs more batches before yielding to Safari; it may improve throughput but can reduce interface responsiveness and increase sustained power use. Start with Balanced.</p>
@@ -65,9 +65,21 @@ async function refreshPoolStats(){
   const workers=data.workers;
   const rate=workers.reduce((sum,w)=>sum+(Number.isFinite(Number(w.hashRate))?Number(w.hashRate):0),0);
   const count=Number.isFinite(Number(data.workersCount))?Number(data.workersCount):workers.length;
-  $("poolRate").textContent=count?formatPoolRate(rate):"No active workers";
   const names=workers.map(w=>String(w.name||"")).filter(Boolean);
-  $("poolStatsStatus").textContent="Public Pool API · "+count+" active worker(s)"+(names.length?" · "+names.join(", "):"")+" · updated "+new Date().toLocaleTimeString();
+  const updated=new Date().toLocaleTimeString();
+  if(count){
+   $("poolRate").textContent=formatPoolRate(rate);
+   $("poolStatsStatus").textContent="Public Pool API · "+count+" active worker(s)"+(names.length?" · "+names.join(", "):"")+" · updated "+updated;
+  }else if(authorized&&connected){
+   $("poolRate").textContent="Not yet indexed";
+   const reason=accepted>0
+    ?"Share accepted; waiting for Public Pool to create/update the worker record."
+    :"Stratum authorized; Public Pool creates this API worker record after the first accepted share.";
+   $("poolStatsStatus").textContent="Public Pool API · 0 indexed workers · "+reason+" · updated "+updated;
+  }else{
+   $("poolRate").textContent="No active workers";
+   $("poolStatsStatus").textContent="Public Pool API · 0 active worker(s) · updated "+updated;
+  }
   log("Public Pool stats refreshed: active workers="+count+", combined pool-reported rate="+formatPoolRate(rate)+".");
  }catch(e){
   $("poolStatsStatus").textContent="Public Pool API unavailable: "+e.message;
@@ -229,7 +241,7 @@ async function mine(){
     submitted++;
     log("Submitting share #"+submitted+": id="+requestId+" worker="+worker+" job="+currentJob.jobId+" extranonce2="+currentExtra+" ntime="+currentJob.ntime+" nonce="+nonceHex+" hash="+verifiedHash+" difficulty="+currentDifficulty+" target="+currentShareTarget);
     const result=await pool.submit(requestId,worker,currentJob.jobId,currentExtra,currentJob.ntime,nonceHex);
-    if(result===true){accepted++;log("POOL ACCEPTED share #"+submitted+" id="+requestId+" job="+currentJob.jobId+" nonce="+nonceHex+" at "+submitTime);refreshPoolStats();}
+    if(result===true){accepted++;log("POOL ACCEPTED share #"+submitted+" id="+requestId+" job="+currentJob.jobId+" nonce="+nonceHex+" at "+submitTime);log("Public Pool worker indexing may take several seconds after the first accepted share.");setTimeout(()=>{if(document.visibilityState==="visible")refreshPoolStats();},6000);}
     else{rejected++;log("POOL REJECTED share #"+submitted+" id="+requestId+" result="+JSON.stringify(result)+" job="+currentJob.jobId+" nonce="+nonceHex+" difficulty="+currentDifficulty);}
    }catch(err){rejected++;log("SUBMISSION ERROR job="+currentJob.jobId+" nonce="+nonceHex+" difficulty="+currentDifficulty+": "+err.message);}
   }
