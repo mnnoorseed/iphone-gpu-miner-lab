@@ -58,6 +58,8 @@ try {
   const pageErrors = [];
   consolePage.on("pageerror", error => pageErrors.push(error.message));
   await consolePage.addInitScript(() => {
+    // Simulate a previously persisted GPU safety fault; bypass must not unlock mining.
+    localStorage.setItem("miniMiner.gpuSafetyFault.v1","1");
     class MockWebSocket {
       static CONNECTING=0; static OPEN=1; static CLOSING=2; static CLOSED=3;
       constructor(url){this.url=url;this.readyState=0;this.listeners={};queueMicrotask(()=>{this.readyState=1;this.emit("open",{});});}
@@ -109,11 +111,14 @@ try {
     " | page errors: " + pageErrors.join(" | ") +
     " | console errors: " + consoleErrors.join(" | ") +
     " | failed requests: " + failedRequests.join(" | "));
-  await consolePage.click("#validate");
-  await consolePage.waitForFunction(() => document.getElementById("validation")?.textContent.includes("PASS"), null, { timeout: 45000 });
   await consolePage.locator("#url").fill("wss://mock-pool.invalid/stratum");
   await consolePage.locator("#worker").fill("test-address.worker");
-  assert.equal(await consolePage.locator("#connect").isEnabled(), true, "Miner console did not unlock connection after GPU validation");
+  await consolePage.locator("#skipValidation").check();
+  assert.equal(await consolePage.locator("#connect").isEnabled(), false, "Optional validation bypass must not override a persisted GPU safety fault");
+  await consolePage.click("#validate");
+  await consolePage.waitForFunction(() => document.getElementById("validation")?.textContent.includes("PASS"), null, { timeout: 45000 });
+  assert.equal(await consolePage.evaluate(() => localStorage.getItem("miniMiner.gpuSafetyFault.v1")), null, "Successful GPU validation did not clear the persisted safety fault");
+  assert.equal(await consolePage.locator("#connect").isEnabled(), true, "Miner console did not unlock connection after successful GPU validation");
   await consolePage.click("#connect");
   try {
     await consolePage.waitForFunction(() => document.getElementById("conn")?.textContent.includes("authorized"), null, { timeout: 10000 });
