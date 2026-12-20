@@ -45,7 +45,10 @@ try {
   await labPage.waitForFunction(() => document.getElementById("output")?.textContent.includes('"benchmark"'), null, { timeout: 45000 });
   const labOutput = JSON.parse(await labPage.locator("#output").textContent());
   assert.equal(labOutput.genesis.pass, true, "Physical-device lab genesis vector did not pass");
-  assert.equal(labOutput.targetComparator.pass, true, "Physical-device lab target boundary did not pass");
+  assert.equal(labOutput.targetComparator.pass, true, "GPU target comparator sweep did not pass");
+  assert.equal(labOutput.targetComparator.targetSweep.cases, 48, "GPU target sweep did not exercise all 48 target changes");
+  assert.equal(labOutput.targetComparator.targetSweep.comparisons, 768, "GPU target sweep did not verify all 768 nonce/target combinations");
+  assert.deepEqual(labOutput.targetComparator.targetSweep.failures, [], "GPU target sweep found mismatched hit flags or nonce indices");
   assert.ok(labOutput.device && labOutput.gpuCapabilities, "Device diagnostics missing from lab output");
   assert.deepEqual(labErrors, [], "GPU lab raised browser runtime errors");
   console.log("GPU lab full validation + benchmark test: PASS");
