@@ -99,9 +99,14 @@ export class GpuSha256dEngine {
     gl.useProgram(this.program);
     gl.uniform1uiv(this.locTarget,expected);
     // WebGL drivers must retain all eight uint words; fail closed if the target upload is not exact.
-    const actual=gl.getUniform(this.program,this.locTarget);
-    if(!actual||actual.length!==8||expected.some((word,index)=>Number(actual[index])!==word)){
-      throw new Error("GPU target uniform upload mismatch; mining is unsafe");
+    // Query each array element separately: WebGL may expose the [0] location as a scalar.
+    for(let index=0;index<8;index++){
+      const location=gl.getUniformLocation(this.program,"uTarget["+index+"]");
+      const actual=location===null?null:gl.getUniform(this.program,location);
+      if(Number(actual)!==expected[index]){
+        throw new Error("GPU target uniform upload mismatch at word "+index+
+          " (expected 0x"+expected[index].toString(16)+", received "+String(actual)+"); mining is unsafe");
+      }
     }
     const err=gl.getError();
     if(err!==gl.NO_ERROR)throw new Error("GPU target uniform upload error 0x"+err.toString(16));
