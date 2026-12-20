@@ -134,6 +134,7 @@ try {
   await consolePage.waitForFunction(() => document.getElementById("log")?.textContent.includes("POOL ACCEPTED share #"), null, { timeout: 30000 });
   const beforeHide = await consolePage.locator("#stop").isDisabled();
   assert.equal(beforeHide, false, "Mining was not active before the hidden-page safety check");
+  assert.equal(await consolePage.locator("#validate").isDisabled(), true, "GPU validation must not run while mining is active");
   await consolePage.evaluate(() => {
     Object.defineProperty(document, "hidden", { configurable: true, value: true });
     Object.defineProperty(document, "visibilityState", { configurable: true, value: "hidden" });
@@ -143,6 +144,7 @@ try {
     await consolePage.waitForFunction(() => document.getElementById("stop")?.disabled === true, null, { timeout: 5000 });
     const safetyLog = await consolePage.locator("#log").textContent();
     assert.match(safetyLog || "", /Page hidden; mining paused/, "Hidden-page stop occurred without the expected safety log");
+    assert.equal(await consolePage.locator("#validate").isDisabled(), false, "GPU validation should be available again after mining stops");
   } catch (error) {
     const diagnostics = await consolePage.evaluate(() => ({
       hidden: document.hidden,
