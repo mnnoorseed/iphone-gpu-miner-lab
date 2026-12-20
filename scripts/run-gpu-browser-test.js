@@ -135,6 +135,8 @@ try {
       " | original: " + error.message);
   }
   await consolePage.waitForFunction(() => document.getElementById("start")?.disabled === false, null, { timeout: 10000 });
+  await consolePage.waitForFunction(() => document.getElementById("poolStatsStatus")?.textContent.includes("Stratum authorized"), null, { timeout: 10000 });
+  assert.equal(await consolePage.locator("#poolRate").textContent(), "Not yet indexed", "An authorized Stratum session with no accepted shares must not be mislabeled as an offline worker or a zero pool hashrate");
   await consolePage.locator("#start").click({noWaitAfter:true});
   await consolePage.waitForFunction(() => document.getElementById("log")?.textContent.includes("POOL ACCEPTED share #"), null, { timeout: 30000 });
   const beforeHide = await consolePage.locator("#stop").isDisabled();
