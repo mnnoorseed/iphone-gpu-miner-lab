@@ -31,7 +31,7 @@ import {GpuSha256dEngine} from "./gpu-sha256d-engine.js";
 import {StratumWebSocketClient} from "./stratum-ws-client.js";
 import {parseDifficulty,parseExtranonce,parseNotify,buildBitcoinHeaderPrefix,targetHexFromDifficulty,compactBitsToTargetHex,hashMeetsTarget,sha256dBytes} from "./stratum-core.js";
 const $=id=>document.getElementById(id);
-let gpu=null,pool=null,validated=false,connected=false,authorized=false,running=false,gpuContextLost=false;
+let gpu=null,pool=null,validated=false,connected=false,authorized=false,running=false,gpuContextLost=false,gpuSafetyFault=false;
 // Keep the established 4,096-nonce profile on multi-core phones (including iPhone 11 Pro).
 // Compact-screen legacy iPhones use a smaller 256-nonce batch to reduce GPU/driver pressure.
 const smallIPhoneScreen=/iPhone/.test(navigator.userAgent)&&Math.max(screen.width,screen.height)<=736;
@@ -89,7 +89,7 @@ function saveCurrentProfile(){const name=$("profileName").value.trim()||$("worke
 $("profileSelect").addEventListener("change",()=>{if($("profileSelect").value)applyProfile($("profileSelect").value);else{$("profileName").value="";$("url").value="wss://mini-miner-stratum-relay.noor-dood.workers.dev/stratum";$("worker").value="";$("password").value="x";$("rememberSecrets").checked=false;update();}});
 $("newProfile").addEventListener("click",()=>{$("profileSelect").value="";$("profileName").value="";$("url").value="wss://mini-miner-stratum-relay.noor-dood.workers.dev/stratum";$("worker").value="";$("password").value="x";$("rememberSecrets").checked=false;renderProfiles("");update();});
 $("deleteProfile").addEventListener("click",()=>{const id=$("profileSelect").value;if(!id)return;const p=profiles.find(x=>x.id===id);profiles=profiles.filter(x=>x.id!==id);saveProfiles();try{if(localStorage.getItem(LAST_PROFILE_KEY)===id)localStorage.removeItem(LAST_PROFILE_KEY);}catch{}$("profileSelect").value="";$("profileName").value="";$("url").value="wss://mini-miner-stratum-relay.noor-dood.workers.dev/stratum";$("password").value="x";$("rememberSecrets").checked=false;renderProfiles("");log("Deleted saved connection profile: "+(p?.name||id));update();});
-function validationAllowed(){return validated||($("skipValidation").checked&&!!gpu&&!gpuContextLost);}
+function validationAllowed(){return !gpuSafetyFault&&(validated||($("skipValidation").checked&&!!gpu&&!gpuContextLost));}
 function update(){
  $("connect").disabled=!validationAllowed()||connected||!$("url").value.trim()||!$("worker").value.trim();
  $("disconnect").disabled=!connected;
@@ -111,9 +111,29 @@ async function validateGpu(){
  gpu.dispatch(nonce);gpu.gl.finish();gpu.readback();
  const actual=toHex(gpu.getDigest(0)),hit=gpu.getHit(0);
  const cpu=toHex(await sha256dBytes(Uint8Array.from([...prefix,...new Uint8Array([0x1d,0xac,0x2b,0x7c])])));
- validated=actual===expected&&cpu===expected&&hit&&gpu.getNonce(0)===nonce;
- $("validation").innerHTML=validated?'<span class="good">PASS — exact genesis SHA-256d and target check.</span>':'<span class="bad">FAILED — live mining remains disabled.</span>';
- gpu.setTarget("f".repeat(64));log(validated?"GPU genesis self-test passed.":"GPU genesis self-test failed.");update();
+ const genesisPass=actual===expected&&cpu===expected&&hit&&gpu.getNonce(0)===nonce;
+ // Exercise multiple CPU-known hashes against changing targets before enabling mining.
+ const sweepPrefix=Uint8Array.from({length:76},(_,i)=>(i*53+29)&255),sweepBase=0x31415920,sweepCount=Math.min(8,gpu.count),sweepDigests=[];
+ gpu.setHeaderPrefix(sweepPrefix);
+ for(let i=0;i<sweepCount;i++)sweepDigests.push(await gpu.verifyNonce(sweepPrefix,(sweepBase+i)>>>0));
+ const sweepFailures=[];
+ for(let source=0;source<sweepCount;source++){
+  const exact=toHex(Uint8Array.from(sweepDigests[source]).reverse()),value=BigInt("0x"+exact);
+  const targets=[(value-1n).toString(16).padStart(64,"0"),exact,(value+1n).toString(16).padStart(64,"0")];
+  for(let t=0;t<targets.length;t++){
+   const target=targets[t];gpu.setTarget(target);gpu.dispatch(sweepBase);gpu.readbackHits();
+   for(let i=0;i<sweepCount;i++){
+    const expectedHit=hashMeetsTarget(sweepDigests[i],target),actualHit=gpu.getHit(i),nonceOk=gpu.getNonce(i)===((sweepBase+i)>>>0);
+    if(actualHit!==expectedHit||!nonceOk)sweepFailures.push({source,targetCase:["below","exact","above"][t],index:i,expectedHit,actualHit,nonceOk});
+   }
+  }
+ }
+ gpu.setTarget("f".repeat(64));
+ validated=genesisPass&&sweepFailures.length===0;
+ if(!validated)gpuSafetyFault=true;
+ $("validation").innerHTML=validated?'<span class="good">PASS — genesis vector and GPU target sweep verified against CPU.</span>':'<span class="bad">FAILED — GPU safety lock engaged; live mining disabled.</span>';
+ log(validated?"GPU genesis and "+(sweepCount*3*sweepCount)+" target-comparator checks passed.":"GPU validation failed; GPU safety lock engaged. Details: "+JSON.stringify({actual,cpu,expected,hit,nonceEcho:gpu.getNonce(0),sweepFailures}));
+ uploadedPrefix=null;update();
 }
 try{gpu=new GpuSha256dEngine({...batchDimensions(selectedNonceBatch)});gpu.setTarget("f".repeat(64));$("engine").textContent="WebGL2 shader ready";$("engine").className="good";$("renderer").textContent="Renderer: "+gpu.renderer+" | batch "+gpu.count+" | "+(legacyIPhone?"legacy iPhone low-load profile":"standard profile");$("batchInfo").textContent="Higher intensity runs more batches before yielding to Safari.";$("nonceBatch").value=String(selectedNonceBatch);if(legacyIPhone){$("nonceBatch").disabled=true;$("nonceBatchInfo").textContent="Legacy compact-screen iPhone profile is locked at 256 nonces per batch for compatibility.";}else{$("nonceBatchInfo").textContent="Current GPU batch: "+gpu.count.toLocaleString()+" nonces. Larger batches may improve throughput but can increase GPU resource use and reduce responsiveness.";} $("validate").disabled=false;}
 catch(e){$("engine").textContent="Unavailable: "+e.message;$("engine").className="bad";log(e.message);}
@@ -191,7 +211,9 @@ async function mine(){
     if(currentGen!==jobGeneration)continue; // A new pool job arrived during CPU verification.
     const verifiedHash=toHex(digest);
     if(verifiedHash!==candidateHash||!hashMeetsTarget(digest,currentShareTarget)){
-     rejected++;log("Local candidate verification FAILED: job="+currentJob.jobId+" nonce="+nonceHex+" gpuHash="+candidateHash+" cpuHash="+verifiedHash+" target="+currentShareTarget);continue;
+     rejected++;validated=false;gpuSafetyFault=true;running=false;
+     log("FATAL GPU SAFETY MISMATCH: job="+currentJob.jobId+" nonce="+nonceHex+" gpuHash="+candidateHash+" cpuHash="+verifiedHash+" target="+currentShareTarget+". Mining stopped; GPU validation and connection are locked until the page is reloaded and the fault is investigated.");
+     update();break;
     }
     if(currentDifficultyGen!==difficultyGeneration){
      log("Candidate not submitted: pool difficulty changed during verification (found at "+currentDifficulty+", now "+shareDifficulty+").");continue;
