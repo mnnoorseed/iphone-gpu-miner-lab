@@ -75,9 +75,9 @@ try {
           this.emit("message",{data:JSON.stringify({id:req.id,result,error:null})});
           if(req.method==="mining.subscribe"){
             this.emit("message",{data:JSON.stringify({method:"mining.set_difficulty",params:[0.000001]})});
-            this.emit("message",{data:JSON.stringify({method:"mining.notify",params:["ci-job","00".repeat(32),"01000000","",[],"20000000","1d00ffff","65abcdef",true]})});
-            this.emit("message",{data:JSON.stringify({method:"mining.notify",params:["ci-job-2","00".repeat(32),"01000000","",[],"20000000","1d00ffff","65abcdf0",false]})});
-            this.emit("message",{data:JSON.stringify({method:"mining.notify",params:["ci-job-3","00".repeat(32),"01000000","",[],"20000000","1d00ffff","65abcdf1",true]})});
+            this.emit("message",{data:JSON.stringify({method:"mining.notify",params:["ci-job","00".repeat(32),"01000000","",[],"20000000","207fffff","65abcdef",true]})});
+            this.emit("message",{data:JSON.stringify({method:"mining.notify",params:["ci-job-2","00".repeat(32),"01000000","",[],"20000000","207fffff","65abcdf0",false]})});
+            this.emit("message",{data:JSON.stringify({method:"mining.notify",params:["ci-job-3","00".repeat(32),"01000000","",[],"20000000","207fffff","65abcdf1",true]})});
           }
         });
       }
@@ -147,6 +147,7 @@ try {
   assert.equal(await consolePage.locator("#poolRate").textContent(), "Not yet indexed", "An authorized Stratum session with no accepted shares must not be mislabeled as an offline worker or a zero pool hashrate");
   await consolePage.locator("#start").click({noWaitAfter:true});
   await consolePage.waitForFunction(() => document.getElementById("log")?.textContent.includes("POOL ACCEPTED share #"), null, { timeout: 30000 });
+  await consolePage.waitForFunction(() => document.getElementById("log")?.textContent.includes("BITCOIN BLOCK-TARGET CANDIDATE"), null, { timeout: 30000 });
   const beforeHide = await consolePage.locator("#stop").isDisabled();
   assert.equal(beforeHide, false, "Mining was not active before the hidden-page safety check");
   assert.equal(await consolePage.locator("#validate").isDisabled(), true, "GPU validation must not run while mining is active");
