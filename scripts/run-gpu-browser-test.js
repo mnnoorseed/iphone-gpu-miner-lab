@@ -76,6 +76,8 @@ try {
           if(req.method==="mining.subscribe"){
             this.emit("message",{data:JSON.stringify({method:"mining.set_difficulty",params:[0.000001]})});
             this.emit("message",{data:JSON.stringify({method:"mining.notify",params:["ci-job","00".repeat(32),"01000000","",[],"20000000","1d00ffff","65abcdef",true]})});
+            this.emit("message",{data:JSON.stringify({method:"mining.notify",params:["ci-job-2","00".repeat(32),"01000000","",[],"20000000","1d00ffff","65abcdf0",false]})});
+            this.emit("message",{data:JSON.stringify({method:"mining.notify",params:["ci-job-3","00".repeat(32),"01000000","",[],"20000000","1d00ffff","65abcdf1",true]})});
           }
         });
       }
@@ -136,6 +138,12 @@ try {
   }
   await consolePage.waitForFunction(() => document.getElementById("start")?.disabled === false, null, { timeout: 10000 });
   await consolePage.waitForFunction(() => document.getElementById("poolStatsStatus")?.textContent.includes("Stratum authorized"), null, { timeout: 10000 });
+  await consolePage.waitForFunction(() => document.getElementById("log")?.textContent.includes("JOB INVALIDATED: ci-job-2 by clean_jobs=true"), null, { timeout: 10000 });
+  const lifecycleLog = await consolePage.locator("#log").textContent();
+  assert.match(lifecycleLog || "", /New job ci-job-2; clean_jobs=false; previous jobs remain valid/,
+    "clean_jobs=false must preserve previous jobs as candidate-valid");
+  assert.match(lifecycleLog || "", /New job ci-job-3; clean_jobs=true; previous jobs invalidated/,
+    "clean_jobs=true must invalidate previous jobs");
   assert.equal(await consolePage.locator("#poolRate").textContent(), "Not yet indexed", "An authorized Stratum session with no accepted shares must not be mislabeled as an offline worker or a zero pool hashrate");
   await consolePage.locator("#start").click({noWaitAfter:true});
   await consolePage.waitForFunction(() => document.getElementById("log")?.textContent.includes("POOL ACCEPTED share #"), null, { timeout: 30000 });
