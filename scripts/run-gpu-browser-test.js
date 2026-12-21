@@ -166,7 +166,7 @@ try {
   const lifecycleLog = await consolePage.locator("#log").textContent();
   assert.match(lifecycleLog || "", /New job ci-job-2; effective share difficulty=100000000000; clean_jobs=false; previous jobs remain valid/,
     "clean_jobs=false must preserve previous jobs as candidate-valid");
-  assert.match(lifecycleLog || "", /New job ci-job-3; clean_jobs=true; previous jobs invalidated/,
+  assert.match(lifecycleLog || "", /New job ci-job-3; effective share difficulty=100000000000; clean_jobs=true; previous jobs invalidated/,
     "clean_jobs=true must invalidate previous jobs");
   assert.equal(await consolePage.locator("#poolRate").textContent(), "Not yet indexed", "An authorized Stratum session with no accepted shares must not be mislabeled as an offline worker or a zero pool hashrate");
   await consolePage.locator("#start").click({noWaitAfter:true});
