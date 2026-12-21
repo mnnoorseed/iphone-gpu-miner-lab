@@ -80,7 +80,7 @@ async function refreshPoolStats(){
    $("poolRate").textContent="Not yet indexed";
    let reason;
    if(accepted>0&&Number.isFinite(bestDifficulty)&&bestDifficulty>0){
-    reason="Address-level share record is visible, but worker list is empty; investigate worker-row/API query consistency.";
+    reason="Stratum accepted shares for this payout address, but the API currently exposes no active worker row.";
    }else if(accepted>0){
     reason="Stratum accepted shares; the address API currently exposes no active worker row.";
    }else{
