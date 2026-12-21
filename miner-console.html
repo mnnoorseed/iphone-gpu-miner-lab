@@ -47,6 +47,7 @@ function maxTargetHex(a,b){if(!a)return b;if(!b)return a;return BigInt("0x"+a)>=
 function setMiningTarget(){if(gpu)gpu.setTarget(maxTargetHex(shareTarget,blockTarget)||"f".repeat(64));}
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 const toHex=b=>Array.from(b,x=>x.toString(16).padStart(2,"0")).join("");
+let lastPoolDiagnosticSignature="";
 function log(s){const el=$("log");el.textContent=(el.textContent+"\n"+new Date().toLocaleTimeString()+" "+s).split("\n").slice(-60).join("\n");el.scrollTop=el.scrollHeight;}
 function formatPoolRate(value){
  if(!Number.isFinite(value)||value<0)return "Unavailable";
@@ -104,7 +105,11 @@ async function refreshPoolStats(){
   }
   const addressChartStatus=addressChartResult.status==="fulfilled"?"points="+addressChart.length:"unavailable";
   const workerGroupStatus=defaultWorkerResult.status==="fulfilled"?"name="+poolWorkerName+", bestDifficulty="+(Number.isFinite(Number(workerGroup?.bestDifficulty))?workerGroup.bestDifficulty:"missing")+", chartPoints="+workerChart.length:"unavailable";
-  log("Public Pool address API diagnostic: address="+address+", workers.length="+workers.length+", workersCount="+(Number.isFinite(reportedCount)?reportedCount:"missing")+", bestDifficulty="+(Number.isFinite(bestDifficulty)?bestDifficulty:"missing")+", active-worker pool-reported rate="+(rateAvailable?formatPoolRate(rate):"unavailable (no active worker rate data)")+", addressChart="+addressChartStatus+", defaultWorkerGroup={"+workerGroupStatus+"}.");
+  const diagnosticSignature=[address,workers.length,reportedCount,bestDifficulty,rateAvailable?rate:"unavailable",addressChartStatus,workerGroupStatus].join("|");
+  if(diagnosticSignature!==lastPoolDiagnosticSignature){
+   lastPoolDiagnosticSignature=diagnosticSignature;
+log("Public Pool address API diagnostic: address="+address+", workers.length="+workers.length+", workersCount="+(Number.isFinite(reportedCount)?reportedCount:"missing")+", bestDifficulty="+(Number.isFinite(bestDifficulty)?bestDifficulty:"missing")+", active-worker pool-reported rate="+(rateAvailable?formatPoolRate(rate):"unavailable (no active worker rate data)")+", addressChart="+addressChartStatus+", defaultWorkerGroup={"+workerGroupStatus+"}.");
+  }
  }catch(e){
   $("poolStatsStatus").textContent="Public Pool API unavailable: "+e.message;
   $("poolRate").textContent="Stats unavailable";
