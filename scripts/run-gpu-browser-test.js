@@ -72,6 +72,7 @@ try {
         let result=null;
         if(req.method==="mining.subscribe")result=[[],"aabb",4];
         else if(req.method==="mining.authorize"){window.__stratumAuthUsernames.push(req.params[0]);result=true;}
+        else if(req.method==="mining.suggest_difficulty"){window.__suggestedDifficulties=(window.__suggestedDifficulties||[]).concat(req.params[0]);result=true;}
         else if(req.method==="mining.submit"){window.__stratumSubmitUsernames.push(req.params[0]);result=true;}
         queueMicrotask(()=>{
           this.emit("message",{data:JSON.stringify({id:req.id,result,error:null})});
@@ -107,7 +108,7 @@ try {
   consolePage.on("response", response => {
     if (response.status() >= 400) consoleErrors.push("HTTP " + response.status() + " " + response.url());
   });
-  await consolePage.goto("http://127.0.0.1:" + address.port + "/miner-console.html");
+  await consolePage.goto("http://127.0.0.1:" + address.port + "/miner-console-lab.html");
   // Wait briefly for module loading/GPU initialization, then report the actual failure instead of timing out opaquely.
   await consolePage.waitForTimeout(3000);
   const engineStatus = (await consolePage.locator("#engine").textContent())?.trim() || "(missing #engine)";
@@ -140,6 +141,11 @@ try {
       " | original: " + error.message);
   }
   await consolePage.waitForFunction(() => document.getElementById("start")?.disabled === false, null, { timeout: 10000 });
+  await consolePage.waitForFunction(() => document.getElementById("log")?.textContent.includes("mining.suggest_difficulty response: true"), null, { timeout: 10000 });
+  assert.deepEqual(await consolePage.evaluate(() => window.__suggestedDifficulties), [1], "Experimental miner must send the selected advisory difficulty after authorization");
+  assert.match(await consolePage.locator("#log").textContent(), /POOL-ASSIGNED SHARE DIFFICULTY 1000000000000/, "Pool notification, not the suggestion response, must remain authoritative");
+  assert.equal(await consolePage.locator("#nonceBatch option[value=\"32768\"]").count(), 1, "Experimental 32,768-nonce batch option missing");
+  assert.equal(await consolePage.locator("#intensity option[value=\"128\"]").count(), 1, "Experimental 128-batch intensity option missing");
   await consolePage.waitForFunction(() => document.getElementById("poolStatsStatus")?.textContent.includes("Stratum authorized"), null, { timeout: 10000 });
   // Verify API diagnostics before mining generates high-volume candidate logs.
   await consolePage.waitForFunction(() => document.getElementById("log")?.textContent.includes("Public Pool address API diagnostic: address=test-payout-address"), null, { timeout: 15000 });
