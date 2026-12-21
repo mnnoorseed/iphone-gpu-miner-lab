@@ -151,6 +151,8 @@ try {
   await consolePage.locator("#start").click({noWaitAfter:true});
   await consolePage.waitForFunction(() => document.getElementById("log")?.textContent.includes("POOL ACCEPTED share #"), null, { timeout: 30000 });
   await consolePage.waitForFunction(() => document.getElementById("poolStatsStatus")?.textContent.includes("Stratum accepted shares"), null, { timeout: 10000 });
+  // Wait for all three API requests and the resulting diagnostic log.
+  await consolePage.waitForFunction(() => document.getElementById("log")?.textContent.includes("Public Pool address API diagnostic: address=test-payout-address"), null, { timeout: 15000 });
   const apiDiagnostic = await consolePage.locator("#log").textContent();
   assert.match(apiDiagnostic || "", /Public Pool address API diagnostic: address=test-payout-address.*bestDifficulty=1/,
     "Pool API diagnostic must use payout-address identity only");
