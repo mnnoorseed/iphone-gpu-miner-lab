@@ -1,6 +1,6 @@
 <!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#101827"><title>Mini Miner Experimental Console</title>
 <style>
-:root{color-scheme:dark;font-family:system-ui,-apple-system,sans-serif;background:#101827;color:#eef3fb}body{margin:0;padding:18px;max-width:900px;margin-inline:auto}h1{font-size:1.55rem}.sub{color:#b9c6d8;line-height:1.5}.card{background:#192538;border:1px solid #30415a;border-radius:14px;padding:16px;margin:13px 0}label{display:block;font-size:.9rem;color:#c5d1e0;margin:10px 0 5px}input{box-sizing:border-box;width:100%;padding:12px;border-radius:9px;border:1px solid #40536f;background:#0b1220;color:#eef3fb;font-size:1rem}button{background:#4d8df7;color:white;border:0;border-radius:10px;padding:12px 16px;font-size:.98rem;font-weight:650;margin:8px 6px 0 0}button.secondary{background:#34445c}button.stop{background:#b43e4b}button:disabled{opacity:.4}.metric{font-size:1.3rem;font-weight:750}.small{font-size:.84rem;color:#aebbd0}.good{color:#8be0a8}.bad{color:#ff9c9c}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#0b1220;padding:10px;border-radius:8px;max-height:220px;overflow:auto}@media(max-width:520px){.grid{grid-template-columns:1fr}}
+:root{color-scheme:dark;font-family:system-ui,-apple-system,sans-serif;background:#101827;color:#eef3fb}body{margin:0;padding:18px;max-width:900px;margin-inline:auto}h1{font-size:1.55rem}.sub{color:#b9c6d8;line-height:1.5}.card{background:#192538;border:1px solid #30415a;border-radius:14px;padding:16px;margin:13px 0}label{display:block;font-size:.9rem;color:#c5d1e0;margin:10px 0 5px}input{box-sizing:border-box;width:100%;padding:12px;border-radius:9px;border:1px solid #40536f;background:#0b1220;color:#eef3fb;font-size:1rem}button{background:#4d8df7;color:white;border:0;border-radius:10px;padding:12px 16px;font-size:.98rem;font-weight:650;margin:8px 6px 0 0}button.secondary{background:#34445c}button.stop{background:#b43e4b}button:disabled{opacity:.4}.metric{font-size:1.3rem;font-weight:750}.small{font-size:.84rem;color:#aebbd0}.good{color:#8be0a8}.bad{color:#ff9c9c}.worker-row{display:flex;justify-content:space-between;gap:12px;padding:6px 0;border-bottom:1px solid #30415a}.worker-row span{white-space:nowrap}.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#0b1220;padding:10px;border-radius:8px;max-height:220px;overflow:auto}@media(max-width:520px){.grid{grid-template-columns:1fr}}
 </style></head><body>
 <h1>Mini Miner Experimental Console</h1><p class="sub">Experimental difficulty negotiation and GPU tuning. The stable miner-console.html remains unchanged.</p><p class="sub">Experimental SHA-256d Stratum V1 miner. It requires a verified pool endpoint. No seed phrase or private key is used. Connection profiles can be saved locally in this Safari browser.</p>
 <div class="card"><b>GPU engine:</b> <span id="engine">Initializing…</span><div id="renderer" class="small"></div><button id="benchmark" class="secondary" disabled>Run 10-second GPU throughput benchmark</button><div id="benchmarkStatus" class="small">Benchmark available after GPU validation.</div><button id="validate" class="secondary" disabled>Run Bitcoin genesis GPU self-test</button><div id="validation" class="small">GPU validation is recommended before connecting or mining.</div><label style="display:flex;align-items:flex-start;gap:9px"><input id="skipValidation" type="checkbox" style="width:auto;margin-top:3px"><span>Allow connection and mining without passing GPU validation (advanced)</span></label><div class="small">Skipping the self-test removes the GPU correctness check. Incorrect hashes, missed shares, or GPU errors may occur. Use only if you understand this risk. You can still run the self-test at any time.</div></div>
@@ -9,12 +9,12 @@
 <label for="profileName">Profile name</label><input id="profileName" type="text" placeholder="e.g. iPhone 11 Pro" autocomplete="off">
 <button id="newProfile" class="secondary" type="button">New profile</button><button id="deleteProfile" class="secondary" type="button">Delete selected</button>
 <label for="url">Secure WebSocket (WSS) endpoint</label><input id="url" type="url" value="wss://mini-miner-stratum-relay.noor-dood.workers.dev/stratum" placeholder="wss://your-verified-pool-or-relay/stratum" autocomplete="off">
-<label for="worker">Payout address</label><input id="worker" type="text" placeholder="Your Bitcoin payout address" autocomplete="off"><div class="small">The payout address is sent as the Stratum username and used for Public Pool account statistics. This project does not require a worker name.</div>
+<label for="worker">Bitcoin payout address</label><input id="worker" type="text" placeholder="Your Bitcoin payout address" autocomplete="off"><label for="workerName">Public Pool worker name</label><input id="workerName" type="text" value="iphone11pro" maxlength="32" placeholder="e.g. iphone11pro" autocomplete="off"><div class="small">Stratum username will be payout-address.worker-name. Use a different worker name for every device sharing this payout address. Letters, numbers, hyphens and underscores only.</div>
 <label for="password">Pool password</label><input id="password" type="password" value="x" autocomplete="off"><div class="small">Public Pool normally ignores the password; leave the default value x.</div><label for="requestedDifficulty">Requested share difficulty (advisory)</label><select id="requestedDifficulty"><option value="100">100</option><option value="10">10</option><option value="1" selected>1 (recommended test)</option><option value="0.1">0.1</option><option value="0.01">0.01</option><option value="0.001">0.001</option></select><div class="small">The miner sends mining.suggest_difficulty after authorization. The pool may accept, ignore, or override it. Only mining.set_difficulty notifications determine the effective target used for mining.</div>
 <label style="display:flex;align-items:flex-start;gap:9px"><input id="rememberSecrets" type="checkbox" style="width:auto;margin-top:3px"> <span>Remember password and sensitive URL parameters (such as relay token) on this device</span></label><div class="small">Sensitive values are stored in Safari local storage, which is not encrypted by this app. Leave unchecked to save only the profile name, endpoint without sensitive query parameters, and payout address.</div>
 <button id="connect" disabled>Connect and authorize</button><button id="disconnect" class="secondary" disabled>Disconnect</button><div id="conn" class="small">Not connected</div></div>
 <div class="card"><h3>Mining session</h3><div class="grid">
-<div><div class="small">Local hashrate (GPU)</div><div class="metric" id="rate">0 H/s</div></div><div><div class="small">Pool-reported hashrate (active workers)</div><div class="metric" id="poolRate">Waiting for Public Pool API</div><div class="small" id="poolStatsStatus">Not checked yet</div><button id="refreshPoolStats" class="secondary" type="button">Refresh pool stats</button></div>
+<div><div class="small">Local hashrate (GPU)</div><div class="metric" id="rate">0 H/s</div></div><div><div class="small">Pool-reported hashrate (active workers)</div><div class="metric" id="poolRate">Waiting for Public Pool API</div><div class="small" id="poolStatsStatus">Not checked yet</div><div id="poolWorkersList" class="small">No worker records loaded.</div><button id="refreshPoolStats" class="secondary" type="button">Refresh pool stats</button></div>
 <div><div class="small">Hashes processed</div><div class="metric" id="hashes">0</div></div><div><div class="small">Shares submitted</div><div class="metric" id="submitted">0</div></div>
 <div><div class="small">Accepted shares</div><div class="metric" id="accepted">0</div></div><div><div class="small">Rejected / errors</div><div class="metric" id="rejected">0</div></div><div><div class="small">Active job share difficulty</div><div class="metric" id="shareDifficulty">Not received</div></div><div><div class="small">Expected time per share</div><div class="metric" id="shareInterval">Waiting for hashrate</div></div></div>
 <p class="small">Local hashrate is measured by this device. Pool-reported hashrate comes only from Public Pool’s address API. Public Pool creates an address worker record after the first accepted share, not merely when Stratum authorizes a connection; until then this panel shows “Not yet indexed” rather than incorrectly reporting zero pool hashrate. Local GPU activity and pool-indexed worker activity are separate measurements.</p>
@@ -30,6 +30,7 @@
 import {GpuSha256dEngine} from "./gpu-sha256d-engine-lab.js";
 import {StratumWebSocketClient} from "./stratum-ws-client.js";
 import {parseDifficulty,parseExtranonce,parseNotify,buildBitcoinHeaderPrefix,targetHexFromDifficulty,compactBitsToTargetHex,hashMeetsTarget,sha256dBytes} from "./stratum-core.js";
+import {buildPoolWorkerUsername} from "./public-pool-identity.js";
 const $=id=>document.getElementById(id);
 let gpu=null,pool=null,validated=false,connected=false,authorized=false,running=false,gpuContextLost=false,gpuSafetyFault=(()=>{try{return localStorage.getItem("miniMiner.gpuSafetyFault.v1")==="1";}catch{return false;}})();
 // Keep the established 4,096-nonce profile on multi-core phones (including iPhone 11 Pro).
@@ -55,9 +56,20 @@ function formatPoolRate(value){
  let n=value,i=0;while(n>=1000&&i<units.length-1){n/=1000;i++;}
  return n.toLocaleString(undefined,{maximumFractionDigits:2})+" "+units[i];
 }
+function renderPoolWorkers(workers){
+ const list=$("poolWorkersList");list.replaceChildren();
+ if(!workers.length){list.textContent="No worker records currently returned by Public Pool.";return;}
+ for(const worker of workers){
+  const row=document.createElement("div");row.className="worker-row";
+  const name=document.createElement("strong");name.textContent=String(worker?.name||"unnamed");
+  const rate=document.createElement("span");const value=Number(worker?.hashRate);rate.textContent=Number.isFinite(value)&&value>=0?formatPoolRate(value):"Rate unavailable";
+  row.append(name,rate);list.append(row);
+ }
+}
 async function refreshPoolStats(){
- const address=$("worker").value.trim();
- if(!address){$("poolRate").textContent="Enter a Bitcoin address";$("poolStatsStatus").textContent="Address is required for Public Pool statistics.";return;}
+ const address=$("worker").value.trim(),workerName=$("workerName").value.trim();
+ if(!address||!workerName){$("poolRate").textContent="Enter payout address and worker name";$("poolStatsStatus").textContent="Both fields are required for worker-specific Public Pool statistics.";renderPoolWorkers([]);return;}
+ try{buildPoolWorkerUsername(address,workerName);}catch(error){$("poolRate").textContent="Invalid worker identity";$("poolStatsStatus").textContent=error.message;renderPoolWorkers([]);return;}
  const button=$("refreshPoolStats");if(button)button.disabled=true;
  $("poolStatsStatus").textContent="Querying Public Pool address API…";
  try{
@@ -70,13 +82,14 @@ async function refreshPoolStats(){
   // Query both historical chart endpoints as well as the active-address endpoint.
   const [addressChartResult,defaultWorkerResult]=await Promise.allSettled([
    fetch(url+"/chart",{method:"GET",mode:"cors",cache:"no-store",headers:{Accept:"application/json"}}).then(r=>{if(!r.ok)throw new Error("Address chart HTTP "+r.status);return r.json();}),
-   fetch(url+"/worker",{method:"GET",mode:"cors",cache:"no-store",headers:{Accept:"application/json"}}).then(r=>{if(!r.ok)throw new Error("Default worker API HTTP "+r.status);return r.json();})
+   fetch(url+"/"+encodeURIComponent(workerName),{method:"GET",mode:"cors",cache:"no-store",headers:{Accept:"application/json"}}).then(r=>{if(!r.ok)throw new Error("Default worker API HTTP "+r.status);return r.json();})
   ]);
   const addressChart=addressChartResult.status==="fulfilled"&&Array.isArray(addressChartResult.value)?addressChartResult.value:[];
   const workerGroup=defaultWorkerResult.status==="fulfilled"?defaultWorkerResult.value:null;
   const workerChart=Array.isArray(workerGroup?.chartData)?workerGroup.chartData:[];
-  const poolWorkerName=workerGroup?.name||"worker";
+  const poolWorkerName=workerGroup?.name||workerName;
   const workers=data.workers;
+  renderPoolWorkers(workers);
   const reportedCount=Number(data.workersCount);
   const count=Math.max(workers.length,Number.isFinite(reportedCount)&&reportedCount>=0?reportedCount:0);
   const rateAvailable=workers.length>0&&workers.every(w=>w&&Number.isFinite(Number(w.hashRate))&&Number(w.hashRate)>=0);
@@ -92,11 +105,11 @@ async function refreshPoolStats(){
    $("poolRate").textContent="Not yet indexed";
    let reason;
    if(accepted>0&&Number.isFinite(bestDifficulty)&&bestDifficulty>0){
-    reason="Stratum accepted shares for this payout address, but the API currently exposes no active worker row.";
+    reason="Stratum accepted shares for worker "+workerName+", but the API currently exposes no active worker row.";
    }else if(accepted>0){
-    reason="Stratum accepted shares; the address API currently exposes no active worker row.";
+    reason="Stratum accepted shares for worker "+workerName+"; the address API currently exposes no active worker row.";
    }else{
-    reason="Stratum authorized; Public Pool creates this API worker record after the first accepted share.";
+    reason="Stratum authorized worker "+workerName+"; Public Pool creates its API worker record after the first accepted share.";
    }
    $("poolStatsStatus").textContent="Public Pool API · 0 active workers · "+reason+" · "+bestLabel+" · updated "+updated;
   }else{
@@ -125,16 +138,17 @@ function loadProfiles(){try{const raw=localStorage.getItem(PROFILE_KEY);const pa
 function renderProfiles(selected=null){const select=$("profileSelect");select.replaceChildren(new Option("New connection",""));for(const p of profiles)select.add(new Option(p.name,p.id));let last="";try{last=localStorage.getItem(LAST_PROFILE_KEY)||"";}catch{}select.value=selected!==null?selected:last;if(select.value&&!profiles.some(p=>p.id===select.value))select.value="";$("deleteProfile").disabled=!select.value;}
 function saveProfiles(){try{localStorage.setItem(PROFILE_KEY,JSON.stringify(profiles));}catch(e){log("Could not save connection profile: "+e.message);}}
 function sanitizedEndpoint(value){try{const u=new URL(value);for(const key of [...u.searchParams.keys()])if(/token|auth|secret|password|api.?key/i.test(key))u.searchParams.delete(key);return u.toString();}catch{return value;}}
-function applyProfile(id){const p=profiles.find(x=>x.id===id);if(!p)return;$("profileName").value=p.name;$("url").value=p.url||"";$("worker").value=p.worker||"";$("password").value=p.password||"x";$("rememberSecrets").checked=!!p.rememberSecrets;renderProfiles(id);update();}
-function saveCurrentProfile(){const name=$("profileName").value.trim()||$("worker").value.trim()||"Pool connection";const id=$("profileSelect").value||("profile-"+Date.now());const remember=$("rememberSecrets").checked;const url=$("url").value.trim();const profile={id,name,url:remember?url:sanitizedEndpoint(url),worker:$("worker").value.trim(),rememberSecrets:remember,password:remember?$("password").value:""};const index=profiles.findIndex(p=>p.id===id);if(index>=0)profiles[index]=profile;else profiles.push(profile);saveProfiles();try{localStorage.setItem(LAST_PROFILE_KEY,id);}catch{}renderProfiles(id);$("profileName").value=name;log("Connection profile saved locally: "+name+(remember?" (including sensitive values)":" (sensitive values excluded)"));}
-$("profileSelect").addEventListener("change",()=>{if($("profileSelect").value)applyProfile($("profileSelect").value);else{$("profileName").value="";$("url").value="wss://mini-miner-stratum-relay.noor-dood.workers.dev/stratum";$("worker").value="";$("password").value="x";$("rememberSecrets").checked=false;update();}});
-$("newProfile").addEventListener("click",()=>{$("profileSelect").value="";$("profileName").value="";$("url").value="wss://mini-miner-stratum-relay.noor-dood.workers.dev/stratum";$("worker").value="";$("password").value="x";$("rememberSecrets").checked=false;renderProfiles("");update();});
-$("deleteProfile").addEventListener("click",()=>{const id=$("profileSelect").value;if(!id)return;const p=profiles.find(x=>x.id===id);profiles=profiles.filter(x=>x.id!==id);saveProfiles();try{if(localStorage.getItem(LAST_PROFILE_KEY)===id)localStorage.removeItem(LAST_PROFILE_KEY);}catch{}$("profileSelect").value="";$("profileName").value="";$("url").value="wss://mini-miner-stratum-relay.noor-dood.workers.dev/stratum";$("password").value="x";$("rememberSecrets").checked=false;renderProfiles("");log("Deleted saved connection profile: "+(p?.name||id));update();});
+function applyProfile(id){const p=profiles.find(x=>x.id===id);if(!p)return;$("profileName").value=p.name;$("url").value=p.url||"";$("worker").value=p.worker||"";$("workerName").value=p.workerName||"iphone11pro";$("password").value=p.password||"x";$("rememberSecrets").checked=!!p.rememberSecrets;renderProfiles(id);update();}
+function saveCurrentProfile(){const name=$("profileName").value.trim()||$("worker").value.trim()||"Pool connection";const id=$("profileSelect").value||("profile-"+Date.now());const remember=$("rememberSecrets").checked;const url=$("url").value.trim();const profile={id,name,url:remember?url:sanitizedEndpoint(url),worker:$("worker").value.trim(),workerName:$("workerName").value.trim(),rememberSecrets:remember,password:remember?$("password").value:""};const index=profiles.findIndex(p=>p.id===id);if(index>=0)profiles[index]=profile;else profiles.push(profile);saveProfiles();try{localStorage.setItem(LAST_PROFILE_KEY,id);}catch{}renderProfiles(id);$("profileName").value=name;log("Connection profile saved locally: "+name+(remember?" (including sensitive values)":" (sensitive values excluded)"));}
+$("profileSelect").addEventListener("change",()=>{if($("profileSelect").value)applyProfile($("profileSelect").value);else{$("profileName").value="";$("url").value="wss://mini-miner-stratum-relay.noor-dood.workers.dev/stratum";$("worker").value="";$("workerName").value="iphone11pro";$("password").value="x";$("rememberSecrets").checked=false;update();}});
+$("newProfile").addEventListener("click",()=>{$("profileSelect").value="";$("profileName").value="";$("url").value="wss://mini-miner-stratum-relay.noor-dood.workers.dev/stratum";$("worker").value="";$("workerName").value="iphone11pro";$("password").value="x";$("rememberSecrets").checked=false;renderProfiles("");update();});
+$("deleteProfile").addEventListener("click",()=>{const id=$("profileSelect").value;if(!id)return;const p=profiles.find(x=>x.id===id);profiles=profiles.filter(x=>x.id!==id);saveProfiles();try{if(localStorage.getItem(LAST_PROFILE_KEY)===id)localStorage.removeItem(LAST_PROFILE_KEY);}catch{}$("profileSelect").value="";$("profileName").value="";$("url").value="wss://mini-miner-stratum-relay.noor-dood.workers.dev/stratum";$("workerName").value="iphone11pro";$("password").value="x";$("rememberSecrets").checked=false;renderProfiles("");log("Deleted saved connection profile: "+(p?.name||id));update();});
 function validationAllowed(){return !gpuSafetyFault&&(validated||($("skipValidation").checked&&!!gpu&&!gpuContextLost));}
 function update(){
  $("validate").disabled=running||!gpu;
  $("benchmark").disabled=running||!validated||!gpu;
- $("connect").disabled=!validationAllowed()||connected||!$("url").value.trim()||!$("worker").value.trim();
+ let workerIdentityValid=false;try{buildPoolWorkerUsername($("worker").value.trim(),$("workerName").value.trim());workerIdentityValid=true;}catch{}
+ $("connect").disabled=!validationAllowed()||connected||!$("url").value.trim()||!workerIdentityValid;
  $("disconnect").disabled=!connected;
  const duration=Number($("duration").value),durationValid=Number.isInteger(duration)&&duration>=2&&duration<=720;
  $("start").disabled=!validationAllowed()||!connected||!authorized||!headerPrefix||!job?.shareTarget||running||!durationValid;
@@ -228,18 +242,20 @@ async function connect(){
   await pool.connect();connected=true;$("conn").textContent="Connected; subscribing…";
   const sub=await pool.subscribe();if(!Array.isArray(sub)||sub.length<3)throw Error("Unsupported subscribe response");
   const x=parseExtranonce([sub[1],sub[2]]);extranonce1=x.extranonce1;extranonce2Size=x.extranonce2Size;
-  const ok=await pool.authorize($("worker").value.trim(),$("password").value);if(ok!==true)throw Error("Pool authorization rejected");
+  const payoutAddress=$("worker").value.trim(),workerName=$("workerName").value.trim(),stratumUsername=buildPoolWorkerUsername(payoutAddress,workerName);
+  const ok=await pool.authorize(stratumUsername,$("password").value);if(ok!==true)throw Error("Pool authorization rejected");
   authorized=true;
   const requestedDifficulty=Number($("requestedDifficulty").value);
   log("Sending advisory mining.suggest_difficulty request: "+requestedDifficulty+".");
   pool.suggestDifficulty(requestedDifficulty).then(result=>log("mining.suggest_difficulty response: "+JSON.stringify(result)+" (acknowledgment does not override mining.set_difficulty).")).catch(error=>log("mining.suggest_difficulty request failed or timed out: "+error.message+"; continuing with pool-assigned difficulty."));
-  $("conn").innerHTML='<span class="good">Connected and authorized</span>';log("Authorized payout address "+$("worker").value.trim());
+  $("conn").innerHTML='<span class="good">Connected and authorized</span>';log("Authorized payout address "+payoutAddress+" as Public Pool worker "+workerName+" (Stratum username "+stratumUsername+").");
   saveCurrentProfile();refreshPoolStats();
   if(job){jobGeneration++;rebuild();}update();
  }catch(e){log("Connection failed: "+e.message);$("conn").textContent=e.message;$("conn").className="bad";try{pool?.close();}catch{}pool=null;connected=false;authorized=false;update();}
 }
 $("connect").addEventListener("click",connect);
-$("worker").addEventListener("change",()=>refreshPoolStats());
+$("worker").addEventListener("change",()=>{refreshPoolStats();update();});
+$("workerName").addEventListener("change",()=>{refreshPoolStats();update();});
 setInterval(()=>{if(document.visibilityState==="visible")refreshPoolStats();},60000);
 $("refreshPoolStats").addEventListener("click",()=>refreshPoolStats());
 function disconnect(){stop();try{pool?.close();}catch{}pool=null;connected=false;authorized=false;validJobs.clear();jobWorkStats.clear();job=null;headerPrefix=null;$("conn").textContent="Disconnected";$("job").textContent="No mining job";log("Disconnected.");update();}
@@ -274,10 +290,10 @@ async function mine(){
     }
     if(blockCandidate){if(currentStats)currentStats.blockCandidates++;log("BITCOIN BLOCK-TARGET CANDIDATE: job="+currentJob.jobId+" nonce="+nonceHex+" hash="+verifiedHash+" nBitsTarget="+currentBlockTarget+". Submit to pool immediately.");}
     if(currentStats)currentStats.submitted++;
-    const requestId=submitRequestId++,worker=$("worker").value.trim(),submitTime=new Date().toISOString();
+    const requestId=submitRequestId++,payoutAddress=$("worker").value.trim(),workerName=$("workerName").value.trim(),workerUsername=buildPoolWorkerUsername(payoutAddress,workerName),submitTime=new Date().toISOString();
     submitted++;
-    log("Submitting share #"+submitted+": id="+requestId+" payoutAddress="+worker+" job="+currentJob.jobId+" extranonce2="+currentExtra+" ntime="+currentJob.ntime+" nonce="+nonceHex+" hash="+verifiedHash+" difficulty="+currentDifficulty+" target="+currentShareTarget);
-    const result=await pool.submit(requestId,worker,currentJob.jobId,currentExtra,currentJob.ntime,nonceHex);
+    log("Submitting share #"+submitted+": id="+requestId+" payoutAddress="+payoutAddress+" worker="+workerName+" stratumUsername="+workerUsername+" job="+currentJob.jobId+" extranonce2="+currentExtra+" ntime="+currentJob.ntime+" nonce="+nonceHex+" hash="+verifiedHash+" difficulty="+currentDifficulty+" target="+currentShareTarget);
+    const result=await pool.submit(requestId,workerUsername,currentJob.jobId,currentExtra,currentJob.ntime,nonceHex);
     if(result===true){accepted++;if(currentStats)currentStats.accepted++;log("POOL ACCEPTED share #"+submitted+" id="+requestId+" job="+currentJob.jobId+" nonce="+nonceHex+" at "+submitTime);log("Public Pool worker indexing may take several seconds after the first accepted share.");setTimeout(()=>{if(document.visibilityState==="visible")refreshPoolStats();},6000);}
     else{rejected++;if(currentStats)currentStats.rejected++;log("POOL REJECTED share #"+submitted+" id="+requestId+" result="+JSON.stringify(result)+" job="+currentJob.jobId+" nonce="+nonceHex+" difficulty="+currentDifficulty);}
    }catch(err){rejected++;log("SUBMISSION ERROR job="+currentJob.jobId+" nonce="+nonceHex+" difficulty="+currentDifficulty+": "+err.message);}
