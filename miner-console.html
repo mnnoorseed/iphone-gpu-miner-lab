@@ -9,7 +9,7 @@
 <label for="profileName">Profile name</label><input id="profileName" type="text" placeholder="e.g. iPhone 11 Pro" autocomplete="off">
 <button id="newProfile" class="secondary" type="button">New profile</button><button id="deleteProfile" class="secondary" type="button">Delete selected</button>
 <label for="url">Secure WebSocket (WSS) endpoint</label><input id="url" type="url" value="wss://mini-miner-stratum-relay.noor-dood.workers.dev/stratum" placeholder="wss://your-verified-pool-or-relay/stratum" autocomplete="off">
-<label for="worker">Worker / payout address</label><input id="worker" type="text" placeholder="your-address.worker01" autocomplete="off">
+<label for="worker">Payout address</label><input id="worker" type="text" placeholder="Your Bitcoin payout address" autocomplete="off"><div class="small">The payout address is sent as the Stratum username and used for Public Pool account statistics. This project does not require a worker name.</div>
 <label for="password">Pool password</label><input id="password" type="password" value="x" autocomplete="off"><div class="small">Public Pool normally ignores the password; leave the default value x. Share difficulty is assigned by the pool and cannot be forced by the miner.</div>
 <label style="display:flex;align-items:flex-start;gap:9px"><input id="rememberSecrets" type="checkbox" style="width:auto;margin-top:3px"> <span>Remember password and sensitive URL parameters (such as relay token) on this device</span></label><div class="small">Sensitive values are stored in Safari local storage, which is not encrypted by this app. Leave unchecked to save only the profile name, endpoint without sensitive query parameters, and worker name.</div>
 <button id="connect" disabled>Connect and authorize</button><button id="disconnect" class="secondary" disabled>Disconnect</button><div id="conn" class="small">Not connected</div></div>
@@ -70,16 +70,8 @@ async function refreshPoolStats(){
   const count=Math.max(workers.length,Number.isFinite(reportedCount)&&reportedCount>=0?reportedCount:0);
   const rate=workers.reduce((sum,w)=>sum+(Number.isFinite(Number(w.hashRate))?Number(w.hashRate):0),0);
   const names=workers.map(w=>String(w.name||"")).filter(Boolean);
-  const workerName=raw.split(".")[1]||"worker";
-  let workerProbe=null,workerProbeError="";
-  try{
-   const probeResponse=await fetch(url+"/"+encodeURIComponent(workerName),{method:"GET",mode:"cors",cache:"no-store",headers:{Accept:"application/json"}});
-   if(!probeResponse.ok)throw new Error("HTTP "+probeResponse.status);
-   workerProbe=await probeResponse.json();
-  }catch(e){workerProbeError=e.message;}
   const bestDifficulty=Number(data.bestDifficulty);
   const bestLabel=Number.isFinite(bestDifficulty)?"address best difficulty="+bestDifficulty.toLocaleString():"address best difficulty unavailable";
-  const chartPoints=Array.isArray(workerProbe?.chartData)?workerProbe.chartData.length:null;
   const updated=new Date().toLocaleTimeString();
   if(count){
    $("poolRate").textContent=formatPoolRate(rate);
@@ -89,19 +81,17 @@ async function refreshPoolStats(){
    let reason;
    if(accepted>0&&Number.isFinite(bestDifficulty)&&bestDifficulty>0){
     reason="Address-level share record is visible, but worker list is empty; investigate worker-row/API query consistency.";
-   }else if(accepted>0&&chartPoints>0){
-    reason="Worker history is visible, but address worker list is empty; API responses are inconsistent.";
    }else if(accepted>0){
-    reason="Stratum accepted shares, but address API exposes no worker row or matching worker history.";
+    reason="Stratum accepted shares; the address API currently exposes no active worker row.";
    }else{
     reason="Stratum authorized; Public Pool creates this API worker record after the first accepted share.";
    }
-   $("poolStatsStatus").textContent="Public Pool API · 0 workers · "+reason+" · "+bestLabel+(workerProbeError?" · worker probe: "+workerProbeError:"")+" · updated "+updated;
+   $("poolStatsStatus").textContent="Public Pool API · 0 active workers · "+reason+" · "+bestLabel+" · updated "+updated;
   }else{
    $("poolRate").textContent="No active workers";
    $("poolStatsStatus").textContent="Public Pool API · 0 active worker(s) · "+bestLabel+" · updated "+updated;
   }
-  log("Public Pool API diagnostic: workers.length="+workers.length+", workersCount="+(Number.isFinite(reportedCount)?reportedCount:"missing")+", bestDifficulty="+(Number.isFinite(bestDifficulty)?bestDifficulty:"missing")+", worker="+workerName+", workerChartPoints="+(chartPoints===null?"unavailable":chartPoints)+(workerProbeError?", workerProbeError="+workerProbeError:"")+", combined pool-reported rate="+formatPoolRate(rate)+".");
+  log("Public Pool address API diagnostic: address="+address+", workers.length="+workers.length+", workersCount="+(Number.isFinite(reportedCount)?reportedCount:"missing")+", bestDifficulty="+(Number.isFinite(bestDifficulty)?bestDifficulty:"missing")+", combined active-worker pool-reported rate="+formatPoolRate(rate)+".");
  }catch(e){
   $("poolStatsStatus").textContent="Public Pool API unavailable: "+e.message;
   $("poolRate").textContent="Stats unavailable";
