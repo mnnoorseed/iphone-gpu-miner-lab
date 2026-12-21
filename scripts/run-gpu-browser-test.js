@@ -150,12 +150,12 @@ try {
   assert.match(lifecycleLog || "", /New job ci-job-3; clean_jobs=true; previous jobs invalidated/,
     "clean_jobs=true must invalidate previous jobs");
   assert.equal(await consolePage.locator("#poolRate").textContent(), "Not yet indexed", "An authorized Stratum session with no accepted shares must not be mislabeled as an offline worker or a zero pool hashrate");
+  await consolePage.locator("#start").click({noWaitAfter:true});
+  await consolePage.waitForFunction(() => document.getElementById("log")?.textContent.includes("POOL ACCEPTED share #"), null, { timeout: 30000 });
   await consolePage.waitForFunction(() => document.getElementById("poolStatsStatus")?.textContent.includes("Address-level share record is visible"), null, { timeout: 10000 });
   const apiDiagnostic = await consolePage.locator("#log").textContent();
   assert.match(apiDiagnostic || "", /bestDifficulty=1.*worker=worker.*workerChartPoints=0/,
     "Pool API diagnostic must capture address-level best difficulty and worker-specific history response");
-  await consolePage.locator("#start").click({noWaitAfter:true});
-  await consolePage.waitForFunction(() => document.getElementById("log")?.textContent.includes("POOL ACCEPTED share #"), null, { timeout: 30000 });
   await consolePage.waitForFunction(() => document.getElementById("log")?.textContent.includes("BITCOIN BLOCK-TARGET CANDIDATE"), null, { timeout: 30000 });
   const beforeHide = await consolePage.locator("#stop").isDisabled();
   assert.equal(beforeHide, false, "Mining was not active before the hidden-page safety check");
