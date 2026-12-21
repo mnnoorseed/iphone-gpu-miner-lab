@@ -65,6 +65,16 @@ async function refreshPoolStats(){
   if(!response.ok)throw new Error("Public Pool API returned HTTP "+response.status);
   const data=await response.json();
   if(!data||!Array.isArray(data.workers))throw new Error("Unexpected Public Pool API response format");
+  // Public Pool parses a bare address as address + default worker name "worker".
+  // Query both historical chart endpoints as well as the active-address endpoint.
+  const [addressChartResult,defaultWorkerResult]=await Promise.allSettled([
+   fetch(url+"/chart",{method:"GET",mode:"cors",cache:"no-store",headers:{Accept:"application/json"}}).then(r=>{if(!r.ok)throw new Error("Address chart HTTP "+r.status);return r.json();}),
+   fetch(url+"/worker",{method:"GET",mode:"cors",cache:"no-store",headers:{Accept:"application/json"}}).then(r=>{if(!r.ok)throw new Error("Default worker API HTTP "+r.status);return r.json();})
+  ]);
+  const addressChart=addressChartResult.status==="fulfilled"&&Array.isArray(addressChartResult.value)?addressChartResult.value:[];
+  const workerGroup=defaultWorkerResult.status==="fulfilled"?defaultWorkerResult.value:null;
+  const workerChart=Array.isArray(workerGroup?.chartData)?workerGroup.chartData:[];
+  const poolWorkerName=workerGroup?.name||"worker";
   const workers=data.workers;
   const reportedCount=Number(data.workersCount);
   const count=Math.max(workers.length,Number.isFinite(reportedCount)&&reportedCount>=0?reportedCount:0);
@@ -92,7 +102,9 @@ async function refreshPoolStats(){
    $("poolRate").textContent="No active workers";
    $("poolStatsStatus").textContent="Public Pool API · 0 active worker(s) · "+bestLabel+" · updated "+updated;
   }
-  log("Public Pool address API diagnostic: address="+address+", workers.length="+workers.length+", workersCount="+(Number.isFinite(reportedCount)?reportedCount:"missing")+", bestDifficulty="+(Number.isFinite(bestDifficulty)?bestDifficulty:"missing")+", active-worker pool-reported rate="+(rateAvailable?formatPoolRate(rate):"unavailable (no active worker rate data)")+".");
+  const addressChartStatus=addressChartResult.status==="fulfilled"?"points="+addressChart.length:"unavailable";
+  const workerGroupStatus=defaultWorkerResult.status==="fulfilled"?"name="+poolWorkerName+", bestDifficulty="+(Number.isFinite(Number(workerGroup?.bestDifficulty))?workerGroup.bestDifficulty:"missing")+", chartPoints="+workerChart.length:"unavailable";
+  log("Public Pool address API diagnostic: address="+address+", workers.length="+workers.length+", workersCount="+(Number.isFinite(reportedCount)?reportedCount:"missing")+", bestDifficulty="+(Number.isFinite(bestDifficulty)?bestDifficulty:"missing")+", active-worker pool-reported rate="+(rateAvailable?formatPoolRate(rate):"unavailable (no active worker rate data)")+", addressChart="+addressChartStatus+", defaultWorkerGroup={"+workerGroupStatus+"}.");
  }catch(e){
   $("poolStatsStatus").textContent="Public Pool API unavailable: "+e.message;
   $("poolRate").textContent="Stats unavailable";
