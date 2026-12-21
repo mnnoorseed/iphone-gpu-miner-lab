@@ -164,7 +164,7 @@ try {
   assert.doesNotMatch(apiDiagnostic || "", /worker=worker|workerChartPoints|worker probe/i, "Address-only diagnostics must not invent or query a worker name");
   await consolePage.waitForFunction(() => document.getElementById("log")?.textContent.includes("JOB INVALIDATED: ci-job-2 by clean_jobs=true"), null, { timeout: 10000 });
   const lifecycleLog = await consolePage.locator("#log").textContent();
-  assert.match(lifecycleLog || "", /New job ci-job-2; clean_jobs=false; previous jobs remain valid/,
+  assert.match(lifecycleLog || "", /New job ci-job-2; effective share difficulty=100000000000; clean_jobs=false; previous jobs remain valid/,
     "clean_jobs=false must preserve previous jobs as candidate-valid");
   assert.match(lifecycleLog || "", /New job ci-job-3; clean_jobs=true; previous jobs invalidated/,
     "clean_jobs=true must invalidate previous jobs");
