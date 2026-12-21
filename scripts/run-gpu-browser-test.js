@@ -153,6 +153,7 @@ try {
   const apiDiagnostic = await consolePage.locator("#log").textContent();
   assert.match(apiDiagnostic || "", /Public Pool address API diagnostic: address=test-payout-address.*bestDifficulty=1/,
     "Pool API diagnostic must use payout-address identity only");
+  assert.match(apiDiagnostic || "", /active-worker pool-reported rate=unavailable/, "An empty active-worker list must not be presented as a measured 0 H/s pool rate");
   const stratumIdentity = await consolePage.evaluate(() => ({authorized:window.__stratumAuthUsernames,submitted:window.__stratumSubmitUsernames}));
   assert.ok(stratumIdentity.authorized.includes("test-payout-address"), "Stratum authorization must use the bare payout address");
   assert.ok(stratumIdentity.submitted.length>0 && stratumIdentity.submitted.every(name=>name==="test-payout-address"), "Every Stratum share submission must use the same bare payout address");
