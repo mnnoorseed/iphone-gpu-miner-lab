@@ -148,7 +148,7 @@ try {
     "Pool API diagnostic must use payout-address identity only");
   assert.match(apiDiagnostic || "", /active-worker pool-reported rate=unavailable/, "An empty active-worker list must not be presented as a measured 0 H/s pool rate");
   assert.match(apiDiagnostic || "", /addressChart=points=0/, "Address chart endpoint must be queried and diagnosed");
-  assert.match(apiDiagnostic || "", /defaultWorkerGroup=\\{name=worker, bestDifficulty=1, chartPoints=0\\}/, "Public Pool default worker group must be checked without inventing a user-configured worker name");
+  assert.match(apiDiagnostic || "", /defaultWorkerGroup=\{name=worker, bestDifficulty=1, chartPoints=0\}/, "Public Pool default worker group must be checked without inventing a user-configured worker name");
   const stratumIdentity = await consolePage.evaluate(() => ({authorized:window.__stratumAuthUsernames,submitted:window.__stratumSubmitUsernames}));
   assert.ok(stratumIdentity.authorized.includes("test-payout-address"), "Stratum authorization must use the bare payout address");
   assert.ok(stratumIdentity.submitted.length===0, "No share should be submitted before mining starts");
