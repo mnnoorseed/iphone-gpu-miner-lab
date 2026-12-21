@@ -72,12 +72,14 @@ try {
         let result=null;
         if(req.method==="mining.subscribe")result=[[],"aabb",4];
         else if(req.method==="mining.authorize"){window.__stratumAuthUsernames.push(req.params[0]);result=true;}
+        else if(req.method==="mining.suggest_difficulty"){window.__suggestedDifficulties=(window.__suggestedDifficulties||[]).concat(req.params[0]);result=true;}
         else if(req.method==="mining.submit"){window.__stratumSubmitUsernames.push(req.params[0]);result=true;}
         queueMicrotask(()=>{
           this.emit("message",{data:JSON.stringify({id:req.id,result,error:null})});
           if(req.method==="mining.subscribe"){
             this.emit("message",{data:JSON.stringify({method:"mining.set_difficulty",params:[1000000000000]})});
             this.emit("message",{data:JSON.stringify({method:"mining.notify",params:["ci-job","00".repeat(32),"01000000","",[],"20000000","1f7fffff","65abcdef",true]})});
+            this.emit("message",{data:JSON.stringify({method:"mining.set_difficulty",params:[100000000000]})});
             this.emit("message",{data:JSON.stringify({method:"mining.notify",params:["ci-job-2","00".repeat(32),"01000000","",[],"20000000","1f7fffff","65abcdf0",false]})});
             this.emit("message",{data:JSON.stringify({method:"mining.notify",params:["ci-job-3","00".repeat(32),"01000000","",[],"20000000","1f7fffff","65abcdf1",true]})});
           }
@@ -107,7 +109,7 @@ try {
   consolePage.on("response", response => {
     if (response.status() >= 400) consoleErrors.push("HTTP " + response.status() + " " + response.url());
   });
-  await consolePage.goto("http://127.0.0.1:" + address.port + "/miner-console.html");
+  await consolePage.goto("http://127.0.0.1:" + address.port + "/miner-console-lab.html");
   // Wait briefly for module loading/GPU initialization, then report the actual failure instead of timing out opaquely.
   await consolePage.waitForTimeout(3000);
   const engineStatus = (await consolePage.locator("#engine").textContent())?.trim() || "(missing #engine)";
@@ -140,6 +142,13 @@ try {
       " | original: " + error.message);
   }
   await consolePage.waitForFunction(() => document.getElementById("start")?.disabled === false, null, { timeout: 10000 });
+  await consolePage.waitForFunction(() => document.getElementById("log")?.textContent.includes("mining.suggest_difficulty response: true"), null, { timeout: 10000 });
+  assert.deepEqual(await consolePage.evaluate(() => window.__suggestedDifficulties), [1], "Experimental miner must send the selected advisory difficulty after authorization");
+  assert.match(await consolePage.locator("#log").textContent(), /POOL ANNOUNCED SHARE DIFFICULTY 1000000000000/, "Pool notification, not the suggestion response, must remain authoritative");
+  assert.match(await consolePage.locator("#log").textContent(), /New job ci-job; effective share difficulty=1000000000000/, "First job must retain the first assigned difficulty");
+  assert.match(await consolePage.locator("#log").textContent(), /New job ci-job-2; effective share difficulty=100000000000/, "A later set_difficulty must apply to the next job, not retroactively to the previous job");
+  assert.equal(await consolePage.locator("#nonceBatch option[value=\"32768\"]").count(), 1, "Experimental 32,768-nonce batch option missing");
+  assert.equal(await consolePage.locator("#intensity option[value=\"128\"]").count(), 1, "Experimental 128-batch intensity option missing");
   await consolePage.waitForFunction(() => document.getElementById("poolStatsStatus")?.textContent.includes("Stratum authorized"), null, { timeout: 10000 });
   // Verify API diagnostics before mining generates high-volume candidate logs.
   await consolePage.waitForFunction(() => document.getElementById("log")?.textContent.includes("Public Pool address API diagnostic: address=test-payout-address"), null, { timeout: 15000 });
@@ -155,9 +164,9 @@ try {
   assert.doesNotMatch(apiDiagnostic || "", /worker=worker|workerChartPoints|worker probe/i, "Address-only diagnostics must not invent or query a worker name");
   await consolePage.waitForFunction(() => document.getElementById("log")?.textContent.includes("JOB INVALIDATED: ci-job-2 by clean_jobs=true"), null, { timeout: 10000 });
   const lifecycleLog = await consolePage.locator("#log").textContent();
-  assert.match(lifecycleLog || "", /New job ci-job-2; clean_jobs=false; previous jobs remain valid/,
+  assert.match(lifecycleLog || "", /New job ci-job-2; effective share difficulty=100000000000; clean_jobs=false; previous jobs remain valid/,
     "clean_jobs=false must preserve previous jobs as candidate-valid");
-  assert.match(lifecycleLog || "", /New job ci-job-3; clean_jobs=true; previous jobs invalidated/,
+  assert.match(lifecycleLog || "", /New job ci-job-3; effective share difficulty=100000000000; clean_jobs=true; previous jobs invalidated/,
     "clean_jobs=true must invalidate previous jobs");
   assert.equal(await consolePage.locator("#poolRate").textContent(), "Not yet indexed", "An authorized Stratum session with no accepted shares must not be mislabeled as an offline worker or a zero pool hashrate");
   await consolePage.locator("#start").click({noWaitAfter:true});
