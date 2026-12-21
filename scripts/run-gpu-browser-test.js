@@ -60,6 +60,8 @@ try {
   await consolePage.addInitScript(() => {
     // Simulate a previously persisted GPU safety fault; bypass must not unlock mining.
     localStorage.setItem("miniMiner.gpuSafetyFault.v1","1");
+    window.__stratumAuthUsernames=[];
+    window.__stratumSubmitUsernames=[];
     class MockWebSocket {
       static CONNECTING=0; static OPEN=1; static CLOSING=2; static CLOSED=3;
       constructor(url){this.url=url;this.readyState=0;this.listeners={};queueMicrotask(()=>{this.readyState=1;this.emit("open",{});});}
@@ -69,8 +71,8 @@ try {
         const req=JSON.parse(raw);
         let result=null;
         if(req.method==="mining.subscribe")result=[[],"aabb",4];
-        else if(req.method==="mining.authorize")result=true;
-        else if(req.method==="mining.submit")result=true;
+        else if(req.method==="mining.authorize"){window.__stratumAuthUsernames.push(req.params[0]);result=true;}
+        else if(req.method==="mining.submit"){window.__stratumSubmitUsernames.push(req.params[0]);result=true;}
         queueMicrotask(()=>{
           this.emit("message",{data:JSON.stringify({id:req.id,result,error:null})});
           if(req.method==="mining.subscribe"){
@@ -87,11 +89,6 @@ try {
     const nativeFetch=window.fetch.bind(window);
     window.fetch=(input,init)=>{
       const url=typeof input==="string"?input:input?.url||"";
-      if(url.includes("public-pool.io:40557/api/client/")&&url.endsWith("/worker")){
-        return Promise.resolve(new Response(JSON.stringify({name:"worker",bestDifficulty:1,chartData:[]}),{
-          status:200,headers:{"Content-Type":"application/json"}
-        }));
-      }
       if(url.includes("public-pool.io:40557/api/client/")){
         return Promise.resolve(new Response(JSON.stringify({bestDifficulty:1,workers:[],workersCount:0}),{
           status:200,headers:{"Content-Type":"application/json"}
@@ -119,7 +116,7 @@ try {
     " | console errors: " + consoleErrors.join(" | ") +
     " | failed requests: " + failedRequests.join(" | "));
   await consolePage.locator("#url").fill("wss://mock-pool.invalid/stratum");
-  await consolePage.locator("#worker").fill("test-address.worker");
+  await consolePage.locator("#worker").fill("test-payout-address");
   await consolePage.locator("#skipValidation").check();
   assert.equal(await consolePage.locator("#connect").isEnabled(), false, "Optional validation bypass must not override a persisted GPU safety fault");
   await consolePage.click("#validate");
@@ -152,10 +149,14 @@ try {
   assert.equal(await consolePage.locator("#poolRate").textContent(), "Not yet indexed", "An authorized Stratum session with no accepted shares must not be mislabeled as an offline worker or a zero pool hashrate");
   await consolePage.locator("#start").click({noWaitAfter:true});
   await consolePage.waitForFunction(() => document.getElementById("log")?.textContent.includes("POOL ACCEPTED share #"), null, { timeout: 30000 });
-  await consolePage.waitForFunction(() => document.getElementById("poolStatsStatus")?.textContent.includes("Address-level share record is visible"), null, { timeout: 10000 });
+  await consolePage.waitForFunction(() => document.getElementById("poolStatsStatus")?.textContent.includes("Stratum accepted shares"), null, { timeout: 10000 });
   const apiDiagnostic = await consolePage.locator("#log").textContent();
-  assert.match(apiDiagnostic || "", /bestDifficulty=1.*worker=worker.*workerChartPoints=0/,
-    "Pool API diagnostic must capture address-level best difficulty and worker-specific history response");
+  assert.match(apiDiagnostic || "", /Public Pool address API diagnostic: address=test-payout-address.*bestDifficulty=1/,
+    "Pool API diagnostic must use payout-address identity only");
+  const stratumIdentity = await consolePage.evaluate(() => ({authorized:window.__stratumAuthUsernames,submitted:window.__stratumSubmitUsernames}));
+  assert.ok(stratumIdentity.authorized.includes("test-payout-address"), "Stratum authorization must use the bare payout address");
+  assert.ok(stratumIdentity.submitted.length>0 && stratumIdentity.submitted.every(name=>name==="test-payout-address"), "Every Stratum share submission must use the same bare payout address");
+  assert.doesNotMatch(apiDiagnostic || "", /worker=worker|workerChartPoints|worker probe/i, "Address-only diagnostics must not invent or query a worker name");
   await consolePage.waitForFunction(() => document.getElementById("log")?.textContent.includes("BITCOIN BLOCK-TARGET CANDIDATE"), null, { timeout: 30000 });
   const beforeHide = await consolePage.locator("#stop").isDisabled();
   assert.equal(beforeHide, false, "Mining was not active before the hidden-page safety check");
