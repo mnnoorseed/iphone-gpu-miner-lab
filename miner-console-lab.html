@@ -44,7 +44,7 @@ let job=null,jobGeneration=0,headerPrefix=null,extranonce1=null,extranonce2Size=
 const validJobs=new Set(),jobWorkStats=new Map();let sessionJobs=new Set(),sessionJobBaselines=new Map();
 let hashes=0,accepted=0,rejected=0,hashrate=0,submitRequestId=100,runDeadline=0,uploadedPrefix=null,shareDifficulty=null,difficultyGeneration=0,submitted=0,sessionStart=0,sessionHashesStart=0,sessionAcceptedStart=0,sessionRejectedStart=0,sessionSubmittedStart=0;
 function maxTargetHex(a,b){if(!a)return b;if(!b)return a;return BigInt("0x"+a)>=BigInt("0x"+b)?a:b;}
-function setMiningTarget(){if(gpu)gpu.setTarget(maxTargetHex(shareTarget,blockTarget)||"f".repeat(64));}
+function setMiningTarget(poolTarget=shareTarget,jobBlockTarget=blockTarget){if(gpu)gpu.setTarget(maxTargetHex(poolTarget,jobBlockTarget)||"f".repeat(64));}
 const wait=ms=>new Promise(r=>setTimeout(r,ms));
 const toHex=b=>Array.from(b,x=>x.toString(16).padStart(2,"0")).join("");
 let lastPoolDiagnosticSignature="";
@@ -137,7 +137,7 @@ function update(){
  $("connect").disabled=!validationAllowed()||connected||!$("url").value.trim()||!$("worker").value.trim();
  $("disconnect").disabled=!connected;
  const duration=Number($("duration").value),durationValid=Number.isInteger(duration)&&duration>=2&&duration<=720;
- $("start").disabled=!validationAllowed()||!connected||!authorized||!headerPrefix||!shareTarget||running||!durationValid;
+ $("start").disabled=!validationAllowed()||!connected||!authorized||!headerPrefix||!job?.shareTarget||running||!durationValid;
  $("duration").disabled=running;
  $("remaining").textContent=running?formatRemaining(Math.max(0,runDeadline-performance.now())):"Not running";
  $("stop").disabled=!running;
@@ -147,7 +147,7 @@ function update(){
 function extra2(){const b=new Uint8Array(extranonce2Size);crypto.getRandomValues(b);return toHex(b);}
 async function validateGpu(){
  if(running)throw new Error("Stop mining before running GPU validation.");
- const priorPrefix=headerPrefix,priorTarget=shareTarget;
+ const priorPrefix=headerPrefix,priorTarget=job?.shareTarget||shareTarget,priorBlockTarget=job?.blockTarget||blockTarget;
  gpuContextLost=false;
  $("validation").textContent="Checking the Bitcoin genesis header against Web Crypto…";
  const prefix=Uint8Array.from(("01000000"+"00".repeat(32)+"3ba3edfd7a7b12b27ac72c3e67768f617fc81bc3888a51323a9fb8aa4b1e5e4a"+"29ab5f49ffff001d").match(/../g),x=>parseInt(x,16));
@@ -173,7 +173,7 @@ async function validateGpu(){
    }
   }
  }
- setMiningTarget();
+ setMiningTarget(priorTarget,priorBlockTarget);
  if(priorPrefix)gpu.setHeaderPrefix(priorPrefix);
  validated=genesisPass&&sweepFailures.length===0;
  gpuSafetyFault=!validated;
@@ -207,16 +207,16 @@ async function rebuild(){
  if(!job||extranonce1===null||!extranonce2Size)return;
  const g=jobGeneration,j=job,x=extra2();
  try{const prefix=await buildBitcoinHeaderPrefix(j,extranonce1,x);if(g!==jobGeneration||j!==job)return;
-  headerPrefix=prefix;extranonce2=x;blockTarget=compactBitsToTargetHex(j.nbits);setMiningTarget();const stats=jobWorkStats.get(j);if(stats){stats.headerReadyAt=performance.now();log("JOB HEADER READY: job="+j.jobId+"; notification-to-header-ready="+(stats.headerReadyAt-stats.receivedAt).toFixed(1)+" ms.");}
+  headerPrefix=prefix;extranonce2=x;blockTarget=compactBitsToTargetHex(j.nbits);j.blockTarget=blockTarget;setMiningTarget(j.shareTarget,blockTarget);const stats=jobWorkStats.get(j);if(stats){stats.headerReadyAt=performance.now();log("JOB HEADER READY: job="+j.jobId+"; notification-to-header-ready="+(stats.headerReadyAt-stats.receivedAt).toFixed(1)+" ms.");}
   $("job").textContent="Job "+j.jobId+" ready; nBits target decoded.";update();
  }catch(e){headerPrefix=null;log("Job assembly failed: "+e.message);update();}
 }
 function notification(e){
  if(e.type!=="notification"){if(e.type==="protocol-error")log("Protocol error: "+e.error.message);return;}
  try{
-  if(e.method==="mining.set_difficulty"){const d=parseDifficulty(e.params);shareDifficulty=d;shareTarget=targetHexFromDifficulty(d);difficultyGeneration++;setMiningTarget();log("POOL-ASSIGNED SHARE DIFFICULTY "+d+" (effective target "+shareTarget+")");update();}
+  if(e.method==="mining.set_difficulty"){const d=parseDifficulty(e.params);shareDifficulty=d;shareTarget=targetHexFromDifficulty(d);difficultyGeneration++;setMiningTarget();log("POOL ANNOUNCED SHARE DIFFICULTY "+d+" (target "+shareTarget+"); applies to the next mining.notify job.");update();}
   else if(e.method==="mining.set_extranonce"){const x=parseExtranonce(e.params);if(job){const old=job;validJobs.clear();job={...job};validJobs.add(job);jobWorkStats.set(job,{batches:0,hashes:0,startedAt:performance.now(),receivedAt:performance.now(),headerReadyAt:0,gpuStartedAt:0,lastBatchAt:0,candidates:0,blockCandidates:0,submitted:0,accepted:0,rejected:0,blockTarget:compactBitsToTargetHex(job.nbits)});log("JOB INVALIDATED: "+old.jobId+" because mining.set_extranonce changed the header context.");}extranonce1=x.extranonce1;extranonce2Size=x.extranonce2Size;jobGeneration++;rebuild();}
-  else if(e.method==="mining.notify"){const next=parseNotify(e.params);if(next.cleanJobs){for(const stale of validJobs){const stats=jobWorkStats.get(stale)||{batches:0,hashes:0};log("JOB INVALIDATED: "+stale.jobId+" by clean_jobs=true; completed batches="+stats.batches+", hashes="+stats.hashes+".");}validJobs.clear();}validJobs.add(next);job=next;jobGeneration++;headerPrefix=null;jobWorkStats.set(next,{batches:0,hashes:0,startedAt:performance.now(),receivedAt:performance.now(),headerReadyAt:0,gpuStartedAt:0,lastBatchAt:0,candidates:0,blockCandidates:0,submitted:0,accepted:0,rejected:0,blockTarget:compactBitsToTargetHex(next.nbits)});while(jobWorkStats.size>64){const oldest=jobWorkStats.keys().next().value;if(oldest===next)break;jobWorkStats.delete(oldest);}log("New job "+next.jobId+"; clean_jobs="+next.cleanJobs+"; "+(next.cleanJobs?"previous jobs invalidated":"previous jobs remain valid for candidate submission")+".");rebuild();}
+  else if(e.method==="mining.notify"){const next=parseNotify(e.params);if(next.cleanJobs){for(const stale of validJobs){const stats=jobWorkStats.get(stale)||{batches:0,hashes:0};log("JOB INVALIDATED: "+stale.jobId+" by clean_jobs=true; completed batches="+stats.batches+", hashes="+stats.hashes+".");}validJobs.clear();}next.shareDifficulty=shareDifficulty;next.shareTarget=shareTarget;next.difficultyGeneration=difficultyGeneration;next.blockTarget=compactBitsToTargetHex(next.nbits);validJobs.add(next);job=next;jobGeneration++;headerPrefix=null;jobWorkStats.set(next,{batches:0,hashes:0,startedAt:performance.now(),receivedAt:performance.now(),headerReadyAt:0,gpuStartedAt:0,lastBatchAt:0,candidates:0,blockCandidates:0,submitted:0,accepted:0,rejected:0,blockTarget:next.blockTarget,shareDifficulty:next.shareDifficulty});while(jobWorkStats.size>64){const oldest=jobWorkStats.keys().next().value;if(oldest===next)break;jobWorkStats.delete(oldest);}log("New job "+next.jobId+"; effective share difficulty="+(next.shareDifficulty??"not assigned")+"; clean_jobs="+next.cleanJobs+"; "+(next.cleanJobs?"previous jobs invalidated":"previous jobs remain valid for candidate submission")+".");rebuild();}
   else log("Pool notification "+e.method);
  }catch(err){log("Invalid pool notification: "+err.message);}
 }
@@ -248,10 +248,10 @@ async function mine(){
  const stopAt=runDeadline;let seenGeneration=-1,scheduledJob=null,nonce=crypto.getRandomValues(new Uint32Array(1))[0]>>>0;
  let windowStart=performance.now(),windowHashes=0,lastUi=windowStart,batchesSinceYield=0;
  while(running&&performance.now()<stopAt){
-  if(!job||!headerPrefix||!shareTarget){await wait(100);continue;}
+  if(!job||!headerPrefix||!job.shareTarget){await wait(100);continue;}
   if(seenGeneration!==jobGeneration){const previous=scheduledJob;seenGeneration=jobGeneration;nonce=crypto.getRandomValues(new Uint32Array(1))[0]>>>0;if(previous&&previous!==job){const stats=jobWorkStats.get(previous)||{batches:0,hashes:0};log("GPU JOB SWITCH: "+previous.jobId+" -> "+job.jobId+"; previous work="+stats.batches+" batch(es), "+stats.hashes+" hashes; previous job "+(validJobs.has(previous)?"remains valid for candidate submission":"was invalidated")+".");}else if(previous===job&&previous)log("GPU WORK RESTARTED: job="+job.jobId+" with a fresh nonce range.");scheduledJob=job;const activeStats=jobWorkStats.get(job);if(activeStats&&!activeStats.gpuStartedAt){activeStats.gpuStartedAt=performance.now();const waitMs=activeStats.gpuStartedAt-Math.max(sessionStart,activeStats.headerReadyAt||activeStats.receivedAt);log("GPU START LATENCY: job="+job.jobId+" mining-start-or-header-ready-to-first-dispatch="+Math.max(0,waitMs).toFixed(1)+" ms; notification-to-header-ready="+(activeStats.headerReadyAt?(activeStats.headerReadyAt-activeStats.receivedAt).toFixed(1):"pending")+" ms.");}log("GPU WORK STARTED: job="+job.jobId+"; batch="+gpu.count+" nonces; clean_jobs="+job.cleanJobs+".");}
   if(nonce+gpu.count>0x100000000){jobGeneration++;await rebuild();nonce=0;continue;}
-  const currentJob=job,currentPrefix=headerPrefix,currentExtra=extranonce2,currentDifficultyGen=difficultyGeneration,currentShareTarget=shareTarget,currentDifficulty=shareDifficulty,currentStats=jobWorkStats.get(job),currentBlockTarget=currentStats?.blockTarget||null,start=nonce;nonce+=gpu.count;sessionJobs.add(currentJob);
+  const currentJob=job,currentPrefix=headerPrefix,currentExtra=extranonce2,currentShareTarget=currentJob.shareTarget,currentDifficulty=currentJob.shareDifficulty,currentStats=jobWorkStats.get(currentJob),currentBlockTarget=currentStats?.blockTarget||currentJob.blockTarget||null,start=nonce;nonce+=gpu.count;sessionJobs.add(currentJob);
   if(uploadedPrefix!==currentPrefix){gpu.setHeaderPrefix(currentPrefix);uploadedPrefix=currentPrefix;}
   gpu.dispatch(start);gpu.readbackHits();
   hashes+=gpu.count;windowHashes+=gpu.count;
@@ -273,9 +273,6 @@ async function mine(){
      update();break;
     }
     if(blockCandidate){if(currentStats)currentStats.blockCandidates++;log("BITCOIN BLOCK-TARGET CANDIDATE: job="+currentJob.jobId+" nonce="+nonceHex+" hash="+verifiedHash+" nBitsTarget="+currentBlockTarget+". Submit to pool immediately.");}
-    if(currentDifficultyGen!==difficultyGeneration&&!blockCandidate){
-     log("Candidate not submitted: pool difficulty changed during verification (found at "+currentDifficulty+", now "+shareDifficulty+").");continue;
-    }else if(currentDifficultyGen!==difficultyGeneration&&blockCandidate){log("Block-target candidate retained despite a concurrent share-difficulty update.");}
     if(currentStats)currentStats.submitted++;
     const requestId=submitRequestId++,worker=$("worker").value.trim(),submitTime=new Date().toISOString();
     submitted++;
@@ -290,7 +287,7 @@ async function mine(){
  }
  running=false;runDeadline=0;const endedAt=performance.now(),elapsedSeconds=Math.max(0.001,(endedAt-sessionStart)/1000),sessionHashCount=hashes-sessionHashesStart,averageRate=sessionHashCount/elapsedSeconds,sessionSubmissions=submitted-sessionSubmittedStart,sessionAccepts=accepted-sessionAcceptedStart,sessionRejects=rejected-sessionRejectedStart;log(performance.now()>=stopAt?"Selected runtime reached; let the phone cool.":"Mining loop exited before selected runtime; see preceding event for cause.");log("SESSION SUMMARY: elapsed="+(elapsedSeconds/60).toFixed(2)+" min; hashes="+sessionHashCount.toLocaleString()+"; average hashrate="+averageRate.toFixed(1)+" H/s; submitted="+sessionSubmissions+"; accepted="+sessionAccepts+"; rejected/errors="+sessionRejects+".");for(const j of sessionJobs){const s=jobWorkStats.get(j),b=sessionJobBaselines.get(j)||{hashes:0,batches:0,candidates:0,blockCandidates:0,submitted:0,accepted:0,rejected:0};if(s)log("JOB SESSION SUMMARY: job="+j.jobId+"; hashes="+(s.hashes-b.hashes).toLocaleString()+"; batches="+(s.batches-b.batches)+"; GPU target hits="+(s.candidates-b.candidates)+"; block-target candidates="+(s.blockCandidates-b.blockCandidates)+"; submitted="+(s.submitted-b.submitted)+"; accepted="+(s.accepted-b.accepted)+"; rejected="+(s.rejected-b.rejected)+"; notification-to-header-ready="+(s.headerReadyAt?(s.headerReadyAt-s.receivedAt).toFixed(1)+" ms":"not ready")+"; mining-start-to-GPU-dispatch="+(s.gpuStartedAt?Math.max(0,s.gpuStartedAt-Math.max(sessionStart,s.headerReadyAt||s.receivedAt)).toFixed(1)+" ms":"not started")+".");}sessionJobs.clear();sessionJobBaselines.clear();refreshPoolStats();update();
 }
-function start(){const minutes=Number($("duration").value);if(!validationAllowed()||!connected||!authorized||!job||!headerPrefix||!shareTarget||!Number.isInteger(minutes)||minutes<2||minutes>720)return;sessionJobs=new Set();sessionJobBaselines=new Map([...jobWorkStats.entries()].map(([j,s])=>[j,{hashes:s.hashes,batches:s.batches,candidates:s.candidates,blockCandidates:s.blockCandidates,submitted:s.submitted,accepted:s.accepted,rejected:s.rejected}]));sessionStart=performance.now();sessionHashesStart=hashes;sessionAcceptedStart=accepted;sessionRejectedStart=rejected;sessionSubmittedStart=submitted;hashrate=0;runDeadline=sessionStart+minutes*60000;running=true;log("Mining started for "+minutes+" minute(s) at GPU intensity "+$("intensity").value+" batch(es) per Safari yield"+(validated?"; GPU validation passed":"; WARNING: GPU validation skipped")+"; keep Safari foregrounded.");update();mine().catch(e=>{running=false;runDeadline=0;log("Mining loop error: "+e.message);const elapsedSeconds=Math.max(0.001,(performance.now()-sessionStart)/1000),sessionHashCount=hashes-sessionHashesStart;log("SESSION SUMMARY (error): elapsed="+(elapsedSeconds/60).toFixed(2)+" min; hashes="+sessionHashCount.toLocaleString()+"; average hashrate="+(sessionHashCount/elapsedSeconds).toFixed(1)+" H/s; submitted="+(submitted-sessionSubmittedStart)+"; accepted="+(accepted-sessionAcceptedStart)+"; rejected/errors="+(rejected-sessionRejectedStart)+".");update();});}
+function start(){const minutes=Number($("duration").value);if(!validationAllowed()||!connected||!authorized||!job||!headerPrefix||!job?.shareTarget||!Number.isInteger(minutes)||minutes<2||minutes>720)return;sessionJobs=new Set();sessionJobBaselines=new Map([...jobWorkStats.entries()].map(([j,s])=>[j,{hashes:s.hashes,batches:s.batches,candidates:s.candidates,blockCandidates:s.blockCandidates,submitted:s.submitted,accepted:s.accepted,rejected:s.rejected}]));sessionStart=performance.now();sessionHashesStart=hashes;sessionAcceptedStart=accepted;sessionRejectedStart=rejected;sessionSubmittedStart=submitted;hashrate=0;runDeadline=sessionStart+minutes*60000;running=true;log("Mining started for "+minutes+" minute(s) at GPU intensity "+$("intensity").value+" batch(es) per Safari yield"+(validated?"; GPU validation passed":"; WARNING: GPU validation skipped")+"; keep Safari foregrounded.");update();mine().catch(e=>{running=false;runDeadline=0;log("Mining loop error: "+e.message);const elapsedSeconds=Math.max(0.001,(performance.now()-sessionStart)/1000),sessionHashCount=hashes-sessionHashesStart;log("SESSION SUMMARY (error): elapsed="+(elapsedSeconds/60).toFixed(2)+" min; hashes="+sessionHashCount.toLocaleString()+"; average hashrate="+(sessionHashCount/elapsedSeconds).toFixed(1)+" H/s; submitted="+(submitted-sessionSubmittedStart)+"; accepted="+(accepted-sessionAcceptedStart)+"; rejected/errors="+(rejected-sessionRejectedStart)+".");update();});}
 function stop(){if(running){running=false;log("Stop requested.");}}
 $("start").addEventListener("click",start);$("stop").addEventListener("click",stop);
 for(const id of ["url","worker","duration"])$(id).addEventListener("input",update);
