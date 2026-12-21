@@ -90,7 +90,8 @@ try {
     window.fetch=(input,init)=>{
       const url=typeof input==="string"?input:input?.url||"";
       if(url.includes("public-pool.io:40557/api/client/")){
-        return Promise.resolve(new Response(JSON.stringify({bestDifficulty:1,workers:[],workersCount:0}),{
+        const payload=url.endsWith("/chart")?[]:url.endsWith("/worker")?{name:"worker",bestDifficulty:1,chartData:[]}:{bestDifficulty:1,workers:[],workersCount:0};
+        return Promise.resolve(new Response(JSON.stringify(payload),{
           status:200,headers:{"Content-Type":"application/json"}
         }));
       }
@@ -154,6 +155,8 @@ try {
   assert.match(apiDiagnostic || "", /Public Pool address API diagnostic: address=test-payout-address.*bestDifficulty=1/,
     "Pool API diagnostic must use payout-address identity only");
   assert.match(apiDiagnostic || "", /active-worker pool-reported rate=unavailable/, "An empty active-worker list must not be presented as a measured 0 H/s pool rate");
+  assert.match(apiDiagnostic || "", /addressChart=points=0/, "Address chart endpoint must be queried and diagnosed");
+  assert.match(apiDiagnostic || "", /defaultWorkerGroup=\{name=worker, bestDifficulty=1, chartPoints=0\}/, "Public Pool default worker group must be checked without inventing a user-configured worker name");
   const stratumIdentity = await consolePage.evaluate(() => ({authorized:window.__stratumAuthUsernames,submitted:window.__stratumSubmitUsernames}));
   assert.ok(stratumIdentity.authorized.includes("test-payout-address"), "Stratum authorization must use the bare payout address");
   assert.ok(stratumIdentity.submitted.length>0 && stratumIdentity.submitted.every(name=>name==="test-payout-address"), "Every Stratum share submission must use the same bare payout address");
