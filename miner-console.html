@@ -68,7 +68,8 @@ async function refreshPoolStats(){
   const workers=data.workers;
   const reportedCount=Number(data.workersCount);
   const count=Math.max(workers.length,Number.isFinite(reportedCount)&&reportedCount>=0?reportedCount:0);
-  const rateAvailable=workers.length>0&&workers.every(w=>w&&Number.isFinite(Number(w.hashRate))&&Number(w.hashRate)>=0);\n  const rate=rateAvailable?workers.reduce((sum,w)=>sum+Number(w.hashRate),0):NaN;
+  const rateAvailable=workers.length>0&&workers.every(w=>w&&Number.isFinite(Number(w.hashRate))&&Number(w.hashRate)>=0);
+  const rate=rateAvailable?workers.reduce((sum,w)=>sum+Number(w.hashRate),0):NaN;
   const names=workers.map(w=>String(w.name||"")).filter(Boolean);
   const bestDifficulty=Number(data.bestDifficulty);
   const bestLabel=Number.isFinite(bestDifficulty)?"address best difficulty="+bestDifficulty.toLocaleString():"address best difficulty unavailable";
@@ -91,7 +92,7 @@ async function refreshPoolStats(){
    $("poolRate").textContent="No active workers";
    $("poolStatsStatus").textContent="Public Pool API · 0 active worker(s) · "+bestLabel+" · updated "+updated;
   }
-  log("Public Pool address API diagnostic: address="+address+", workers.length="+workers.length+", workersCount="+(Number.isFinite(reportedCount)?reportedCount:"missing")+", bestDifficulty="+(Number.isFinite(bestDifficulty)?bestDifficulty:"missing")+", active-worker pool-reported rate="+(rateAvailable?formatPoolRate(rate):"unavailable (no active worker rate data)")+" .");
+  log("Public Pool address API diagnostic: address="+address+", workers.length="+workers.length+", workersCount="+(Number.isFinite(reportedCount)?reportedCount:"missing")+", bestDifficulty="+(Number.isFinite(bestDifficulty)?bestDifficulty:"missing")+", active-worker pool-reported rate="+(rateAvailable?formatPoolRate(rate):"unavailable (no active worker rate data)")+".");
  }catch(e){
   $("poolStatsStatus").textContent="Public Pool API unavailable: "+e.message;
   $("poolRate").textContent="Stats unavailable";
@@ -256,7 +257,7 @@ async function mine(){
     if(currentStats)currentStats.submitted++;
     const requestId=submitRequestId++,worker=$("worker").value.trim(),submitTime=new Date().toISOString();
     submitted++;
-    log("Submitting share #"+submitted+": id="+requestId+" payoutAddress="+worker+" job=+currentJob.jobId+" extranonce2="+currentExtra+" ntime="+currentJob.ntime+" nonce="+nonceHex+" hash="+verifiedHash+" difficulty="+currentDifficulty+" target="+currentShareTarget);
+    log("Submitting share #"+submitted+": id="+requestId+" payoutAddress="+worker+" job="+currentJob.jobId+" extranonce2="+currentExtra+" ntime="+currentJob.ntime+" nonce="+nonceHex+" hash="+verifiedHash+" difficulty="+currentDifficulty+" target="+currentShareTarget);
     const result=await pool.submit(requestId,worker,currentJob.jobId,currentExtra,currentJob.ntime,nonceHex);
     if(result===true){accepted++;if(currentStats)currentStats.accepted++;log("POOL ACCEPTED share #"+submitted+" id="+requestId+" job="+currentJob.jobId+" nonce="+nonceHex+" at "+submitTime);log("Public Pool worker indexing may take several seconds after the first accepted share.");setTimeout(()=>{if(document.visibilityState==="visible")refreshPoolStats();},6000);}
     else{rejected++;if(currentStats)currentStats.rejected++;log("POOL REJECTED share #"+submitted+" id="+requestId+" result="+JSON.stringify(result)+" job="+currentJob.jobId+" nonce="+nonceHex+" difficulty="+currentDifficulty);}
