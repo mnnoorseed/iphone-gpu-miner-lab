@@ -141,6 +141,18 @@ try {
   }
   await consolePage.waitForFunction(() => document.getElementById("start")?.disabled === false, null, { timeout: 10000 });
   await consolePage.waitForFunction(() => document.getElementById("poolStatsStatus")?.textContent.includes("Stratum authorized"), null, { timeout: 10000 });
+  // Verify API diagnostics before mining generates high-volume candidate logs.
+  await consolePage.waitForFunction(() => document.getElementById("log")?.textContent.includes("Public Pool address API diagnostic: address=test-payout-address"), null, { timeout: 15000 });
+  const apiDiagnostic = await consolePage.locator("#log").textContent();
+  assert.match(apiDiagnostic || "", /Public Pool address API diagnostic: address=test-payout-address.*bestDifficulty=1/,
+    "Pool API diagnostic must use payout-address identity only");
+  assert.match(apiDiagnostic || "", /active-worker pool-reported rate=unavailable/, "An empty active-worker list must not be presented as a measured 0 H/s pool rate");
+  assert.match(apiDiagnostic || "", /addressChart=points=0/, "Address chart endpoint must be queried and diagnosed");
+  assert.match(apiDiagnostic || "", /defaultWorkerGroup=\\{name=worker, bestDifficulty=1, chartPoints=0\\}/, "Public Pool default worker group must be checked without inventing a user-configured worker name");
+  const stratumIdentity = await consolePage.evaluate(() => ({authorized:window.__stratumAuthUsernames,submitted:window.__stratumSubmitUsernames}));
+  assert.ok(stratumIdentity.authorized.includes("test-payout-address"), "Stratum authorization must use the bare payout address");
+  assert.ok(stratumIdentity.submitted.length===0, "No share should be submitted before mining starts");
+  assert.doesNotMatch(apiDiagnostic || "", /worker=worker|workerChartPoints|worker probe/i, "Address-only diagnostics must not invent or query a worker name");
   await consolePage.waitForFunction(() => document.getElementById("log")?.textContent.includes("JOB INVALIDATED: ci-job-2 by clean_jobs=true"), null, { timeout: 10000 });
   const lifecycleLog = await consolePage.locator("#log").textContent();
   assert.match(lifecycleLog || "", /New job ci-job-2; clean_jobs=false; previous jobs remain valid/,
@@ -151,18 +163,8 @@ try {
   await consolePage.locator("#start").click({noWaitAfter:true});
   await consolePage.waitForFunction(() => document.getElementById("log")?.textContent.includes("POOL ACCEPTED share #"), null, { timeout: 30000 });
   await consolePage.waitForFunction(() => document.getElementById("poolStatsStatus")?.textContent.includes("Stratum accepted shares"), null, { timeout: 10000 });
-  // Wait for all three API requests and the resulting diagnostic log.
-  await consolePage.waitForFunction(() => document.getElementById("log")?.textContent.includes("Public Pool address API diagnostic: address=test-payout-address"), null, { timeout: 15000 });
-  const apiDiagnostic = await consolePage.locator("#log").textContent();
-  assert.match(apiDiagnostic || "", /Public Pool address API diagnostic: address=test-payout-address.*bestDifficulty=1/,
-    "Pool API diagnostic must use payout-address identity only");
-  assert.match(apiDiagnostic || "", /active-worker pool-reported rate=unavailable/, "An empty active-worker list must not be presented as a measured 0 H/s pool rate");
-  assert.match(apiDiagnostic || "", /addressChart=points=0/, "Address chart endpoint must be queried and diagnosed");
-  assert.match(apiDiagnostic || "", /defaultWorkerGroup=\{name=worker, bestDifficulty=1, chartPoints=0\}/, "Public Pool default worker group must be checked without inventing a user-configured worker name");
-  const stratumIdentity = await consolePage.evaluate(() => ({authorized:window.__stratumAuthUsernames,submitted:window.__stratumSubmitUsernames}));
-  assert.ok(stratumIdentity.authorized.includes("test-payout-address"), "Stratum authorization must use the bare payout address");
-  assert.ok(stratumIdentity.submitted.length>0 && stratumIdentity.submitted.every(name=>name==="test-payout-address"), "Every Stratum share submission must use the same bare payout address");
-  assert.doesNotMatch(apiDiagnostic || "", /worker=worker|workerChartPoints|worker probe/i, "Address-only diagnostics must not invent or query a worker name");
+  const stratumIdentityAfterMining = await consolePage.evaluate(() => ({submitted:window.__stratumSubmitUsernames}));
+  assert.ok(stratumIdentityAfterMining.submitted.length>0 && stratumIdentityAfterMining.submitted.every(name=>name==="test-payout-address"), "Every Stratum share submission must use the same bare payout address");
   await consolePage.waitForFunction(() => document.getElementById("log")?.textContent.includes("BITCOIN BLOCK-TARGET CANDIDATE"), null, { timeout: 30000 });
   const beforeHide = await consolePage.locator("#stop").isDisabled();
   assert.equal(beforeHide, false, "Mining was not active before the hidden-page safety check");
