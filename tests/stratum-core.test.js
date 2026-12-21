@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { StratumWebSocketClient } from "../stratum-ws-client.js";
+import { buildPoolWorkerUsername } from "../public-pool-identity.js";
 import {
   decodeHex, parseStratumMessage, parseDifficulty, parseExtranonce,
   parseNotify, createSubmitRequest, serializeRequest, NonceAllocator,
@@ -8,6 +9,14 @@ import {
   buildBitcoinHeaderPrefix, appendNonceLE, reverseBytes, sha256dBytes,
   compactBitsToTargetHex, hashMeetsTarget
 } from "../stratum-core.js";
+
+test("Public Pool worker identity keeps payout address and device name distinct", () => {
+  assert.equal(buildPoolWorkerUsername("bc1qexampleaddress", "iphone11pro"), "bc1qexampleaddress.iphone11pro");
+  assert.equal(buildPoolWorkerUsername("  bc1qexampleaddress  ", "iphone-11_pro"), "bc1qexampleaddress.iphone-11_pro");
+  assert.throws(() => buildPoolWorkerUsername("", "iphone11pro"), /payout address is required/);
+  assert.throws(() => buildPoolWorkerUsername("bc1qexampleaddress", "bad.worker"), /Worker name/);
+  assert.throws(() => buildPoolWorkerUsername("bc1qexampleaddress", "two words"), /Worker name/);
+});
 
 test("hex decoder accepts valid input and enforces byte count", () => {
   assert.deepEqual([...decodeHex("00aF", "sample", 2)], [0, 175]);
