@@ -36,6 +36,17 @@ try {
   assert.deepEqual(selfTestErrors, [], "GPU self-test page raised browser runtime errors");
   await page.close(); // Release the first WebGL context before the next GPU test.
 
+  const v3Page = await browser.newPage();
+  const v3Errors = [];
+  v3Page.on("pageerror", error => v3Errors.push(error.message));
+  await v3Page.goto("http://127.0.0.1:" + address.port + "/v3/deep-core/gpu-selftest.html");
+  await v3Page.waitForFunction(() => window.__V3_GPU_TEST_RESULT__ !== undefined, null, { timeout: 45000 });
+  const v3Result = await v3Page.evaluate(() => window.__V3_GPU_TEST_RESULT__);
+  console.log("V3 GPU midstate self-test:", JSON.stringify(v3Result, null, 2));
+  assert.equal(v3Result.pass, true, "V3 midstate GPU engine failed the Bitcoin genesis vector or target-boundary checks");
+  assert.deepEqual(v3Errors, [], "V3 GPU self-test page raised browser runtime errors");
+  await v3Page.close(); // Release V3 context before existing GPU lab/console tests.
+
   const labPage = await browser.newPage();
   const labErrors = [];
   labPage.on("pageerror", error => labErrors.push(error.message));
