@@ -1,0 +1,59 @@
+# Mini Miner V3 — Deep Core
+
+V3 is a separate research and implementation line. V1 remains unchanged. V2 remains the operational PPLNS miner and is not replaced by this branch.
+
+## Objective
+Combine two independently testable capabilities:
+1. Machine/hardware execution: SHA-256d compression optimized around the Bitcoin header layout, GPU execution, nonce scheduling, and CPU verification.
+2. Bitcoin protocol work: construct and validate block candidates from real transaction sets and coinbase/Merkle data, rather than treating a pool notification as the source of truth.
+
+## First optimization: SHA-256 midstate
+An 80-byte Bitcoin header spans two 64-byte SHA-256 message blocks. The first 64 bytes do not include the nonce. For a fixed header prefix, the chaining state after the first compression can be computed once and reused for every nonce.
+
+The current V2 WebGL shader recomputes that first compression for every fragment. V3's first reference engine exposes the reusable midstate and verifies SHA-256d output against Node's independent SHA-256 implementation and the Bitcoin genesis vector.
+
+This reduces the repeated per-nonce path from three SHA-256 compression calls to two. It does not guarantee a proportional speed increase; GPU occupancy, shader compiler behavior, readback, and Safari scheduling still need measurement.
+
+## Architecture stages
+### Stage 0 — Correctness reference
+- Pure JavaScript SHA-256 compression reference.
+- Reusable first-block midstate.
+- Canonical Genesis hash test.
+- Independent Node crypto cross-checks across multiple nonce values.
+
+### Stage 1 — GPU midstate kernel
+- Upload the 8-word midstate once per header prefix.
+- Keep nonce-dependent second-header-block words in the GPU path.
+- Retain CPU verification of every GPU candidate.
+- Compare old and new kernels with identical headers, nonce ranges, batch dimensions, and runtime.
+
+### Stage 2 — Work construction
+- Validate Stratum jobs, extranonce, coinbase, Merkle branches, version, nTime, nBits, and target.
+- Maintain a canonical internal block-header representation.
+- Track clean-job invalidation and nonce/extranonce coverage.
+- Add a template adapter only after a trusted Bitcoin Core getblocktemplate source is available.
+
+### Stage 3 — Independent block candidate pipeline
+- Build a complete coinbase transaction and transaction list.
+- Construct the Merkle root and 80-byte header.
+- Decode compact nBits and independently verify the network target.
+- Validate the full candidate block with a Bitcoin consensus implementation before submission.
+- Submit through a trusted node's submitblock interface. A pool share is not a substitute for a network-valid block.
+
+### Stage 4 — Native execution research
+Safari WebGL2 runs GPU shaders; it does not expose native GPU machine code, arbitrary instruction-set control, or direct ASIC control. V3 can optimize GLSL/WebGL execution in Safari. Native CPU SIMD, Metal, or ASIC-specific instruction tuning requires a native host/runtime and device access; it will be a separate backend, not something claimed to run inside Safari.
+
+## Non-negotiable correctness rules
+- Never count a GPU hit as a valid share until CPU verification reproduces the digest and target comparison.
+- Keep pool share target and Bitcoin network target distinct.
+- Never retry an ambiguous mining.submit automatically; a timeout is not a rejection.
+- Never reuse a nonce range for the same exact 76-byte prefix.
+- A changed coinbase extranonce changes the Merkle root and invalidates the previous midstate.
+- A Stratum V1 pool job is pool-authoritative work. Independent block construction requires a trusted block-template source and full consensus validation.
+- Do not claim block discovery or payout from local hashrate estimates.
+
+## Current status
+- Separate branch created from main.
+- V3 SHA-256d midstate reference and independent test suite added.
+- GPU kernel, template acquisition, consensus validation, and block submission are not yet implemented.
+- No V3 deployment is made to V1 or V2.
