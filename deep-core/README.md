@@ -15,6 +15,8 @@ For an 80-byte Bitcoin block header, bytes 0–63 are invariant across nonce att
 - `gpu-sha256d-midstate.frag.glsl`: WebGL2 fragment shader that begins from a precomputed midstate and processes only the nonce-dependent SHA-256 block plus the second SHA-256.
 - `gpu-header.mjs`: converts a serialized 76-byte header prefix into the exact midstate and three big-endian tail words expected by the shader.
 - `gpu-header.test.mjs`: checks the GPU uniform byte ordering.
+- `bitcoin-work.mjs`: serializes/parses 80-byte Bitcoin block headers, decodes compact `nBits` targets with sign/overflow checks, and verifies a header against its network target.
+- `bitcoin-work.test.mjs`: validates header bytes and block hash against the canonical Bitcoin genesis block.
 
 ## Run tests
 
@@ -42,6 +44,10 @@ The first 64 header bytes must be recomputed whenever the header prefix changes.
 - Bitcoin interprets the SHA-256d digest as a little-endian uint256. Displayed block hash text is the reverse of the raw SHA-256 digest bytes.
 - Pool share targets and Bitcoin network targets remain distinct. A pool share is not necessarily a valid network block.
 - This shader is not yet wired into the active V2 page. It must pass GPU/CPU differential tests before integration.
+
+## Protocol boundary
+
+The new header utilities are not a full block-template builder. Coinbase transaction construction, transaction selection, witness commitment, Merkle-root construction from a transaction set, and consensus validation still require complete transaction data from a trusted Bitcoin Core `getblocktemplate` source. PPLNS Stratum jobs remain pool-generated work and are not self-generated templates.
 
 ## Next engineering phases
 
