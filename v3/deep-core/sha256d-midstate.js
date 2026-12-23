@@ -22,7 +22,7 @@ function compress(state,block){
 }
 function assertBytes(v,n,label){if(!(v instanceof Uint8Array)||v.length!==n)throw new TypeError(label+" must be a Uint8Array of exactly "+n+" bytes");}
 function stateToBytes(state){const out=new Uint8Array(32),v=new DataView(out.buffer);for(let i=0;i<8;i++)v.setUint32(i*4,state[i],false);return out;}
-function headerTailBlock(header){const b=new Uint32Array(16);b.set(readWordsBE(header,64).subarray(0,4),0);b[4]=0x80000000;b[15]=640;return b;}
+function headerTailBlock(header){const b=new Uint32Array(16),v=new DataView(header.buffer,header.byteOffset,header.byteLength);for(let i=0;i<4;i++)b[i]=v.getUint32(64+i*4,false);b[4]=0x80000000;b[15]=640;return b;}
 function secondHashBlock(state){const b=new Uint32Array(16);b.set(state,0);b[8]=0x80000000;b[15]=256;return b;}
 export function computeSha256Midstate(headerOrPrefix){if(!(headerOrPrefix instanceof Uint8Array)||headerOrPrefix.length<64)throw new TypeError("Header input must contain at least 64 bytes");return compress(IV,readWordsBE(headerOrPrefix,0));}
 export function sha256dHeaderWithMidstate(header,midstate){assertBytes(header,80,"Bitcoin header");if(!(midstate instanceof Uint32Array)||midstate.length!==8)throw new TypeError("SHA-256 midstate must be a Uint32Array of eight words");const first=compress(midstate,headerTailBlock(header));return stateToBytes(compress(IV,secondHashBlock(first)));}
