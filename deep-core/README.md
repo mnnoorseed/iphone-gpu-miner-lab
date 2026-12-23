@@ -17,6 +17,8 @@ For an 80-byte Bitcoin block header, bytes 0–63 are invariant across nonce att
 - `gpu-header.test.mjs`: checks the GPU uniform byte ordering.
 - `bitcoin-work.mjs`: serializes/parses 80-byte Bitcoin block headers, decodes compact `nBits` targets with sign/overflow checks, and verifies a header against its network target.
 - `bitcoin-work.test.mjs`: validates header bytes and block hash against the canonical Bitcoin genesis block.
+- `block-template.mjs`: validates and normalizes the structural fields returned by Bitcoin Core `getblocktemplate`, including compact network target and transaction metadata.
+- `block-template.test.mjs`: tests valid template normalization and rejects malformed targets, ancestry, transaction data, and dependencies.
 
 ## Run tests
 
@@ -47,7 +49,7 @@ The first 64 header bytes must be recomputed whenever the header prefix changes.
 
 ## Protocol boundary
 
-The new header utilities are not a full block-template builder. Coinbase transaction construction, transaction selection, witness commitment, Merkle-root construction from a transaction set, and consensus validation still require complete transaction data from a trusted Bitcoin Core `getblocktemplate` source. PPLNS Stratum jobs remain pool-generated work and are not self-generated templates.
+The template validator is not a full block builder and does not prove transaction consensus validity. Coinbase transaction construction, transaction selection, witness commitment, Merkle-root construction from the selected transaction set, and final consensus validation still require a trusted Bitcoin Core `getblocktemplate` source and a full transaction/consensus implementation. PPLNS Stratum jobs remain pool-generated work and are not self-generated templates.
 
 ## Next engineering phases
 
