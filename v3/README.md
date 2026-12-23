@@ -55,5 +55,7 @@ Safari WebGL2 runs GPU shaders; it does not expose native GPU machine code, arbi
 ## Current status
 - Separate branch created from main.
 - V3 SHA-256d midstate reference and independent test suite added.
-- GPU kernel, template acquisition, consensus validation, and block submission are not yet implemented.
+- WebGL2 midstate GPU kernel implemented; Genesis digest and target-boundary checks pass in Chromium/SwiftShader CI.
+- On-device V2-versus-V3 benchmark page added at v3/deep-core/gpu-benchmark.html; physical iPhone comparison has not yet been run.
+- Template acquisition, consensus validation, and block submission are not yet implemented.
 - No V3 deployment is made to V1 or V2.
