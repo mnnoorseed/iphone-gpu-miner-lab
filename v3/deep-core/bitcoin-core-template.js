@@ -28,7 +28,7 @@ export function parseBitcoinCoreTemplate(input){
   if(!data.length||data.length%2||!HEX.test(data))throw new TypeError("transaction "+index+" data must be non-empty hex");
   const txid=requireHex(tx.txid,32,"transaction "+index+" txid");
   const depends=tx.depends??[];
-  if(!Array.isArray(depends)||depends.some(n=>!Number.isInteger(n)||n<1||n>input.transactions.length||n===index+1))throw new TypeError("transaction "+index+" has invalid depends indexes");
+  if(!Array.isArray(depends)||depends.some((n,i)=>!Number.isInteger(n)||n<1||n>index||(i>0&&n<=depends[i-1])))throw new TypeError("transaction "+index+" has invalid or non-ascending depends indexes");
   const fee=tx.fee===undefined?null:requireUInt(tx.fee,"transaction "+index+" fee",Number.MAX_SAFE_INTEGER);
   const weight=tx.weight===undefined?null:requireUInt(tx.weight,"transaction "+index+" weight",Number.MAX_SAFE_INTEGER);
   return Object.freeze({data,txid,depends:Object.freeze([...depends]),fee,weight});
