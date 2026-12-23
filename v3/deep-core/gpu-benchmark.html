@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Mini Miner V3 — GPU Midstate Benchmark</title>
+<style>
+:root{color-scheme:dark;font:15px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;background:#0b1220;color:#e6edf7}
+body{margin:0;padding:20px;max-width:760px;margin-inline:auto}
+h1{font-size:22px;margin:0 0 8px}p{color:#a9b8ce;line-height:1.5}
+.panel{background:#121e31;border:1px solid #263a57;border-radius:14px;padding:16px;margin:14px 0}
+label{display:block;margin:10px 0 6px;color:#b9c9df}
+select,button{font:inherit;border-radius:9px;padding:12px;background:#1b2b43;color:#fff;border:1px solid #3a5274}
+button{width:100%;background:#245da8;border:0;font-weight:650;margin-top:14px}
+button:disabled{opacity:.5}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#080e18;border-radius:10px;padding:12px;color:#c8dcf6;min-height:120px}
+.small{font-size:12px;color:#91a4bf}
+</style></head>
+<body>
+<h1>Mini Miner V3 — Midstate benchmark</h1>
+<p>Compares the existing V2 WebGL SHA-256d kernel against the V3 kernel that reuses the first 64-byte SHA-256 midstate. It runs locally in this browser; no pool connection, wallet, or mining submission is used.</p>
+<div class="panel">
+<label for="batch">Nonce batch size</label>
+<select id="batch"><option value="16384">16,384</option><option value="32768">32,768</option><option value="65536" selected>65,536</option></select>
+<label for="duration">Each benchmark trial</label>
+<select id="duration"><option value="2000">2 seconds</option><option value="3000" selected>3 seconds</option><option value="5000">5 seconds</option></select>
+<button id="run">Run correctness checks and benchmark</button>
+<p class="small">Runs three trials per engine in alternating order. The page pauses between trials. Keep Safari in the foreground and stop if the phone becomes unusually hot.</p>
+</div>
+<div class="panel"><strong>Status</strong><pre id="status">Ready. Run the test when the phone is cool.</pre></div>
+<div class="panel"><strong>Results</strong><pre id="results">No benchmark has been run.</pre></div>
+<script type="module">
+import {GpuSha256dEngine as V2Engine} from "../../gpu-sha256d-engine-v2.js";
+import {GpuSha256dEngine as V3Engine} from "../../gpu-sha256d-midstate-engine-v3.js";
+const $=id=>document.getElementById(id);
+const fromHex=s=>Uint8Array.from(s.match(/../g),x=>parseInt(x,16));
+const hex=b=>Array.from(b,x=>x.toString(16).padStart(2,"0")).join("");
+const prefix=fromHex("01000000"+"00".repeat(32)+"3ba3edfd7a7b12b27ac72c3e67768f617fc81bc3888a51323a9fb8aa4b1e5e4a"+"29ab5f49ffff001d");
+const nonce=0x7c2bac1d,expected="6fe28c0ab6f1b372c1a6a246ae63f74f931e8365e15a089c68d6190000000000";
+function dimensions(count){if(count===16384)return [128,128];if(count===32768)return [256,128];if(count===65536)return [256,256];throw new Error("Unsupported batch size");}
+function median(values){const a=[...values].sort((x,y)=>x-y);return a[Math.floor(a.length/2)];}
+async function checkEngine(Engine,count){
+ const [width,height]=dimensions(count),engine=new Engine({width,height});
+ try{
+  engine.setHeaderPrefix(prefix);
+  const target=hex(Uint8Array.from(fromHex(expected)).reverse());
+  engine.setTarget(target);engine.dispatch(nonce);engine.gl.finish();engine.readback();
+  const actual=hex(engine.getDigest(0)),hit=engine.getHit(0),echo=engine.getNonce(0);
+  if(actual!==expected||!hit||echo!==nonce)throw new Error("Genesis vector mismatch: "+JSON.stringify({actual,hit,echo}));
+  engine.setTarget("0".repeat(64));
+  return {renderer:engine.renderer,engine};
+ }catch(e){engine.dispose();throw e;}
+}
+async function trial(Engine,count,duration){
+ const {renderer,engine}=await checkEngine(Engine,count);
+ try{return {renderer,...await engine.benchmark(duration,64)};}
+ finally{engine.dispose();}
+}
+$("run").addEventListener("click",async()=>{
+ const button=$("run");button.disabled=true;$("results").textContent="";const count=Number($("batch").value),duration=Number($("duration").value);
+ const order=["V2","V3","V3","V2","V2","V3"],values={V2:[],V3:[]},details=[];
+ try{
+  $("status").textContent="Checking Genesis vector and target comparator on both engines…";
+  for(let i=0;i<order.length;i++){
+   const name=order[i],Engine=name==="V2"?V2Engine:V3Engine;
+   $("status").textContent="Trial "+(i+1)+"/"+order.length+": "+name+" engine, batch "+count+"… Keep Safari in foreground.";
+   await new Promise(resolve=>setTimeout(resolve,250));
+   const result=await trial(Engine,count,duration);
+   values[name].push(result.hashesPerSecond);
+   details.push({engine:name,trial:values[name].length,hashes:result.hashes,seconds:result.seconds,hashesPerSecond:Math.round(result.hashesPerSecond),renderer:result.renderer});
+   $("results").textContent=JSON.stringify({batchSize:count,trialDurationMs:duration,completed:details},null,2);
+  }
+  const v2=median(values.V2),v3=median(values.V3),ratio=v3/v2;
+  const summary={batchSize:count,trialsPerEngine:3,v2MedianHps:Math.round(v2),v3MedianHps:Math.round(v3),v3RelativeToV2:(ratio*100).toFixed(1)+"%",changePercent:((ratio-1)*100).toFixed(1)+"%",allGenesisChecksPassed:true,trialDetails:details};
+  $("results").textContent=JSON.stringify(summary,null,2);
+  $("status").textContent="Completed. This is a browser benchmark, not a pool hashrate or payout measurement.";
+ }catch(error){$("status").textContent="Test failed: "+(error.stack||error.message);}
+ finally{button.disabled=false;}
+});
+</script></body></html>
