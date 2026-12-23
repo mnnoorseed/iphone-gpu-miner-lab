@@ -27,10 +27,11 @@ This reduces the repeated per-nonce path from three SHA-256 compression calls to
 - Retain CPU verification of every GPU candidate.
 - Compare old and new kernels with identical headers, nonce ranges, batch dimensions, and runtime.
 
-### Stage 2 — Work construction
+### Stage 2 — Work construction and nonce leases
 - Validate Stratum jobs, extranonce, coinbase, Merkle branches, version, nTime, nBits, and target.
 - Maintain a canonical internal block-header representation.
 - Track clean-job invalidation and nonce/extranonce coverage.
+- Use monotonic nonce leases so multiple devices cannot overlap ranges within one immutable work epoch. The current V3 allocator is an in-memory reference; durable fleet-wide leasing still requires a server-side coordinator (for example, a Durable Object) and restart-safe persistence.
 - Add a template adapter only after a trusted Bitcoin Core getblocktemplate source is available.
 
 ### Stage 3 — Independent block candidate pipeline
@@ -56,6 +57,8 @@ Safari WebGL2 runs GPU shaders; it does not expose native GPU machine code, arbi
 - Separate branch created from main.
 - V3 SHA-256d midstate reference and independent test suite added.
 - WebGL2 midstate GPU kernel implemented; Genesis digest and target-boundary checks pass in Chromium/SwiftShader CI.
+- Monotonic nonce-work epoch allocator implemented; automated test allocates 100 disjoint 65,536-nonce leases without overlap.
+- V2-versus-V3 on-device benchmark page added at v3/deep-core/gpu-benchmark.html; physical iPhone comparison has not yet been run.
 - On-device V2-versus-V3 benchmark page added at v3/deep-core/gpu-benchmark.html; physical iPhone comparison has not yet been run.
 - Template acquisition, consensus validation, and block submission are not yet implemented.
 - No V3 deployment is made to V1 or V2.
