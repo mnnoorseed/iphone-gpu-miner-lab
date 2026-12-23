@@ -170,7 +170,7 @@ try {
   assert.match(apiDiagnostic || "", /addressChart=points=0/, "Address chart endpoint must be queried and diagnosed");
   assert.match(apiDiagnostic || "", /defaultWorkerGroup=\{name=iphone11pro, bestDifficulty=1, chartPoints=0\}/, "Public Pool default worker group must match the current default worker identity");
   const stratumIdentity = await consolePage.evaluate(() => ({authorized:window.__stratumAuthUsernames,submitted:window.__stratumSubmitUsernames}));
-  assert.ok(stratumIdentity.authorized.includes("test-payout-address"), "Stratum authorization must use the bare payout address");
+  assert.ok(stratumIdentity.authorized.includes("test-payout-address.iphone11pro"), "Stratum authorization must use the current payout-address.worker identity");
   assert.ok(stratumIdentity.submitted.length===0, "No share should be submitted before mining starts");
   assert.doesNotMatch(apiDiagnostic || "", /worker=worker|workerChartPoints|worker probe/i, "Address-only diagnostics must not invent or query a worker name");
   await consolePage.waitForFunction(() => document.getElementById("log")?.textContent.includes("JOB INVALIDATED: ci-job-2 by clean_jobs=true"), null, { timeout: 10000 });
@@ -184,7 +184,7 @@ try {
   await consolePage.waitForFunction(() => document.getElementById("log")?.textContent.includes("POOL ACCEPTED share #"), null, { timeout: 30000 });
   await consolePage.waitForFunction(() => document.getElementById("poolStatsStatus")?.textContent.includes("Stratum accepted shares"), null, { timeout: 10000 });
   const stratumIdentityAfterMining = await consolePage.evaluate(() => ({submitted:window.__stratumSubmitUsernames}));
-  assert.ok(stratumIdentityAfterMining.submitted.length>0 && stratumIdentityAfterMining.submitted.every(name=>name==="test-payout-address"), "Every Stratum share submission must use the same bare payout address");
+  assert.ok(stratumIdentityAfterMining.submitted.length>0 && stratumIdentityAfterMining.submitted.every(name=>name==="test-payout-address.iphone11pro"), "Every Stratum share submission must use the same payout-address.worker identity");
   await consolePage.waitForFunction(() => document.getElementById("log")?.textContent.includes("BITCOIN BLOCK-TARGET CANDIDATE"), null, { timeout: 30000 });
   const beforeHide = await consolePage.locator("#stop").isDisabled();
   assert.equal(beforeHide, false, "Mining was not active before the hidden-page safety check");
