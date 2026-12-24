@@ -28,6 +28,11 @@ class FakeD1 {
             item.generation === a[2] && item.client_request_id === a[3]);
           return row ?? null;
         }
+        if (sql.includes("FROM v3_nonce_leases WHERE lease_id")) {
+          const row = db.leases.get(a[0]);
+          return row && row.work_id === a[1] && row.generation === a[2] && row.device_id === a[3]
+            ? { lease_id: row.lease_id } : null;
+        }
         if (sql.includes("JOIN v3_nonce_leases")) {
           const [workId, generation, leaseId, deviceId] = a;
           const work = db.works.get(workId), lease = db.leases.get(leaseId);
@@ -67,6 +72,10 @@ class FakeD1 {
             work_id: a[3], generation: a[4], device_id: a[5], start_nonce: a[6],
             end_exclusive: a[7], batch_size: a[8], issued_at: a[9] });
           return { meta: { changes: 1 } };
+        }
+        if (sql.includes("UPDATE v3_nonce_leases SET completed_at")) {
+          const row = db.leases.get(a[1]); if (row && row.device_id === a[2]) row.completed_at = a[0];
+          return { meta: { changes: row ? 1 : 0 } };
         }
         if (sql.includes("UPDATE v3_work_templates SET active = 0")) {
           for (const row of db.works.values()) if (row.active === 1) { row.active = 0; row.invalidated_at = a[0]; }
@@ -114,6 +123,7 @@ function makeEnv(overrides = {}) {
             startNonce: 0, nextNonce: 0, endExclusive: 0x100000000
           } : null });
         }
+        if (path === "/lease/complete") return Response.json({ ok: true, completed: true, replayed: false, activeLeaseCount: 0 });
         if (path === "/lease") return Response.json({ ok: true, lease: {
           leaseId: "lease-device-0001", workId: body.workId, generation: body.generation,
           owner: body.owner, startNonce: 100, endExclusive: 100 + body.batchSize, batchSize: body.batchSize, issuedAt: 123
