@@ -31,5 +31,5 @@ test("Transaction parser rejects non-canonical, unsupported and truncated witnes
  assert.throws(()=>stripWitnessTransaction(nonCanonical),/Non-canonical/);
  const unsupported=fromHex("02000000000200000000");
  assert.throws(()=>stripWitnessTransaction(unsupported),/Unsupported transaction witness flag/);
- assert.throws(()=>stripWitnessTransaction(fromHex("02000000000101")),/Truncated/);
+ assert.throws(()=>stripWitnessTransaction(fromHex("02000000000101000000")),/Truncated/);
 });
