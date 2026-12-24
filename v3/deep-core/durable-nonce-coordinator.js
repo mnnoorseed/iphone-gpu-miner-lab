@@ -1,0 +1,91 @@
+// Cloudflare Durable Object coordinator for restart-safe, fleet-wide nonce leases.
+// The caller must authenticate at the Worker boundary; this class also checks a bearer token.
+const MAX_NONCE=0x100000000;
+const MAX_BATCH=65536;
+const hex64=/^[0-9a-f]{64}$/i;
+function json(data,status=200){return new Response(JSON.stringify(data),{status,headers:{"content-type":"application/json","cache-control":"no-store"}});}
+function bad(message,status=400){return json({ok:false,error:message},status);}
+function uint(value,label,max=MAX_NONCE){if(!Number.isSafeInteger(value)||value<0||value>max)throw new TypeError(label+" must be an unsigned integer");return value;}
+function tokenMatches(request,expected){
+ const header=request.headers.get("authorization")||"";
+ return typeof expected==="string"&&expected.length>0&&header==="Bearer "+expected;
+}
+export class DurableNonceCoordinator{
+ constructor(ctx,env){this.ctx=ctx;this.env=env;}
+ async fetch(request){
+  if(!tokenMatches(request,this.env.COORDINATOR_TOKEN))return bad("Unauthorized",401);
+  if(request.method==="GET"&&new URL(request.url).pathname==="/status")return this.status();
+  if(request.method!=="POST")return bad("Method not allowed",405);
+  const path=new URL(request.url).pathname;
+  let body;
+  try{body=await request.json();}catch{return bad("Request body must be valid JSON");}
+  try{
+   if(path==="/epoch/start")return await this.startEpoch(body);
+   if(path==="/lease")return await this.allocateLease(body);
+   if(path==="/epoch/invalidate")return await this.invalidateEpoch(body);
+   return bad("Not found",404);
+  }catch(error){return bad(error?.message||"Invalid request",400);}
+ }
+ async status(){
+  const epoch=await this.ctx.storage.get("epoch");
+  return json({ok:true,epoch:epoch||null});
+ }
+ async startEpoch(body){
+  if(!body||typeof body!=="object"||!hex64.test(body.workId||""))return bad("workId must be 32-byte hex");
+  const startNonce=uint(body.startNonce??0,"startNonce",MAX_NONCE-1);
+  const endExclusive=uint(body.endExclusive??MAX_NONCE,"endExclusive");
+  if(endExclusive<=startNonce)return bad("endExclusive must exceed startNonce");
+  const result=await this.ctx.storage.transaction(async tx=>{
+   const previous=await tx.get("epoch");
+   if(previous?.active&&previous.workId===body.workId.toLowerCase()&&previous.startNonce===startNonce&&previous.endExclusive===endExclusive)return previous;
+   const epoch={workId:body.workId.toLowerCase(),generation:(previous?.generation||0)+1,startNonce,endExclusive,nextNonce:startNonce,active:true,createdAt:Date.now()};
+   await tx.put("epoch",epoch);
+   return epoch;
+  });
+  return json({ok:true,epoch:result});
+ }
+ async allocateLease(body){
+  if(!body||typeof body!=="object")return bad("Lease request is required");
+  const workId=String(body.workId||"").toLowerCase();
+  if(!hex64.test(workId))return bad("workId must be 32-byte hex");
+  const generation=uint(body.generation,"generation",Number.MAX_SAFE_INTEGER);
+  const batchSize=uint(body.batchSize,"batchSize",MAX_BATCH);
+  if(batchSize<1)return bad("batchSize must be between 1 and 65,536");
+  const owner=String(body.owner||"");
+  if(owner.length<1||owner.length>128)return bad("owner must be 1–128 characters");
+  const clientRequestId=String(body.clientRequestId||"");
+  if(!/^[a-zA-Z0-9_-]{8,128}$/.test(clientRequestId))return bad("clientRequestId must be 8–128 safe characters");
+  const result=await this.ctx.storage.transaction(async tx=>{
+   const requestKey="request:"+clientRequestId;
+   const prior=await tx.get(requestKey);
+   const identity={workId,generation,batchSize,owner};
+   if(prior){
+    if(prior.workId!==workId||prior.generation!==generation||prior.batchSize!==batchSize||prior.owner!==owner)throw new Error("clientRequestId was already used for a different lease request");
+    return prior.lease;
+   }
+   const epoch=await tx.get("epoch");
+   if(!epoch||!epoch.active||epoch.workId!==workId||epoch.generation!==generation)throw new Error("Work epoch is stale or inactive");
+   const endExclusive=epoch.nextNonce+batchSize;
+   if(endExclusive>epoch.endExclusive)throw new Error("Nonce space exhausted for this work epoch");
+   const lease={leaseId:crypto.randomUUID(),workId,generation,owner,startNonce:epoch.nextNonce,endExclusive,batchSize,issuedAt:Date.now()};
+   epoch.nextNonce=endExclusive;
+   await tx.put("epoch",epoch);
+   await tx.put("lease:"+lease.leaseId,lease);
+   await tx.put(requestKey,{...identity,lease});
+   return lease;
+  });
+  return json({ok:true,lease:result});
+ }
+ async invalidateEpoch(body){
+  const workId=String(body?.workId||"").toLowerCase();
+  const generation=uint(body?.generation,"generation",Number.MAX_SAFE_INTEGER);
+  const result=await this.ctx.storage.transaction(async tx=>{
+   const epoch=await tx.get("epoch");
+   if(!epoch||epoch.workId!==workId||epoch.generation!==generation)return false;
+   epoch.active=false;epoch.invalidatedAt=Date.now();
+   await tx.put("epoch",epoch);
+   return true;
+  });
+  return json({ok:true,invalidated:result});
+ }
+}
