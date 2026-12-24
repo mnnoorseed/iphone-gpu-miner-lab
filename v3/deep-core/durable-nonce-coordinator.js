@@ -3,6 +3,7 @@
 const MAX_NONCE=0x100000000;
 const MAX_LEASE_REQUESTS_PER_EPOCH=10000;
 const MAX_LEASE_AGE_MS=5*60*1000;
+const MAX_ACTIVE_LEASES_PER_OWNER=2;
 const hex64=/^[0-9a-f]{64}$/i;
 function json(data,status=200){return new Response(JSON.stringify(data),{status,headers:{"content-type":"application/json","cache-control":"no-store"}});}
 function bad(message,status=400){return json({ok:false,error:message},status);}
@@ -38,7 +39,7 @@ export class DurableNonceCoordinator{
    if(path==="/lease/validate")return await this.validateLease(body);
    if(path==="/epoch/invalidate")return await this.invalidateEpoch(body);
    return bad("Not found",404);
-  }catch(error){return bad(error?.message||"Invalid request",400);}
+  }catch(error){return bad(error?.message||"Invalid request",Number.isInteger(error?.status)?error.status:400);}
  }
  async status(){
   const epoch=await this.ctx.storage.transaction(async tx=>{
@@ -53,6 +54,8 @@ export class DurableNonceCoordinator{
      if(record.completedAt)continue;
      if(now-(record.lease?.issuedAt||now)>MAX_LEASE_AGE_MS){
       record.completedAt=now;record.expiredAt=now;
+      current.activeLeaseCountByOwner ||= {};
+      current.activeLeaseCountByOwner[record.owner]=Math.max(0,(current.activeLeaseCountByOwner[record.owner]||0)-1);
       await tx.put(key,record);expiredLeaseCount++;
      }
     }
@@ -83,7 +86,7 @@ export class DurableNonceCoordinator{
     const oldRequests=await tx.list({prefix:oldPrefix});
     for(const key of oldRequests.keys())await tx.delete(key);
    }
-   const epoch={workId:requestedWorkId,generation:(previous?.generation||0)+1,startNonce,endExclusive,nextNonce:startNonce,leaseRequestCount:0,activeLeaseCount:0,completedLeaseCount:0,expiredLeaseCount:0,lastLeaseSweepAt:0,active:true,createdAt:Date.now()};
+   const epoch={workId:requestedWorkId,generation:(previous?.generation||0)+1,startNonce,endExclusive,nextNonce:startNonce,leaseRequestCount:0,activeLeaseCount:0,activeLeaseCountByOwner:{},completedLeaseCount:0,expiredLeaseCount:0,lastLeaseSweepAt:0,active:true,createdAt:Date.now()};
    await tx.put("epoch",epoch);
    return epoch;
   });
@@ -110,12 +113,15 @@ export class DurableNonceCoordinator{
    const epoch=await tx.get("epoch");
    if(!epoch||!epoch.active||epoch.workId!==workId||epoch.generation!==generation)throw new Error("Work epoch is stale or inactive");
    if((epoch.leaseRequestCount??0)>=MAX_LEASE_REQUESTS_PER_EPOCH)throw new Error("Lease request limit reached for this epoch; create a new workId before issuing more leases");
+   epoch.activeLeaseCountByOwner ||= {};
+   if((epoch.activeLeaseCountByOwner[owner]||0)>=MAX_ACTIVE_LEASES_PER_OWNER)throw Object.assign(new Error("Device has reached its outstanding lease limit; complete or allow an existing lease to expire before requesting more work"),{status:409});
    const endExclusive=epoch.nextNonce+batchSize;
    if(endExclusive>epoch.endExclusive)throw new Error("Nonce space exhausted for this work epoch");
    const lease={leaseId:crypto.randomUUID(),workId,generation,owner,startNonce:epoch.nextNonce,endExclusive,batchSize,issuedAt:Date.now()};
    epoch.nextNonce=endExclusive;
    epoch.leaseRequestCount=(epoch.leaseRequestCount??0)+1;
    epoch.activeLeaseCount=(epoch.activeLeaseCount||0)+1;
+   epoch.activeLeaseCountByOwner[owner]=(epoch.activeLeaseCountByOwner[owner]||0)+1;
    await tx.put("epoch",epoch);
    await tx.put(requestKey,{clientRequestId,workId,generation,batchSize,owner,lease,completedAt:null});
    return lease;
@@ -142,6 +148,8 @@ export class DurableNonceCoordinator{
     const now=Date.now();
     if(now-(record.lease?.issuedAt||now)>MAX_LEASE_AGE_MS){
      record.completedAt=now;record.expiredAt=now;
+     epoch.activeLeaseCountByOwner ||= {};
+     epoch.activeLeaseCountByOwner[owner]=Math.max(0,(epoch.activeLeaseCountByOwner[owner]||0)-1);
      await tx.put(key,record);
      epoch.activeLeaseCount=Math.max(0,(epoch.activeLeaseCount||0)-1);
      epoch.completedLeaseCount=(epoch.completedLeaseCount||0)+1;
@@ -174,6 +182,8 @@ export class DurableNonceCoordinator{
     if(record.owner!==owner)throw new Error("Lease owner mismatch");
     if(record.completedAt)return {completed:true,replayed:true,activeLeaseCount:epoch.activeLeaseCount||0};
     record.completedAt=Date.now();
+    epoch.activeLeaseCountByOwner ||= {};
+    epoch.activeLeaseCountByOwner[owner]=Math.max(0,(epoch.activeLeaseCountByOwner[owner]||0)-1);
     await tx.put(key,record);
     epoch.activeLeaseCount=Math.max(0,(epoch.activeLeaseCount||0)-1);
     epoch.completedLeaseCount=(epoch.completedLeaseCount||0)+1;
