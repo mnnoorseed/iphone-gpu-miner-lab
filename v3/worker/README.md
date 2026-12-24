@@ -46,7 +46,19 @@ Do not reuse the V2 D1 database, V2 Worker secrets, V2 coordinator token, or V2 
 4. Provision a device with `POST /api/v3/admin/devices` and an admin bearer token, body `{"ownerId":"your-owner-id"}`. Save the returned device credential securely; it is displayed only once.
 5. Device sends its credential as `Authorization: Bearer ...` and its assigned ID in `X-Mini-Miner-Device`. Submit a capability profile before requesting leases.
 6. Start work with `POST /api/v3/admin/work/start`. This obtains a fresh GBT template, verifies the node is synced to mainnet, constructs the coinbase/header prefix and starts a durable nonce epoch.
-7. Devices request leases with `POST /api/v3/device/lease`. They submit only a lease ID and nonce to `POST /api/v3/device/candidate`; the Worker reconstructs and independently verifies the complete block before it can call `submitblock`.
+7. Submit a device profile to `POST /api/v3/device/profile`, for example:
+   ```json
+   {
+     "maxBatchSize": 131072,
+     "backend": "webgl2",
+     "hardwareConcurrency": 6,
+     "thermalState": "nominal",
+     "benchmark": { "hashes": 10000000, "elapsedMs": 2000 }
+   }
+   ```
+   The Worker persists raw throughput and a smoothed EMA, then applies thermal adjustment when planning work. Treat the sample as a scheduling hint, not attested hardware telemetry.
+8. Request a lease with `POST /api/v3/device/lease` and body `{"workId":"<64-hex>","generation":1,"clientRequestId":"unique-request-key"}`. The server selects lease size from the device profile and remaining nonce budget; the client cannot choose another owner. Repeating the same request ID returns the same persisted lease.
+9. Submit a candidate with `POST /api/v3/device/candidate` and body `{"workId":"<64-hex>","generation":1,"leaseId":"<lease-id>","nonce":123}`. The Worker reconstructs and independently verifies the complete block before it can call `submitblock`.
 
 ## Important limits / next work
 
