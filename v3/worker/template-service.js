@@ -50,7 +50,7 @@ function rpcClient(env) {
     longpollTimeoutMs: 12000
   });
 }
-async function templateFingerprint(template) {
+export async function templateFingerprint(template) {
   const stable = {
     height: template.height,
     version: template.version,
