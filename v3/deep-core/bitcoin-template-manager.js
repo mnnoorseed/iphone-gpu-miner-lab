@@ -22,20 +22,26 @@ export class BitcoinTemplateManager {
     this.running = false;
     this.stopped = true;
     this.loopPromise = null;
+    this.stopGeneration = 0;
   }
 
   async refresh() {
+    const stopGeneration = this.stopGeneration;
     const response = await this.rpcClient.getBlockTemplate({
       rules: ["segwit"],
       ...(this.longpollid ? { longpollid: this.longpollid } : {})
     });
-    if (this.running && this.stopped) return Object.freeze({ changed: false, stopped: true, workId: null });
+    if (stopGeneration !== this.stopGeneration) return Object.freeze({ changed: false, stopped: true, workId: null });
     if (!response || !response.template || typeof response.template !== "object") {
       throw new Error("Bitcoin Core returned no validated block template");
     }
     const nextLongpoll = response.raw?.longpollid;
     if (typeof nextLongpoll === "string" && nextLongpoll.length) this.longpollid = nextLongpoll;
     const candidate = await this.createWorkPackage(response.template, this.coinbaseOptions);
+    if (stopGeneration !== this.stopGeneration) {
+      if (candidate && typeof candidate.invalidate === "function") candidate.invalidate("manager stopped while work package was being created");
+      return Object.freeze({ changed: false, stopped: true, workId: null });
+    }
     if (!candidate || typeof candidate.workId !== "string" || typeof candidate.invalidate !== "function") {
       throw new Error("Work-package factory returned an invalid work package");
     }
@@ -76,6 +82,7 @@ export class BitcoinTemplateManager {
   }
 
   stop(reason = "template manager stopped") {
+    this.stopGeneration++;
     this.stopped = true;
     if (this.currentWork) this.currentWork.invalidate(reason);
     this.currentWork = null;
