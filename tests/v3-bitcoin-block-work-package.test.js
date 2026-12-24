@@ -49,3 +49,13 @@ test("V3 work package rejects stale leases and nonce values outside a lease",asy
  work.invalidate("new template");
  assert.throws(()=>work.verifyNonce(lease,10),/stale/);
 });
+
+test("V3 block work package adopts a durable coordinator lease and verifies its nonce",async()=>{
+ const nonce=0x7c2bac1d;
+ const work=await BitcoinBlockWorkPackage.create(template(),{}, {nonceStart:nonce,nonceEndExclusive:nonce+1});
+ const remote={leaseId:"durable-lease-0001",workId:work.workId,generation:2,owner:"device-a",startNonce:nonce,endExclusive:nonce+1,batchSize:1};
+ const adopted=work.adoptLease(remote);
+ assert.equal(work.isLeaseCurrent(remote),true);
+ assert.equal(work.verifyNonce(adopted,nonce).meetsNetworkTarget,true);
+ assert.equal(work.isLeaseCurrent({...remote,startNonce:nonce+1}),false);
+});
