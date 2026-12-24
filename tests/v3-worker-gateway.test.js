@@ -216,6 +216,39 @@ test("device identity comes from authenticated credential, not a body-supplied o
 });
 
 
+
+test("sends only recently active benchmarked devices into the weighted fleet scheduler", async () => {
+  const { env, DB, coordinatorCalls } = makeEnv();
+  const a = await (await call(env, "/api/v3/admin/devices", {
+    method: "POST", token: ADMIN, body: { ownerId: "fleet-owner-a" }
+  })).json();
+  const b = await (await call(env, "/api/v3/admin/devices", {
+    method: "POST", token: ADMIN, body: { ownerId: "fleet-owner-b" }
+  })).json();
+  const stale = await (await call(env, "/api/v3/admin/devices", {
+    method: "POST", token: ADMIN, body: { ownerId: "fleet-owner-stale" }
+  })).json();
+  for (const [item, hashes] of [[a, 10000], [b, 20000], [stale, 30000]]) {
+    await call(env, "/api/v3/device/profile", {
+      method: "POST", token: item.credential, deviceId: item.device.deviceId,
+      body: { maxBatchSize: 65536, backend: "webgl2", benchmark: { hashes, elapsedMs: 1000 } }
+    });
+  }
+  DB.devices.get(stale.device.deviceId).last_seen_at = Date.now() - 120000;
+  const workId = "f".repeat(64);
+  DB.works.set(workId, { work_id: workId, generation: 6, active: 1 });
+  const response = await call(env, "/api/v3/device/lease", {
+    method: "POST", token: a.credential, deviceId: a.device.deviceId,
+    body: { workId, generation: 6, clientRequestId: "fleet-profile-req1" }
+  });
+  assert.equal(response.status, 200);
+  const fleet = coordinatorCalls.find(item => item.path === "/lease").body.fleet;
+  assert.deepEqual(fleet.map(item => item.owner).sort(), [a.device.deviceId, b.device.deviceId].sort());
+  const weights = new Map(fleet.map(item => [item.owner, item.weight]));
+  assert.equal(weights.get(b.device.deviceId), weights.get(a.device.deviceId) * 2);
+  assert.equal(weights.has(stale.device.deviceId), false);
+});
+
 test("server caps lease size even when a device reports an implausibly high benchmark", async () => {
   const { env, DB } = makeEnv();
   const created = await (await call(env, "/api/v3/admin/devices", {
