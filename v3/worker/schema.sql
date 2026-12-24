@@ -1,0 +1,49 @@
+-- Mini Miner V3 isolated persistence schema.
+-- Apply only to a new V3 D1 database; do not apply to V1 or V2 databases.
+PRAGMA foreign_keys = ON;
+
+CREATE TABLE IF NOT EXISTS v3_devices (
+  device_id TEXT PRIMARY KEY,
+  owner_id TEXT NOT NULL,
+  credential_hash TEXT NOT NULL,
+  status TEXT NOT NULL CHECK (status IN ('active', 'revoked')),
+  max_batch_size INTEGER NOT NULL DEFAULT 0 CHECK (max_batch_size >= 0 AND max_batch_size <= 4294967296),
+  backend TEXT NOT NULL DEFAULT 'webgl2' CHECK (backend IN ('webgl2', 'native-arm64', 'cpu')),
+  hardware_concurrency INTEGER,
+  measured_hps REAL,
+  thermal_state TEXT NOT NULL DEFAULT 'unknown' CHECK (thermal_state IN ('unknown', 'nominal', 'fair', 'serious', 'critical')),
+  created_at INTEGER NOT NULL,
+  last_seen_at INTEGER
+);
+
+CREATE INDEX IF NOT EXISTS v3_devices_owner_status
+  ON v3_devices(owner_id, status);
+
+CREATE TABLE IF NOT EXISTS v3_work_templates (
+  work_id TEXT PRIMARY KEY,
+  generation INTEGER NOT NULL,
+  template_json TEXT NOT NULL,
+  coinbase_options_json TEXT NOT NULL,
+  active INTEGER NOT NULL CHECK (active IN (0, 1)),
+  created_at INTEGER NOT NULL,
+  invalidated_at INTEGER
+);
+
+CREATE INDEX IF NOT EXISTS v3_work_templates_active
+  ON v3_work_templates(active, created_at);
+
+CREATE TABLE IF NOT EXISTS v3_nonce_leases (
+  lease_id TEXT PRIMARY KEY,
+  work_id TEXT NOT NULL,
+  generation INTEGER NOT NULL,
+  device_id TEXT NOT NULL REFERENCES v3_devices(device_id),
+  start_nonce INTEGER NOT NULL,
+  end_exclusive INTEGER NOT NULL,
+  batch_size INTEGER NOT NULL,
+  issued_at INTEGER NOT NULL,
+  CHECK (start_nonce >= 0 AND end_exclusive > start_nonce AND end_exclusive <= 4294967296),
+  CHECK (batch_size = end_exclusive - start_nonce)
+);
+
+CREATE INDEX IF NOT EXISTS v3_nonce_leases_device_work
+  ON v3_nonce_leases(device_id, work_id, generation);
