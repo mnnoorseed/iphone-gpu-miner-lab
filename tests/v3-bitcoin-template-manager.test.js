@@ -1,0 +1,70 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { BitcoinTemplateManager } from "../v3/deep-core/bitcoin-template-manager.js";
+
+function fakeWork(workId) {
+  return { workId, closed: false, invalidate(reason) { this.closed = true; this.reason = reason; }, snapshot() { return { closed: this.closed }; } };
+}
+function setup(responses) {
+  const calls = [];
+  const rpcClient = { async getBlockTemplate(args) { calls.push(args); return responses.shift(); } };
+  const created = [];
+  const manager = new BitcoinTemplateManager({
+    rpcClient,
+    createWorkPackage: async template => {
+      const work = fakeWork(template.workId);
+      created.push(work);
+      return work;
+    }
+  });
+  return { manager, calls, created };
+}
+test("creates initial work and forwards Bitcoin Core longpollid on the next refresh", async () => {
+  const { manager, calls } = setup([
+    { raw: { longpollid: "lp-1" }, template: { workId: "header-a" } },
+    { raw: { longpollid: "lp-2" }, template: { workId: "header-b" } }
+  ]);
+  const first = await manager.refresh();
+  assert.equal(first.changed, true);
+  assert.equal(manager.snapshot().longpollid, "lp-1");
+  const second = await manager.refresh();
+  assert.equal(second.changed, true);
+  assert.equal(calls[1].longpollid, "lp-1");
+  assert.equal(manager.snapshot().longpollid, "lp-2");
+});
+test("retains an existing epoch when a template update has the same immutable header prefix", async () => {
+  const { manager, created } = setup([
+    { raw: { longpollid: "lp-1" }, template: { workId: "same-header" } },
+    { raw: { longpollid: "lp-2" }, template: { workId: "same-header" } }
+  ]);
+  await manager.refresh();
+  const original = manager.currentWork;
+  const result = await manager.refresh();
+  assert.equal(result.changed, false);
+  assert.equal(manager.currentWork, original);
+  assert.equal(original.closed, false);
+  assert.equal(created[1].closed, true);
+});
+test("invalidates old work before publishing a changed template and on stop", async () => {
+  const { manager, created } = setup([
+    { raw: {}, template: { workId: "header-a" } },
+    { raw: {}, template: { workId: "header-b" } }
+  ]);
+  await manager.refresh();
+  await manager.refresh();
+  assert.equal(created[0].closed, true);
+  assert.match(created[0].reason, /template changed/);
+  const current = manager.currentWork;
+  manager.stop("operator stop");
+  assert.equal(current.closed, true);
+  assert.equal(manager.snapshot().workId, null);
+});
+test("rejects invalid RPC responses and invalid work-package factories", async () => {
+  const { manager } = setup([{ raw: {}, template: null }]);
+  await assert.rejects(manager.refresh(), /no validated block template/);
+  const bad = new BitcoinTemplateManager({
+    rpcClient: { getBlockTemplate: async () => ({ raw: {}, template: {} }) },
+    createWorkPackage: async () => ({ workId: "x" })
+  });
+  await assert.rejects(bad.refresh(), /invalid work package/);
+});
