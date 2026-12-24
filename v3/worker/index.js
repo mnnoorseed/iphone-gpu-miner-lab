@@ -266,10 +266,20 @@ async function leaseForDevice(request, env, device) {
     "SELECT work_id, generation FROM v3_work_templates WHERE work_id = ? AND generation = ? AND active = 1 LIMIT 1"
   ).bind(workId, generation).first();
   if (!work) return fail("Work epoch is not active", 409);
+  const coordinatorStatus = await coordinatorRequest(env, "/status", null, "GET");
+  const epoch = coordinatorStatus.epoch;
+  if (!epoch || epoch.active !== true || epoch.workId !== workId || epoch.generation !== generation) {
+    return fail("Durable coordinator work epoch is not active", 409);
+  }
   const prior = await env.DB.prepare(
-    "SELECT lease_id, work_id, generation, device_id, start_nonce, end_exclusive, batch_size, issued_at, plan_json FROM v3_nonce_leases WHERE device_id = ? AND work_id = ? AND generation = ? AND client_request_id = ? LIMIT 1"
+    "SELECT lease_id, work_id, generation, device_id, start_nonce, end_exclusive, batch_size, issued_at, plan_json, completed_at FROM v3_nonce_leases WHERE device_id = ? AND work_id = ? AND generation = ? AND client_request_id = ? LIMIT 1"
   ).bind(device.device_id, workId, generation, clientRequestId).first();
   if (prior) {
+    if (prior.completed_at != null) return fail("This idempotent lease request is already completed; use a new clientRequestId for new work", 409);
+    const leaseStatus = await coordinatorRequest(env, "/lease/validate", {
+      workId, generation, owner: device.device_id, leaseId: prior.lease_id
+    });
+    if (leaseStatus.valid !== true) return fail("The replayed nonce lease is no longer active", 409);
     await env.DB.prepare("UPDATE v3_devices SET last_lease_at = ? WHERE device_id = ?")
       .bind(Date.now(), device.device_id).run();
     return json({ ok: true, replayed: true, lease: {
@@ -277,11 +287,6 @@ async function leaseForDevice(request, env, device) {
       owner: prior.device_id, startNonce: prior.start_nonce, endExclusive: prior.end_exclusive,
       batchSize: prior.batch_size, issuedAt: prior.issued_at
     }, plan: JSON.parse(prior.plan_json) });
-  }
-  const coordinatorStatus = await coordinatorRequest(env, "/status", null, "GET");
-  const epoch = coordinatorStatus.epoch;
-  if (!epoch || epoch.active !== true || epoch.workId !== workId || epoch.generation !== generation) {
-    return fail("Durable coordinator work epoch is not active", 409);
   }
   const remainingNonces = epoch.endExclusive - epoch.nextNonce;
   if (!Number.isSafeInteger(remainingNonces) || remainingNonces < 0) throw new Error("Coordinator returned invalid remaining nonce capacity");
