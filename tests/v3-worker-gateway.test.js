@@ -300,7 +300,10 @@ test("sends only recently active benchmarked devices into the weighted fleet sch
   const stale = await (await call(env, "/api/v3/admin/devices", {
     method: "POST", token: ADMIN, body: { ownerId: "fleet-owner-stale" }
   })).json();
-  for (const [item, hashes] of [[a, 10000], [b, 20000], [stale, 30000]]) {
+  const inflated = await (await call(env, "/api/v3/admin/devices", {
+    method: "POST", token: ADMIN, body: { ownerId: "fleet-owner-inflated" }
+  })).json();
+  for (const [item, hashes] of [[a, 10000], [b, 20000], [stale, 30000], [inflated, 1000000000000]]) {
     await call(env, "/api/v3/device/profile", {
       method: "POST", token: item.credential, deviceId: item.device.deviceId,
       body: { maxBatchSize: 65536, backend: "webgl2", benchmark: { hashes, elapsedMs: 1000 } }
@@ -315,9 +318,11 @@ test("sends only recently active benchmarked devices into the weighted fleet sch
   });
   assert.equal(response.status, 200);
   const fleet = coordinatorCalls.find(item => item.path === "/lease").body.fleet;
-  assert.deepEqual(fleet.map(item => item.owner).sort(), [a.device.deviceId, b.device.deviceId].sort());
+  assert.deepEqual(fleet.map(item => item.owner).sort(),
+    [a.device.deviceId, b.device.deviceId, inflated.device.deviceId].sort());
   const weights = new Map(fleet.map(item => [item.owner, item.weight]));
   assert.equal(weights.get(b.device.deviceId), weights.get(a.device.deviceId) * 2);
+  assert.equal(weights.get(inflated.device.deviceId), weights.get(b.device.deviceId) * 4);
   assert.equal(weights.has(stale.device.deviceId), false);
 });
 
