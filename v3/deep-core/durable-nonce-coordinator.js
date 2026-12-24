@@ -299,12 +299,28 @@ export class DurableNonceCoordinator{
    record.completedAt=now;
    await tx.put(index.requestKey,record);
    await tx.put(indexKey,{...index,completed:true,expired:false,candidateClaimed:true});
-   epoch.activeLeaseCountByOwner ||= {};
-   epoch.activeLeaseCountByOwner[owner]=Math.max(0,(epoch.activeLeaseCountByOwner[owner]||0)-1);
+   // Fence every other outstanding lease in the same transaction. No stale
+   // device may retain an active slot after the epoch has been claimed.
    epoch.activeLeases ||= {};
-   delete epoch.activeLeases[leaseId];
-   epoch.activeLeaseCount=Math.max(0,(epoch.activeLeaseCount||0)-1);
+   let invalidatedLeaseCount=0;
+   for(const [otherLeaseId,active] of Object.entries(epoch.activeLeases)){
+    if(otherLeaseId===leaseId)continue;
+    const otherRecord=await tx.get(active.requestKey);
+    if(otherRecord&&!otherRecord.completedAt){
+     otherRecord.completedAt=now;
+     otherRecord.invalidatedAt=now;
+     await tx.put(active.requestKey,otherRecord);
+     const otherIndexKey=leaseIndexKey(workId,generation,otherLeaseId);
+     const otherIndex=await tx.get(otherIndexKey);
+     if(otherIndex)await tx.put(otherIndexKey,{...otherIndex,completed:true,expired:false,invalidated:true});
+     invalidatedLeaseCount++;
+    }
+   }
+   epoch.activeLeaseCountByOwner={};
+   epoch.activeLeases={};
+   epoch.activeLeaseCount=0;
    epoch.completedLeaseCount=(epoch.completedLeaseCount||0)+1;
+   epoch.invalidatedLeaseCount=(epoch.invalidatedLeaseCount||0)+invalidatedLeaseCount;
    await tx.put("epoch",epoch);
    return {claimed:true,claimedAt:now,leaseId,owner};
   });
