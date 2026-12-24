@@ -84,3 +84,14 @@ test("rejects nonce-space overflow and oversized batches",async()=>{
  const overflow=await request("/lease",{workId:WORK,generation:1,batchSize:32,owner:"device-a",clientRequestId:"overflow-req-2"});
  assert.equal(overflow.status,400);
 });
+
+test("starts a new generation after an epoch exhausts its nonce space",async()=>{
+ const {request}=setup();
+ const first=await request("/epoch/start",{workId:WORK,endExclusive:256});
+ assert.equal((await first.json()).epoch.generation,1);
+ await request("/lease",{workId:WORK,generation:1,batchSize:256,owner:"device-a",clientRequestId:"exhausted-epoch-1"});
+ const restarted=await request("/epoch/start",{workId:WORK,endExclusive:256});
+ const epoch=(await restarted.json()).epoch;
+ assert.equal(epoch.generation,2);
+ assert.equal(epoch.nextNonce,0);
+});
