@@ -245,3 +245,21 @@ test("admin stop invalidates active nonce work and cancels the alarm", async () 
   assert.equal(storage.alarmAt, null);
   assert.ok(coordinatorCalls.some(call => call.path === "/epoch/invalidate"));
 });
+
+test("start endpoint refuses a node that is still in initial block download", async () => {
+  const { service, storage, DB } = fixture();
+  const original = globalThis.fetch;
+  let methods = [];
+  globalThis.fetch = async (_url, init) => {
+    const request = JSON.parse(init.body); methods.push(request.method);
+    return Response.json({ jsonrpc: "1.0", id: request.id,
+      result: { chain: "main", initialblockdownload: true }, error: null });
+  };
+  try {
+    const response = await service.fetch(await authorizedRequest("/start", {}));
+    assert.equal(response.status, 503);
+    assert.deepEqual(methods, ["getblockchaininfo"]);
+    assert.equal(storage.alarmAt, null);
+    assert.equal(DB.works.size, 0);
+  } finally { globalThis.fetch = original; }
+});
