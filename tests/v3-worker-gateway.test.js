@@ -214,6 +214,7 @@ test("request JSON is bounded and malformed JSON is rejected", async () => {
     body: "{"
   }), env);
   assert.equal(response.status, 400);
+  assert.equal(response.headers.get("access-control-allow-origin"), ORIGIN);
 });
 
 const GENESIS_COINBASE_TXID = "4a5e1e4baab89f3a32518a88c31bc87f618f76673e2cc77ab2127b7afdeda33b";
