@@ -18,6 +18,14 @@ CREATE TABLE IF NOT EXISTS v3_devices (
 CREATE INDEX IF NOT EXISTS v3_devices_owner_status
   ON v3_devices(owner_id, status);
 
+CREATE TABLE IF NOT EXISTS v3_device_rate_limits (
+  device_id TEXT NOT NULL REFERENCES v3_devices(device_id) ON DELETE CASCADE,
+  route TEXT NOT NULL,
+  window_start INTEGER NOT NULL,
+  request_count INTEGER NOT NULL CHECK (request_count >= 0),
+  PRIMARY KEY (device_id, route)
+);
+
 CREATE TABLE IF NOT EXISTS v3_work_templates (
   work_id TEXT PRIMARY KEY,
   generation INTEGER NOT NULL,
