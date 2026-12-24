@@ -213,7 +213,7 @@ test("origin policy rejects foreign browser origins", async () => {
 test("request JSON is bounded and malformed JSON is rejected", async () => {
   const { env } = makeEnv();
   const response = await worker.fetch(new Request("https://v3.example.test/api/v3/admin/devices", {
-    method: "POST", headers: { authorization: "Bearer " + ADMIN, "content-type": "application/json" },
+    method: "POST", headers: { origin: ORIGIN, authorization: "Bearer " + ADMIN, "content-type": "application/json" },
     body: "{"
   }), env);
   assert.equal(response.status, 400);
