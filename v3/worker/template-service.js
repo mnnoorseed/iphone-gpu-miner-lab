@@ -197,7 +197,8 @@ export class V3TemplateService {
       const coordinator = await coordinatorRequest(this.env, "/status", null, "GET");
       const epoch = coordinator.epoch;
       const exhausted = !epoch || epoch.active !== true || epoch.workId !== state.workId ||
-        epoch.generation !== state.generation || epoch.endExclusive - epoch.nextNonce <= 0;
+        epoch.generation !== state.generation ||
+        (epoch.endExclusive - epoch.nextNonce <= 0 && (epoch.activeLeaseCount ?? 0) === 0);
       const { raw, template } = await rpc.getBlockTemplate({
         rules: ["segwit"],
         ...(!exhausted && state.longpollid ? { longpollid: state.longpollid } : {})
