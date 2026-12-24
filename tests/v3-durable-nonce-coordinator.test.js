@@ -206,6 +206,33 @@ test("bounds outstanding leases per device without reserving unused fleet quotas
 
 
 
+
+test("allocates weighted, disjoint leases fairly across a 100-device active fleet", async () => {
+ const {request}=setup();
+ await request("/epoch/start",{workId:WORK,endExclusive:100000});
+ const fleet=Array.from({length:100},(_,i)=>({
+  owner:"device-"+String(i).padStart(3,"0"),weight:1
+ }));
+ const leases=[];
+ for(let i=0;i<fleet.length;i++){
+  const owner=fleet[i].owner;
+  const response=await request("/lease",{
+   workId:WORK,generation:1,batchSize:2000,owner,
+   clientRequestId:"fleet-lease-"+String(i).padStart(5,"0"),fleet
+  });
+  assert.equal(response.status,200);
+  leases.push((await response.json()).lease);
+ }
+ for(let i=0;i<leases.length;i++){
+  assert.equal(leases[i].startNonce,i*1000);
+  assert.equal(leases[i].endExclusive,(i+1)*1000);
+  assert.equal(leases[i].batchSize,1000);
+ }
+ const epoch=(await (await request("/status",null,"GET")).json()).epoch;
+ assert.equal(epoch.nextNonce,100000);
+ assert.equal(epoch.activeLeaseCount,100);
+});
+
 test("caps each device at its weighted epoch quota and reallocates stale fleet share", async () => {
  const {request}=setup();
  await request("/epoch/start",{workId:WORK,endExclusive:1000});
