@@ -4,7 +4,7 @@ This Worker is isolated from the V1 and V2 deployments. It is not deployed by th
 
 ## What is implemented
 
-- Owner-admin bearer authentication for provisioning and revoking V3 devices.
+- Owner-admin bearer authentication for provisioning and revoking V3 devices, with an atomic ceiling of 100 active devices; revoked slots can be reused.
 - Per-device 256-bit credentials generated with Web Crypto; only SHA-256 credential hashes are stored in V3 D1. The raw credential is returned once at provisioning.
 - Device authentication uses the device ID header plus the bearer credential. Device identity and lease owner are derived from the authenticated D1 row; a device cannot choose another owner in its JSON body.
 - Device capability registration, per-device dispatch ceilings, measured-hashrate EMA persistence, thermal adjustment, and server-side adaptive lease sizing. There is no project-wide 65,536 nonce cap.
