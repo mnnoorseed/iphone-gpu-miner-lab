@@ -457,8 +457,14 @@ test("atomically allows only one verified lease to claim candidate submission",a
  const {request}=setup();
  await request("/epoch/start",{workId:WORK,endExclusive:1024});
  const body={workId:WORK,generation:1,batchSize:128,owner:"candidate-device"};
- const first=(await (await request("/lease",{...body,clientRequestId:"candidate-claim-01"})).json()).lease;
- const second=(await (await request("/lease",{...body,clientRequestId:"candidate-claim-02"})).json()).lease;
+ const firstResponse=await request("/lease",{...body,clientRequestId:"candidate-claim-01"});
+ assert.equal(firstResponse.status,200);
+ const first=(await firstResponse.json()).lease;
+ const secondResponse=await request("/lease",{...body,clientRequestId:"candidate-claim-02"});
+ assert.equal(secondResponse.status,200);
+ const second=(await secondResponse.json()).lease;
+ const allocatedEpoch=await (await request("/status",null,"GET")).json();
+ assert.equal(allocatedEpoch.epoch.activeLeaseCount,2);
  const claims=await Promise.all([first,second].map(lease=>request("/lease/claim-candidate",{
   workId:WORK,generation:1,owner:lease.owner,leaseId:lease.leaseId
  })));
