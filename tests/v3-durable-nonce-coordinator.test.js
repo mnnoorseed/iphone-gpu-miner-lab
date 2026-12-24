@@ -76,12 +76,13 @@ test("invalidates stale epochs and never reuses their nonce range",async()=>{
  assert.equal(newLease.startNonce,0);
  assert.notEqual(newLease.leaseId,lease.leaseId);
 });
-test("rejects nonce-space overflow and oversized batches",async()=>{
+test("accepts device-sized batches above 65,536 but rejects nonce-space overflow",async()=>{
  const {request}=setup();
  await request("/epoch/start",{workId:WORK,startNonce:0xfffffff0,endExclusive:0x100000000});
- const tooLarge=await request("/lease",{workId:WORK,generation:1,batchSize:65537,owner:"device-a",clientRequestId:"overflow-req-1"});
- assert.equal(tooLarge.status,400);
- const overflow=await request("/lease",{workId:WORK,generation:1,batchSize:32,owner:"device-a",clientRequestId:"overflow-req-2"});
+ const larger=await request("/lease",{workId:WORK,generation:1,batchSize:1000000,owner:"device-a",clientRequestId:"large-batch-req"});
+ assert.equal(larger.status,200);
+ assert.equal((await larger.json()).lease.batchSize,1000000);
+ const overflow=await request("/lease",{workId:WORK,generation:1,batchSize:0x100000000,owner:"device-b",clientRequestId:"overflow-req-2"});
  assert.equal(overflow.status,400);
 });
 
