@@ -103,3 +103,11 @@ test("rejects a lease response if the template changes while allocation is pendi
   await assert.rejects(pending, /Work changed/);
   assert.equal(oldWork.leases.length, 0);
 });
+
+test("invalidates the newly started durable epoch if a publication callback fails", async () => {
+  const { manager, coordinator, events } = setup({ onWork: async () => { throw new Error("consumer failed"); } });
+  const work = fakeWork("2".repeat(64));
+  await assert.rejects(manager.onWork(work, {}, null), /consumer failed/);
+  assert.equal(work.closed, true);
+  assert.deepEqual(events.map(event => event[0]), ["startEpoch", "invalidateEpoch"]);
+});
