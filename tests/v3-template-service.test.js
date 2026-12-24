@@ -204,3 +204,22 @@ test("template watcher stops and invalidates work if Bitcoin Core leaves mainnet
     assert.equal(storage.alarmAt, null);
   } finally { rpc.restore(); }
 });
+
+test("admin stop invalidates active nonce work and cancels the alarm", async () => {
+  const workId = "e".repeat(64);
+  const { service, storage, DB, getEpoch, coordinatorCalls } = fixture({
+    workId, generation: 7, active: true, nextNonce: 0, endExclusive: 0x100000000
+  });
+  DB.works.set(workId, { work_id: workId, generation: 7, active: 1 });
+  await storage.put("poller", { running: true, workId, generation: 7, fingerprint: "f".repeat(64), longpollid: "lp" });
+  await storage.setAlarm(Date.now() + 1000);
+  const response = await service.fetch(await authorizedRequest("/stop"));
+  assert.equal(response.status, 200);
+  const payload = await response.json();
+  assert.equal(payload.running, false);
+  assert.equal(payload.activeWorkInvalidated, true);
+  assert.equal(getEpoch().active, false);
+  assert.equal(DB.works.get(workId).active, 0);
+  assert.equal(storage.alarmAt, null);
+  assert.ok(coordinatorCalls.some(call => call.path === "/epoch/invalidate"));
+});
