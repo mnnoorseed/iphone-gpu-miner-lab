@@ -203,6 +203,17 @@ async function mine(){
      }
      await sleep(0);
     }
+    if(state.running&&nonce>=lease.endExclusive){
+     try{
+      const completed=await api("/api/v3/device/lease/complete",{method:"POST",body:{
+       workId:work.workId,generation:work.generation,leaseId:lease.leaseId
+      }});
+      log("Nonce lease completed; "+completed.activeLeaseCount+" device lease(s) remain active.");
+     }catch(error){
+      if(error.status===409)log("Lease completion arrived after its work epoch changed; the stale lease was already fenced.");
+      else log("Lease completion report failed: "+error.message);
+     }
+    }
    }finally{engine?.dispose();}
   }
  }catch(error){log("Mining stopped: "+error.message);state.running=false;}
