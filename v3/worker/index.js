@@ -148,9 +148,12 @@ async function adminDevices(request, env, path) {
     const deviceId = crypto.randomUUID();
     const credential = randomHex(32);
     const credentialHash = toHex(await sha256(credential));
-    await env.DB.prepare(
-      "INSERT INTO v3_devices (device_id, owner_id, credential_hash, status, created_at) VALUES (?, ?, ?, 'active', ?)"
-    ).bind(deviceId, ownerId, credentialHash, Date.now()).run();
+    const inserted = await env.DB.prepare(
+      "INSERT INTO v3_devices (device_id, owner_id, credential_hash, status, created_at) " +
+      "SELECT ?, ?, ?, 'active', ? WHERE (SELECT COUNT(*) FROM v3_devices WHERE status = 'active') < 100 " +
+      "RETURNING device_id"
+    ).bind(deviceId, ownerId, credentialHash, Date.now()).first();
+    if (!inserted) return fail("The V3 fleet is limited to 100 active devices; revoke an inactive device before provisioning another", 409);
     return json({ ok: true, device: { deviceId, ownerId, status: "active" }, credential });
   }
   if (path === "/api/v3/admin/devices/revoke") {
