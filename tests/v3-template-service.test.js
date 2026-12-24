@@ -79,7 +79,16 @@ function fixture(initialEpoch = null) {
     BITCOIN_RPC_URL: "https://node.example.test/rpc",
     BITCOIN_RPC_USERNAME: "rpc-user", BITCOIN_RPC_PASSWORD: "rpc-password"
   };
-  return { service: new V3TemplateService({ storage }, env), storage, DB, env, coordinatorCalls, getEpoch: () => epoch };
+  let exclusive = Promise.resolve();
+  const ctx = {
+    storage,
+    blockConcurrencyWhile(callback) {
+      const result = exclusive.then(callback, callback);
+      exclusive = result.catch(() => {});
+      return result;
+    }
+  };
+  return { service: new V3TemplateService(ctx, env), storage, DB, env, coordinatorCalls, getEpoch: () => epoch };
 }
 async function authorizedRequest(path, body, method = "POST", token = ADMIN) {
   return new Request("https://template.internal" + path, {
@@ -126,6 +135,44 @@ test("start endpoint requires admin auth, creates mainnet work and schedules an 
     assert.ok(coordinatorCalls.some(call => call.path === "/epoch/start"));
     assert.ok(storage.alarmAt > Date.now());
   } finally { rpc.restore(); }
+});
+
+
+test("admin stop waits for an in-flight start and cannot be undone by its delayed template response", async () => {
+  const { service, storage, DB, getEpoch } = fixture();
+  let releaseTemplate;
+  let templateRequestedResolve;
+  const templateRequested = new Promise(resolve => { templateRequestedResolve = resolve; });
+  const templateGate = new Promise(resolve => { releaseTemplate = resolve; });
+  const original = globalThis.fetch;
+  globalThis.fetch = async (_url, init) => {
+    const request = JSON.parse(init.body);
+    if (request.method === "getblockchaininfo") {
+      return Response.json({ jsonrpc: "1.0", id: request.id,
+        result: { chain: "main", initialblockdownload: false }, error: null });
+    }
+    templateRequestedResolve();
+    await templateGate;
+    return Response.json({ jsonrpc: "1.0", id: request.id, result: rawTemplate(), error: null });
+  };
+  try {
+    const starting = service.fetch(await authorizedRequest("/start", {}));
+    await templateRequested;
+    const stopping = service.fetch(await authorizedRequest("/stop"));
+    releaseTemplate();
+    const startResponse = await starting;
+    const stopResponse = await stopping;
+    assert.equal(startResponse.status, 200);
+    assert.equal(stopResponse.status, 200);
+    assert.equal((await stopResponse.json()).running, false);
+    assert.equal((await storage.get("poller")).running, false);
+    assert.equal(getEpoch().active, false);
+    assert.equal([...DB.works.values()].some(row => row.active === 1), false);
+    assert.equal(storage.alarmAt, null);
+  } finally {
+    releaseTemplate?.();
+    globalThis.fetch = original;
+  }
 });
 
 test("start endpoint refuses testnet and initial-block-download nodes", async () => {
