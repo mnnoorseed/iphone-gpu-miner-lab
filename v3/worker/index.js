@@ -348,6 +348,10 @@ async function submitCandidate(request, env, device) {
     "SELECT w.template_json, w.coinbase_options_json, l.lease_id, l.work_id, l.generation, l.device_id, l.start_nonce, l.end_exclusive, l.batch_size, l.issued_at FROM v3_work_templates w JOIN v3_nonce_leases l ON l.work_id = w.work_id AND l.generation = w.generation WHERE w.work_id = ? AND w.generation = ? AND w.active = 1 AND l.lease_id = ? AND l.device_id = ? AND l.completed_at IS NULL LIMIT 1"
   ).bind(workId, generation, leaseId, device.device_id).first();
   if (!row) return fail("Active work or device-owned nonce lease not found", 404);
+  const leaseStatus = await coordinatorRequest(env, "/lease/validate", {
+    workId, generation, owner: device.device_id, leaseId
+  });
+  if (leaseStatus.valid !== true) return fail("Nonce lease is stale, completed, expired, or unavailable", 409);
   const template = JSON.parse(row.template_json);
   const coinbaseOptions = JSON.parse(row.coinbase_options_json);
   const work = await BitcoinBlockWorkPackage.create(template, coinbaseOptions);
