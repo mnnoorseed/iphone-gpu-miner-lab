@@ -46,7 +46,7 @@ function rpcClient(env) {
     url: env.BITCOIN_RPC_URL,
     username: env.BITCOIN_RPC_USERNAME,
     password: env.BITCOIN_RPC_PASSWORD,
-    timeoutMs: 30000,
+    timeoutMs: 8000,
     longpollTimeoutMs: 12000
   });
 }
