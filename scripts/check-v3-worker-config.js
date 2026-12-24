@@ -1,0 +1,23 @@
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+
+const config = JSON.parse(readFileSync("v3/worker/wrangler.jsonc", "utf8"));
+const schema = readFileSync("v3/worker/schema.sql", "utf8");
+const migration = readFileSync("v3/worker/migrations/0001_v3_core.sql", "utf8");
+
+assert.equal(config.name, "mini-miner-v3-worker");
+assert.equal(config.main, "index.js");
+assert.equal(config.compatibility_date, "2026-12-24");
+assert.equal(config.d1_databases?.length, 1);
+assert.equal(config.d1_databases[0].binding, "DB");
+assert.match(config.d1_databases[0].database_id, /^[0-9a-f-]{36}$/i);
+assert.equal(config.d1_databases[0].migrations_dir, "migrations");
+assert.deepEqual(config.durable_objects.bindings.map(binding => binding.class_name), ["DurableNonceCoordinator"]);
+assert.deepEqual(config.migrations[0].new_sqlite_classes, ["DurableNonceCoordinator"]);
+assert.equal(schema, migration, "Readable V3 schema and first D1 migration must remain identical");
+assert.equal(config.d1_databases[0].database_id, "00000000-0000-0000-0000-000000000000",
+  "Replace the non-deployable placeholder before provisioning or deployment");
+for (const forbidden of ["V3_ADMIN_TOKEN", "COORDINATOR_TOKEN", "BITCOIN_RPC_USERNAME", "BITCOIN_RPC_PASSWORD", "BITCOIN_RPC_URL"]) {
+  assert.equal(Object.hasOwn(config.vars || {}, forbidden), false, forbidden + " must be a Worker secret, not a source-controlled variable");
+}
+console.log("V3 Worker config/schema checks passed (D1 ID intentionally remains a placeholder).");
