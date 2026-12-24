@@ -18,6 +18,7 @@ This Worker is isolated from the V1 and V2 deployments. It is not deployed by th
 - `index.js`: authenticated Worker gateway and exported Durable Object classes.
 - `template-service.js`: alarm-driven Durable Object that maintains Bitcoin Core long-poll template state, detects changed templates, publishes new work epochs, rolls exhausted nonce ranges with fresh coinbase extranonces, and invalidates active work when stopped or when the node leaves mainnet.
 - `../device/index.html` and `../device/client.js`: standalone Safari/WebGL2 device client. The credential is kept in page memory by default; optional browser storage is explicitly user-controlled.
+- `../admin/index.html` and `../admin/client.js`: separate owner console for device provisioning/revocation, template watcher control, and work status. The admin token is memory-only.
 - `schema.sql`: readable schema source.
 - `migrations/0001_v3_core.sql`: D1 migration.
 - `wrangler.jsonc`: isolated Worker configuration. Its D1 ID is deliberately a placeholder; create a new V3 D1 database and replace it before deployment.
@@ -30,8 +31,8 @@ Wrangler bindings:
 - `TEMPLATE_SERVICE`: the `V3TemplateService` Durable Object binding.
 
 Set these secrets on the V3 Worker (never put them in source control or `vars`):
-- `V3_ADMIN_TOKEN`: at least 32 random characters. Used only for device provisioning/revocation and work-start requests.
-- `COORDINATOR_TOKEN`: at least 32 random characters. Shared only between the Worker gateway and the Durable Object.
+- `V3_ADMIN_TOKEN`: at least 32 random characters. Used for device provisioning/revocation and template watcher start/stop/status requests.
+- `COORDINATOR_TOKEN`: at least 32 random characters. Shared only between the Worker gateway and nonce coordinator.
 - `BITCOIN_RPC_URL`: trusted Bitcoin Core RPC HTTPS endpoint. HTTP is allowed only for loopback tests.
 - `BITCOIN_RPC_USERNAME` and `BITCOIN_RPC_PASSWORD`: dedicated Bitcoin Core RPC credentials with the minimum required RPC permissions.
 
