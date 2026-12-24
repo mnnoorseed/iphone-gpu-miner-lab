@@ -1,0 +1,58 @@
+# Mini Miner V3 Worker boundary
+
+This Worker is isolated from the V1 and V2 deployments. It is not deployed by this branch.
+
+## What is implemented
+
+- Owner-admin bearer authentication for provisioning and revoking V3 devices.
+- Per-device 256-bit credentials generated with Web Crypto; only SHA-256 credential hashes are stored in V3 D1. The raw credential is returned once at provisioning.
+- Device authentication uses the device ID header plus the bearer credential. Device identity and lease owner are derived from the authenticated D1 row; a device cannot choose another owner in its JSON body.
+- Device capability registration and a device-specific maximum nonce batch. There is no project-wide 65,536 nonce cap.
+- Server-side calls to the V3 Durable Object coordinator for persistent, disjoint leases. The coordinator secret is never returned to a device.
+- Admin-triggered Bitcoin Core work creation. The node must report `chain=main` and must not be in initial block download.
+- Server-side reconstruction and independent verification of a submitted nonce candidate, durable fleet-epoch invalidation before `submitblock`, and node-side final consensus validation.
+- Strict request-body size bounds, exact configured browser-origin checks, structured error logging, and Workers Logs/Traces configuration.
+
+## Files
+
+- `index.js`: authenticated Worker gateway and exported Durable Object class.
+- `schema.sql`: readable schema source.
+- `migrations/0001_v3_core.sql`: D1 migration.
+- `wrangler.jsonc`: isolated Worker configuration. Its D1 ID is deliberately a placeholder; create a new V3 D1 database and replace it before deployment.
+
+## Required bindings and secrets
+
+Wrangler bindings:
+- `DB`: a new D1 database for V3 only.
+- `NONCE_COORDINATOR`: the `DurableNonceCoordinator` Durable Object binding.
+
+Set these secrets on the V3 Worker (never put them in source control or `vars`):
+- `V3_ADMIN_TOKEN`: at least 32 random characters. Used only for device provisioning/revocation and work-start requests.
+- `COORDINATOR_TOKEN`: at least 32 random characters. Shared only between the Worker gateway and the Durable Object.
+- `BITCOIN_RPC_URL`: trusted Bitcoin Core RPC HTTPS endpoint. HTTP is allowed only for loopback tests.
+- `BITCOIN_RPC_USERNAME` and `BITCOIN_RPC_PASSWORD`: dedicated Bitcoin Core RPC credentials with the minimum required RPC permissions.
+
+Non-secret Worker variable:
+- `V3_PAYOUT_ADDRESS`: a valid Bitcoin mainnet payout address used when constructing the coinbase.
+- `V3_ALLOWED_ORIGIN`: exact browser origin allowed by CORS. Default config uses the existing static GitHub Pages origin.
+
+Do not reuse the V2 D1 database, V2 Worker secrets, V2 coordinator token, or V2 Durable Object namespace.
+
+## Bootstrap (not executed)
+
+1. Create a new D1 database named `mini-miner-v3` and replace `database_id` in `wrangler.jsonc`.
+2. Set the secrets above using Wrangler secret commands. Confirm the Bitcoin Core endpoint is trusted and mainnet-only.
+3. Apply the V3 migration and deploy only from this directory/config after review.
+4. Provision a device with `POST /api/v3/admin/devices` and an admin bearer token, body `{"ownerId":"your-owner-id"}`. Save the returned device credential securely; it is displayed only once.
+5. Device sends its credential as `Authorization: Bearer ...` and its assigned ID in `X-Mini-Miner-Device`. Submit a capability profile before requesting leases.
+6. Start work with `POST /api/v3/admin/work/start`. This obtains a fresh GBT template, verifies the node is synced to mainnet, constructs the coinbase/header prefix and starts a durable nonce epoch.
+7. Devices request leases with `POST /api/v3/device/lease`. They submit only a lease ID and nonce to `POST /api/v3/device/candidate`; the Worker reconstructs and independently verifies the complete block before it can call `submitblock`.
+
+## Important limits / next work
+
+- The first Worker gateway uses an admin-triggered template refresh. A persistent long-poll template service, automatic stale-work refresh, and durable template lifecycle recovery are the next integration layer.
+- Device batch ceilings are registered by the device and enforced by the server. The V3 adaptive scheduler exists and is tested, but its measured-throughput/thermal profile persistence and scheduling decisions are not yet wired into this HTTP gateway.
+- Device credential issuance is currently an admin operation; a user-facing invite/enrollment flow and credential rotation endpoint remain future work.
+- No actual D1 database, Worker secrets, Bitcoin Core endpoint, or payout address has been configured here. No deployment, live node request, candidate submission, or payout has occurred.
+- Bitcoin Core `submitblock` remains the final consensus authority. A GPU result or local candidate verification alone is not proof of a valid block.
+- Ambiguous `submitblock` transport timeouts must not be retried automatically. Check node state/logs before any manual retry.
