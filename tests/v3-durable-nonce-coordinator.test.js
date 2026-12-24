@@ -157,6 +157,8 @@ test("tracks outstanding leases and idempotently completes them", async () => {
  const lease=(await (await request("/lease",body)).json()).lease;
  let epoch=(await (await request("/status",null,"GET")).json()).epoch;
  assert.equal(epoch.activeLeaseCount,1);
+ const valid=await request("/lease/validate",{workId:WORK,generation:1,owner:"device-complete",leaseId:lease.leaseId});
+ assert.equal((await valid.json()).valid,true);
  const completed=await request("/lease/complete",{workId:WORK,generation:1,owner:"device-complete",leaseId:lease.leaseId});
  assert.equal(completed.status,200);
  const result=await completed.json();
@@ -168,6 +170,8 @@ test("tracks outstanding leases and idempotently completes them", async () => {
  epoch=(await (await request("/status",null,"GET")).json()).epoch;
  assert.equal(epoch.activeLeaseCount,0);
  assert.equal(epoch.completedLeaseCount,1);
+ const invalid=await request("/lease/validate",{workId:WORK,generation:1,owner:"device-complete",leaseId:lease.leaseId});
+ assert.equal((await invalid.json()).completed,true);
  const wrongOwner=await request("/lease/complete",{workId:WORK,generation:1,owner:"other-device",leaseId:lease.leaseId});
  assert.equal((await wrongOwner.json()).notFound,true);
 });
@@ -184,4 +188,6 @@ test("expires abandoned leases after the safety window", async () => {
  assert.equal(epoch.activeLeaseCount,0);
  assert.equal(epoch.completedLeaseCount,1);
  assert.equal(epoch.expiredLeaseCount,1);
+ const invalid=await request("/lease/validate",{workId:WORK,generation:1,owner:"device-abandoned",leaseId:record.lease.leaseId});
+ assert.equal((await invalid.json()).expired,true);
 });
