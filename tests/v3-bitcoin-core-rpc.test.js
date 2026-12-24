@@ -44,3 +44,32 @@ test("Bitcoin Core RPC surfaces node errors and rejects unsafe endpoints",async(
  assert.throws(()=>new BitcoinCoreRpcClient({url:"https://u:p@node.example.test",username:"u",password:"p"}),/Do not embed/);
  assert.throws(()=>new BitcoinCoreRpcClient({url:"https://node.example.test",username:"u",password:""}),/required/);
 });
+
+test("uses a dedicated long timeout for Bitcoin Core long-poll template requests", async () => {
+  const client = new BitcoinCoreRpcClient({
+    url: "https://node.example.test",
+    username: "u",
+    password: "p",
+    timeoutMs: 90000,
+    longpollTimeoutMs: 610000,
+    fetchImpl: async (_url, init) => {
+      const body = JSON.parse(init.body);
+      return response(body.id, template());
+    }
+  });
+  const calls = [];
+  const originalCall = client.call.bind(client);
+  client.call = async (method, params, options) => {
+    calls.push({ method, params, options });
+    return originalCall(method, params, options);
+  };
+  await client.getBlockTemplate();
+  await client.getBlockTemplate({ longpollid: "longpoll-1" });
+  assert.equal(calls[0].options.timeoutMs, 90000);
+  assert.equal(calls[1].options.timeoutMs, 610000);
+  assert.equal(calls[1].params[0].longpollid, "longpoll-1");
+  assert.throws(() => new BitcoinCoreRpcClient({
+    url: "https://node.example.test", username: "u", password: "p",
+    longpollTimeoutMs: 660001
+  }), /Long-poll timeout/);
+});
