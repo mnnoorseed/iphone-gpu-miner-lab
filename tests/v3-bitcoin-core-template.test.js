@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import {createHash} from "node:crypto";
 import {parseBitcoinCoreTemplate,computeTemplateMerkleRoot,buildHeaderPrefixFromTemplate,assembleBlockCandidate} from "../v3/deep-core/bitcoin-core-template.js";
 import {digestHex,buildHeaderWithNonce,sha256dHeader} from "../v3/deep-core/sha256d-midstate.js";
 const GENESIS_COINBASE_TXID="4a5e1e4baab89f3a32518a88c31bc87f618f76673e2cc77ab2127b7afdeda33b";
@@ -46,4 +47,21 @@ test("V3 complete block serializer reconstructs the canonical Bitcoin genesis bl
  assert.equal(candidate.transactionCount,1);
  assert.equal(candidate.blockHex,expectedHeader+"01"+GENESIS_COINBASE_RAW);
  assert.equal(candidate.blockBytes,candidate.blockHex.length/2);
+});
+
+test("V3 block Merkle construction uses SegWit txid, not witness-inclusive wtxid",async()=>{
+ const rawHex="02000000"+"0001"+"01"+"00".repeat(32)+"00000000"+"00"+"ffffffff"+
+  "01"+"e803000000000000"+"01"+"51"+"01"+"02"+"aabb"+"00000000";
+ const strippedHex="02000000"+"01"+"00".repeat(32)+"00000000"+"00"+"ffffffff"+
+  "01"+"e803000000000000"+"01"+"51"+"00000000";
+ const digest=hex=>createHash("sha256").update(createHash("sha256").update(Buffer.from(hex,"hex")).digest()).digest();
+ const reverseHex=buf=>Buffer.from(buf).reverse().toString("hex");
+ const txid=reverseHex(digest(strippedHex)),wtxid=reverseHex(digest(rawHex));
+ const t=parseBitcoinCoreTemplate({...template(),coinbasevalue:undefined,
+  coinbasetxn:{data:GENESIS_COINBASE_RAW,txid:GENESIS_COINBASE_TXID},
+  transactions:[{data:rawHex,txid,hash:wtxid,depends:[]}]
+ });
+ const candidate=await assembleBlockCandidate(t,{nonce:0x7c2bac1d});
+ assert.equal(candidate.transactionCount,2);
+ assert.ok(candidate.blockHex.endsWith("02"+GENESIS_COINBASE_RAW+rawHex));
 });
