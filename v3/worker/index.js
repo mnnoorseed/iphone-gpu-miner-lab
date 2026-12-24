@@ -40,8 +40,8 @@ async function secretMatches(request, expected) {
 }
 async function readJson(request) {
   const declaredLength = Number(request.headers.get("content-length") || 0);
-  if (declaredLength > 65536) throw new Error("Request body exceeds 64 KiB");
-  if (!request.body) throw new Error("Request body is required");
+  if (declaredLength > 65536) throw Object.assign(new Error("Request body exceeds 64 KiB"), { status: 413 });
+  if (!request.body) throw Object.assign(new Error("Request body is required"), { status: 400 });
   const reader = request.body.getReader();
   const chunks = [];
   let total = 0;
@@ -64,8 +64,8 @@ async function readJson(request) {
   for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
   let body;
   try { body = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes)); }
-  catch { throw new Error("Request body must be valid UTF-8 JSON"); }
-  if (!body || typeof body !== "object" || Array.isArray(body)) throw new Error("JSON body must be an object");
+  catch { throw Object.assign(new Error("Request body must be valid UTF-8 JSON"), { status: 400 }); }
+  if (!body || typeof body !== "object" || Array.isArray(body)) throw Object.assign(new Error("JSON body must be an object"), { status: 400 });
   return body;
 }
 function validText(value, label, max = 128) {
