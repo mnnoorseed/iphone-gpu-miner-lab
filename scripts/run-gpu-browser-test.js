@@ -43,7 +43,9 @@ try {
   await v3Page.waitForFunction(() => window.__V3_GPU_TEST_RESULT__ !== undefined, null, { timeout: 45000 });
   const v3Result = await v3Page.evaluate(() => window.__V3_GPU_TEST_RESULT__);
   console.log("V3 GPU midstate self-test:", JSON.stringify(v3Result, null, 2));
-  assert.equal(v3Result.pass, true, "V3 midstate GPU engine failed the Bitcoin genesis vector or target-boundary checks");
+  assert.equal(v3Result.pass, true, "V3 midstate GPU engine failed the Bitcoin genesis vector, target-boundary checks, or expanded-batch validation");
+  assert.equal(v3Result.largeBatchSupported, true, "V3 GPU engine still enforces a fixed 65,536-nonce ceiling");
+  assert.ok(v3Result.largeBatchCount > 65536, "V3 expanded GPU batch did not exceed 65,536 nonces");
   assert.deepEqual(v3Errors, [], "V3 GPU self-test page raised browser runtime errors");
   await v3Page.close(); // Release V3 context before existing GPU lab/console tests.
 
