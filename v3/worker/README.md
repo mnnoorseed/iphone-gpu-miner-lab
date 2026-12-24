@@ -7,7 +7,7 @@ This Worker is isolated from the V1 and V2 deployments. It is not deployed by th
 - Owner-admin bearer authentication for provisioning and revoking V3 devices.
 - Per-device 256-bit credentials generated with Web Crypto; only SHA-256 credential hashes are stored in V3 D1. The raw credential is returned once at provisioning.
 - Device authentication uses the device ID header plus the bearer credential. Device identity and lease owner are derived from the authenticated D1 row; a device cannot choose another owner in its JSON body.
-- Device capability registration and a device-specific maximum nonce batch. There is no project-wide 65,536 nonce cap.
+- Device capability registration, per-device dispatch ceilings, measured-hashrate EMA persistence, thermal adjustment, and server-side adaptive lease sizing. There is no project-wide 65,536 nonce cap.
 - Server-side calls to the V3 Durable Object coordinator for persistent, disjoint leases. The coordinator secret is never returned to a device.
 - Admin-triggered Bitcoin Core work creation. The node must report `chain=main` and must not be in initial block download.
 - Server-side reconstruction and independent verification of a submitted nonce candidate, durable fleet-epoch invalidation before `submitblock`, and node-side final consensus validation.
@@ -51,7 +51,7 @@ Do not reuse the V2 D1 database, V2 Worker secrets, V2 coordinator token, or V2 
 ## Important limits / next work
 
 - The first Worker gateway uses an admin-triggered template refresh. A persistent long-poll template service, automatic stale-work refresh, and durable template lifecycle recovery are the next integration layer.
-- Device batch ceilings are registered by the device and enforced by the server. The V3 adaptive scheduler exists and is tested, but its measured-throughput/thermal profile persistence and scheduling decisions are not yet wired into this HTTP gateway.
+- Device capability and benchmark samples are device-reported, persisted in V3 D1, and used by the V3 adaptive scheduler to select lease duration/size and dispatch ceilings. Treat these measurements as scheduling hints, not proof of device performance; server-side rate limits and monitoring remain future hardening.
 - Device credential issuance is currently an admin operation; a user-facing invite/enrollment flow and credential rotation endpoint remain future work.
 - No actual D1 database, Worker secrets, Bitcoin Core endpoint, or payout address has been configured here. No deployment, live node request, candidate submission, or payout has occurred.
 - Bitcoin Core `submitblock` remains the final consensus authority. A GPU result or local candidate verification alone is not proof of a valid block.
