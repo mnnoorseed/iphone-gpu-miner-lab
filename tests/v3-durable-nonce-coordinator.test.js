@@ -428,3 +428,26 @@ test("validates and completes leases by direct index without scanning request hi
  assert.equal((await replay.json()).replayed,true);
  assert.equal(listCalls,0);
 });
+
+
+test("recovers active lease indexes after coordinator object reconstruction",async()=>{
+ const first=setup();
+ await first.request("/epoch/start",{workId:WORK,endExclusive:512});
+ const allocated=await first.request("/lease",{
+  workId:WORK,generation:1,batchSize:128,owner:"restart-device",
+  clientRequestId:"restart-index-0001"
+ });
+ const lease=(await allocated.json()).lease;
+ const restarted=setup(first.storage);
+ const validation=await restarted.request("/lease/validate",{
+  workId:WORK,generation:1,owner:lease.owner,leaseId:lease.leaseId
+ });
+ assert.equal((await validation.json()).valid,true);
+ const completion=await restarted.request("/lease/complete",{
+  workId:WORK,generation:1,owner:lease.owner,leaseId:lease.leaseId
+ });
+ assert.equal((await completion.json()).completed,true);
+ const status=(await (await restarted.request("/status",null,"GET")).json()).epoch;
+ assert.equal(status.activeLeaseCount,0);
+ assert.equal(status.completedLeaseCount,1);
+});
