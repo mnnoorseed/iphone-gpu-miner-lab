@@ -17,7 +17,7 @@ const template={height:840000,coinbasevalue:625000000,coinbaseFlags:"",defaultWi
 test("Mainnet Base58Check P2PKH and P2SH addresses decode to standard scripts",async()=>{
  const p2pkh=await decodeBitcoinAddress("1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa");
  assert.equal(p2pkh.type,"p2pkh");
- assert.equal(p2pkh.scriptPubKeyHex,"76a91462e907b15cbf27d5425399ebf6f0fb50ebb88f188ac");
+ assert.equal(p2pkh.scriptPubKeyHex,"76a91462e907b15cbf27d5425399ebf6f0fb50ebb88f1888ac");
  const p2sh=await decodeBitcoinAddress("3J98t1WpEZ73CNmQviecrnyiWrnqRhWNLy");
  assert.equal(p2sh.type,"p2sh");
  assert.match(p2sh.scriptPubKeyHex,/^a914[0-9a-f]{40}87$/);
@@ -42,6 +42,6 @@ test("Address decoder rejects wrong networks, mixed case and checksum corruption
 });
 test("Coinbase builder can use a validated central payout address",async()=>{
  const tx=await buildCoinbaseTransaction(template,{payoutAddress:"1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa"});
- assert.ok(tx.strippedHex.includes("76a91462e907b15cbf27d5425399ebf6f0fb50ebb88f188ac"));
+ assert.ok(tx.strippedHex.includes("76a91462e907b15cbf27d5425399ebf6f0fb50ebb88f1888ac"));
  await assert.rejects(()=>buildCoinbaseTransaction(template,{payoutAddress:"1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa",payoutScriptHex:"51"}),/exactly one/);
 });
