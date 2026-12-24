@@ -14,15 +14,17 @@ int main(void){
  0x6f,0xe2,0x8c,0x0a,0xb6,0xf1,0xb3,0x72,0xc1,0xa6,0xa2,0x46,0xae,0x63,0xf7,0x4f,
  0x93,0x1e,0x83,0x65,0xe1,0x5a,0x08,0x9c,0x68,0xd6,0x19,0x00,0x00,0x00,0x00,0x00
  };
- uint8_t actual[32],again[32];
- if(mini_miner_sha256d_header(prefix,0x7c2bac1dU,actual)!=0)return 2;
+ uint8_t actual[32],again[32];uint32_t midstate[8];
+ if(mini_miner_sha256d_midstate(prefix,midstate)!=0)return 2;
+ if(mini_miner_sha256d_header_with_midstate(midstate,prefix+64,0x7c2bac1dU,actual)!=0)return 3;
  if(memcmp(actual,expected,32)!=0){
   fprintf(stderr,"Genesis SHA256d mismatch: ");
   for(unsigned i=0;i<32;i++)fprintf(stderr,"%02x",actual[i]);
   fprintf(stderr,"\n");return 1;
  }
- if(mini_miner_sha256d_header(prefix,0x7c2bac1dU,again)!=0||memcmp(actual,again,32)!=0)return 3;
- if(mini_miner_sha256d_header(NULL,0,actual)!=-1)return 4;
+ if(mini_miner_sha256d_header(prefix,0x7c2bac1dU,again)!=0||memcmp(actual,again,32)!=0)return 4;
+ if(mini_miner_sha256d_header_with_midstate(midstate,prefix+64,0x7c2bac1dU,again)!=0||memcmp(actual,again,32)!=0)return 5;
+ if(mini_miner_sha256d_header(NULL,0,actual)!=-1)return 6;
  printf("native SHA256d Genesis vector passed; ARMv8 SHA-2 path=%s\n",
   mini_miner_sha256d_uses_arm_sha2()?"compiled":"not available on this host");
  return 0;
