@@ -1,7 +1,7 @@
 // Mini Miner V3 — strict Bitcoin Core getblocktemplate adapter.
 // It validates template metadata and constructs the canonical 76-byte header prefix.
 // Coinbase transaction construction and consensus validation are separate later stages.
-import {compactBitsToTargetHex,decodeHex,sha256dBytes,concatBytes} from "../../stratum-core.js";
+import {compactBitsToTargetHex,decodeHex,sha256dBytes,concatBytes,hashMeetsTarget} from "../../stratum-core.js";
 import {buildCoinbaseTransaction} from "./coinbase-transaction.js";
 import {getTransactionIdentifiers} from "./transaction-identifiers.js";
 
@@ -133,5 +133,18 @@ export async function assembleBlockCandidate(template,{
   headerHex:bytesHex(header),merkleRootHex:bytesHex(merkleRoot),coinbaseTxid,
   transactionCount:1+transactionBytes.length,nonce,target:template.target,bits:template.bits,
   blockHex:bytesHex(block),blockBytes:block.length
+ });
+}
+
+export async function verifyBlockCandidate(candidate){
+ if(!candidate||typeof candidate!=="object")throw new TypeError("Block candidate is required");
+ const header=decodeHex(candidate.headerHex,"candidate block header",80);
+ const target=requireHex(candidate.target,32,"candidate network target");
+ const digest=await sha256dBytes(header);
+ return Object.freeze({
+  meetsNetworkTarget:hashMeetsTarget(digest,target),
+  blockHash:bytesHex(reverseBytes(digest)),
+  target,
+  headerHex:bytesHex(header)
  });
 }
