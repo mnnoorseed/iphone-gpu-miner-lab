@@ -35,6 +35,8 @@ CREATE INDEX IF NOT EXISTS v3_work_templates_active
 
 CREATE TABLE IF NOT EXISTS v3_nonce_leases (
   lease_id TEXT PRIMARY KEY,
+  client_request_id TEXT NOT NULL,
+  plan_json TEXT NOT NULL,
   work_id TEXT NOT NULL,
   generation INTEGER NOT NULL,
   device_id TEXT NOT NULL REFERENCES v3_devices(device_id),
@@ -43,7 +45,8 @@ CREATE TABLE IF NOT EXISTS v3_nonce_leases (
   batch_size INTEGER NOT NULL,
   issued_at INTEGER NOT NULL,
   CHECK (start_nonce >= 0 AND end_exclusive > start_nonce AND end_exclusive <= 4294967296),
-  CHECK (batch_size = end_exclusive - start_nonce)
+  CHECK (batch_size = end_exclusive - start_nonce),
+  UNIQUE(device_id, work_id, generation, client_request_id)
 );
 
 CREATE INDEX IF NOT EXISTS v3_nonce_leases_device_work
