@@ -18,13 +18,14 @@
   ],
   "durable_objects": {
     "bindings": [
-      { "name": "NONCE_COORDINATOR", "class_name": "DurableNonceCoordinator" }
+      { "name": "NONCE_COORDINATOR", "class_name": "DurableNonceCoordinator" },
+      { "name": "TEMPLATE_SERVICE", "class_name": "V3TemplateService" }
     ]
   },
   "migrations": [
     {
       "tag": "v1",
-      "new_sqlite_classes": ["DurableNonceCoordinator"]
+      "new_sqlite_classes": ["DurableNonceCoordinator", "V3TemplateService"]
     }
   ],
   "vars": {
