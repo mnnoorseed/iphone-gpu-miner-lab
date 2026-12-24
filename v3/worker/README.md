@@ -13,7 +13,8 @@ This Worker is isolated from the V1 and V2 deployments. It is not deployed by th
 - Lease-abuse bounds: at most two outstanding leases per device in a work epoch, plus a 100-million-nonce server-side ceiling per lease. Completion or five-minute expiry releases the outstanding slot.
 - Admin-triggered Bitcoin Core work creation. The node must report `chain=main` and must not be in initial block download.
 - Server-side reconstruction and independent verification of a submitted nonce candidate, durable fleet-epoch invalidation before `submitblock`, and node-side final consensus validation.
-- Strict request-body size bounds, exact configured browser-origin checks, structured error logging, and Workers Logs/Traces configuration.
+- Strict request-body size bounds, exact configured browser-origin checks, per-device endpoint rate limits (work 120/min, profile 30/min, lease and completion 60/min, candidate submission 10/min), structured error logging, and Workers Logs/Traces configuration.
+- Template start, stop, and alarm lifecycle operations share a Durable Object serialization gate so a delayed template response cannot reactivate work after an administrator stops the watcher.
 
 ## Files
 
@@ -21,7 +22,7 @@ This Worker is isolated from the V1 and V2 deployments. It is not deployed by th
 - `template-service.js`: alarm-driven Durable Object that maintains Bitcoin Core long-poll template state, detects changed templates, publishes new work epochs, rolls exhausted nonce ranges with fresh coinbase extranonces, and invalidates active work when stopped or when the node leaves mainnet.
 - `../device/index.html` and `../device/client.js`: standalone Safari/WebGL2 device client. The credential is kept in page memory by default; optional browser storage is explicitly user-controlled.
 - `../admin/index.html` and `../admin/client.js`: separate owner console for device provisioning/revocation, template watcher control, and work status. The admin token is memory-only.
-- `schema.sql`: readable schema source.
+- `schema.sql`: readable schema source, including bounded per-device rate-limit counters.
 - `migrations/0001_v3_core.sql`: D1 migration.
 - `wrangler.jsonc`: isolated Worker configuration. Its D1 ID is deliberately a placeholder; create a new V3 D1 database and replace it before deployment.
 
