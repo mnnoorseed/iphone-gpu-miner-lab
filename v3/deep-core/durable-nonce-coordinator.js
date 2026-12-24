@@ -47,17 +47,19 @@ export class DurableNonceCoordinator{
    if(!current)return null;
    const now=Date.now();
    if(now-(current.lastLeaseSweepAt||0)>=30000){
-    const prefix="request:"+current.workId+":"+current.generation+":";
-    const requests=await tx.list({prefix});
+    current.activeLeases ||= {};
     let expiredLeaseCount=0;
-    for(const [key,record] of requests){
-     if(record.completedAt)continue;
-     if(now-(record.lease?.issuedAt||now)>MAX_LEASE_AGE_MS){
+    for(const [leaseId,active] of Object.entries(current.activeLeases)){
+     if(now-(active.issuedAt||now)<=MAX_LEASE_AGE_MS)continue;
+     const record=await tx.get(active.requestKey);
+     if(record&&!record.completedAt){
       record.completedAt=now;record.expiredAt=now;
+      await tx.put(active.requestKey,record);
       current.activeLeaseCountByOwner ||= {};
-      current.activeLeaseCountByOwner[record.owner]=Math.max(0,(current.activeLeaseCountByOwner[record.owner]||0)-1);
-      await tx.put(key,record);expiredLeaseCount++;
+      current.activeLeaseCountByOwner[active.owner]=Math.max(0,(current.activeLeaseCountByOwner[active.owner]||0)-1);
+      expiredLeaseCount++;
      }
+     delete current.activeLeases[leaseId];
     }
     current.activeLeaseCount=Math.max(0,(current.activeLeaseCount||0)-expiredLeaseCount);
     current.completedLeaseCount=(current.completedLeaseCount||0)+expiredLeaseCount;
@@ -86,7 +88,7 @@ export class DurableNonceCoordinator{
     const oldRequests=await tx.list({prefix:oldPrefix});
     for(const key of oldRequests.keys())await tx.delete(key);
    }
-   const epoch={workId:requestedWorkId,generation:(previous?.generation||0)+1,startNonce,endExclusive,nextNonce:startNonce,leaseRequestCount:0,activeLeaseCount:0,activeLeaseCountByOwner:{},allocatedNoncesByOwner:{},completedLeaseCount:0,expiredLeaseCount:0,lastLeaseSweepAt:0,active:true,createdAt:Date.now()};
+   const epoch={workId:requestedWorkId,generation:(previous?.generation||0)+1,startNonce,endExclusive,nextNonce:startNonce,leaseRequestCount:0,activeLeaseCount:0,activeLeaseCountByOwner:{},activeLeases:{},allocatedNoncesByOwner:{},completedLeaseCount:0,expiredLeaseCount:0,lastLeaseSweepAt:0,active:true,createdAt:Date.now()};
    await tx.put("epoch",epoch);
    return epoch;
   });
@@ -168,6 +170,8 @@ export class DurableNonceCoordinator{
    epoch.activeLeaseCount=(epoch.activeLeaseCount||0)+1;
    epoch.activeLeaseCountByOwner[owner]=(epoch.activeLeaseCountByOwner[owner]||0)+1;
    epoch.allocatedNoncesByOwner[owner]=(epoch.allocatedNoncesByOwner[owner]||0)+grantedBatchSize;
+   epoch.activeLeases ||= {};
+   epoch.activeLeases[lease.leaseId]={owner,issuedAt:lease.issuedAt,requestKey};
    await tx.put("epoch",epoch);
    await tx.put(requestKey,{clientRequestId,workId,generation,batchSize,owner,lease,completedAt:null});
    return lease;
@@ -196,6 +200,8 @@ export class DurableNonceCoordinator{
      record.completedAt=now;record.expiredAt=now;
      epoch.activeLeaseCountByOwner ||= {};
      epoch.activeLeaseCountByOwner[owner]=Math.max(0,(epoch.activeLeaseCountByOwner[owner]||0)-1);
+     epoch.activeLeases ||= {};
+     delete epoch.activeLeases[leaseId];
      await tx.put(key,record);
      epoch.activeLeaseCount=Math.max(0,(epoch.activeLeaseCount||0)-1);
      epoch.completedLeaseCount=(epoch.completedLeaseCount||0)+1;
@@ -230,6 +236,8 @@ export class DurableNonceCoordinator{
     record.completedAt=Date.now();
     epoch.activeLeaseCountByOwner ||= {};
     epoch.activeLeaseCountByOwner[owner]=Math.max(0,(epoch.activeLeaseCountByOwner[owner]||0)-1);
+    epoch.activeLeases ||= {};
+    delete epoch.activeLeases[leaseId];
     await tx.put(key,record);
     epoch.activeLeaseCount=Math.max(0,(epoch.activeLeaseCount||0)-1);
     epoch.completedLeaseCount=(epoch.completedLeaseCount||0)+1;
