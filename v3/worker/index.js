@@ -315,12 +315,30 @@ async function submitCandidate(request, env, device) {
   work.adoptLease(lease);
   const candidate = await work.buildCandidate(lease, nonce);
   if (!candidate.found) return fail("Nonce does not meet the Bitcoin network target", 422);
+  // Validate RPC configuration before fencing the fleet; after fencing, submitblock is one-shot.
+  const rpc = rpcClient(env);
   const fenced = await coordinatorRequest(env, "/epoch/invalidate", { workId, generation });
   if (!fenced.invalidated) return fail("Work epoch changed before submission; candidate was not submitted", 409);
   work.invalidate("candidate independently verified; fleet nonce leases fenced before submitblock");
   await env.DB.prepare("UPDATE v3_work_templates SET active = 0, invalidated_at = ? WHERE work_id = ? AND generation = ? AND active = 1")
     .bind(Date.now(), workId, generation).run();
-  const submission = await rpcClient(env).submitBlock(candidate.candidate.blockHex, template.workid ?? null);
+  let submission;
+  try {
+    submission = await rpc.submitBlock(candidate.candidate.blockHex, template.workid ?? null);
+  } catch (error) {
+    console.error(JSON.stringify({
+      message: "Bitcoin Core submitblock outcome is unknown; automatic retry prohibited",
+      workId, generation, blockHash: candidate.independent.blockHash,
+      error: error instanceof Error ? error.message : String(error)
+    }));
+    return json({
+      ok: false, submitted: true, accepted: null, outcome: "unknown",
+      retryAllowed: false,
+      message: "The submitblock request may have reached Bitcoin Core, but no definitive response was received. Check the node before any manual retry.",
+      blockHash: candidate.independent.blockHash,
+      verification: candidate.independent
+    }, 504);
+  }
   return json({
     ok: true,
     submitted: true,
