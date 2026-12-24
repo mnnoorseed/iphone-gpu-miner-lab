@@ -46,6 +46,7 @@ export function parseBitcoinCoreTemplate(input){
   if(!coinbasetxn.data.length||coinbasetxn.data.length%2||!HEX.test(coinbasetxn.data))throw new TypeError("coinbasetxn data must be non-empty hex");
  }
  if(coinbasevalue===null&&coinbasetxn===null)throw new TypeError("Template must provide coinbasevalue or coinbasetxn");
+ const workid=input.workid===undefined?null:(typeof input.workid==="string"&&input.workid.length?input.workid:(()=>{throw new TypeError("workid must be a non-empty string");})());
  const defaultWitnessCommitment=input.default_witness_commitment===undefined?null:String(input.default_witness_commitment).toLowerCase();
  if(defaultWitnessCommitment!==null&&(!defaultWitnessCommitment.length||defaultWitnessCommitment.length%2||!HEX.test(defaultWitnessCommitment)))throw new TypeError("default_witness_commitment must be hex");
  const coinbaseaux=input.coinbaseaux??{};
@@ -53,7 +54,7 @@ export function parseBitcoinCoreTemplate(input){
  if(coinbaseaux.flags!==undefined&&(!/^(?:[0-9a-f]{2})*$/i.test(coinbaseaux.flags)))throw new TypeError("coinbaseaux.flags must be hex bytes");
  return Object.freeze({
   version,height,curtime,mintime,previousblockhash,bits,target,transactions:Object.freeze(transactions),
-  rules:Object.freeze([...input.rules]),coinbasevalue,coinbasetxn,defaultWitnessCommitment,
+  rules:Object.freeze([...input.rules]),coinbasevalue,coinbasetxn,workid,defaultWitnessCommitment,
   coinbaseFlags:String(coinbaseaux.flags??"").toLowerCase()
  });
 }
