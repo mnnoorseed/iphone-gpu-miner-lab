@@ -149,11 +149,17 @@ export class V3TemplateService {
 
     if (url.pathname === "/stop") {
       const state = await this.ctx.storage.get("poller") || { running: false };
+      if (state.workId && Number.isSafeInteger(state.generation)) {
+        await coordinatorRequest(this.env, "/epoch/invalidate", { workId: state.workId, generation: state.generation });
+        await this.env.DB.prepare(
+          "UPDATE v3_work_templates SET active = 0, invalidated_at = ? WHERE work_id = ? AND generation = ? AND active = 1"
+        ).bind(Date.now(), state.workId, state.generation).run();
+      }
       state.running = false;
       state.stoppedAt = Date.now();
       await this.ctx.storage.put("poller", state);
       await this.ctx.storage.deleteAlarm();
-      return json({ ok: true, running: false });
+      return json({ ok: true, running: false, activeWorkInvalidated: true });
     }
 
     return json({ ok: true, state: await this.ctx.storage.get("poller") || { running: false } });
