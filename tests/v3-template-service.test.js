@@ -62,7 +62,7 @@ function fixture(initialEpoch = null) {
         if (path === "/status") return Response.json({ ok: true, epoch });
         if (path === "/epoch/start") {
           generation++;
-          epoch = { workId: body.workId, generation, active: true, nextNonce: 0, endExclusive: 0x100000000 };
+          epoch = { workId: body.workId, generation, active: true, nextNonce: 0, endExclusive: 0x100000000, activeLeaseCount: 0 };
           return Response.json({ ok: true, epoch });
         }
         if (path === "/epoch/invalidate") {
@@ -193,6 +193,13 @@ test("alarm publishes changed templates and rolls exhausted nonce epochs even wi
 
     const changedWorkId = changed.workId;
     getEpoch().nextNonce = getEpoch().endExclusive;
+    getEpoch().activeLeaseCount = 1;
+    await service.alarm();
+    const waiting = await storage.get("poller");
+    assert.equal(waiting.workId, changedWorkId);
+    assert.equal(coordinatorCalls.filter(call => call.path === "/epoch/start").length, 1);
+
+    getEpoch().activeLeaseCount = 0;
     await service.alarm();
     const rolled = await storage.get("poller");
     assert.notEqual(rolled.workId, changedWorkId);
