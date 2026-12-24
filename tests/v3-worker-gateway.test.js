@@ -154,6 +154,7 @@ function makeEnv(overrides = {}) {
         }
         if (path === "/lease/complete") return Response.json({ ok: true, completed: true, replayed: false, activeLeaseCount: 0 });
         if (path === "/lease/validate") return Response.json({ ok: true, valid: true, lease: { leaseId: body.leaseId } });
+        if (path === "/lease/claim-candidate") return Response.json({ ok: true, claimed: true, leaseId: body.leaseId });
         if (path === "/lease") {
           const grantedBatchSize = Math.min(body.batchSize, overrides.COORDINATOR_LEASE_CAP ?? body.batchSize);
           return Response.json({ ok: true, lease: {
@@ -488,7 +489,9 @@ test("server reconstructs, verifies and submits a full network-valid block candi
     assert.equal(rpcCall.request.method, "submitblock");
     assert.equal(rpcCall.request.params[0].length / 2, 285);
     assert.equal(rpcCall.authorization, "Basic " + btoa("test-user:test-password"));
-    assert.ok(coordinatorCalls.some(item => item.path === "/epoch/invalidate"));
+    assert.ok(coordinatorCalls.some(item => item.path === "/lease/claim-candidate"));
+    assert.equal(coordinatorCalls.some(item => item.path === "/epoch/invalidate"), false);
+    assert.equal(DB.leases.get("genesis-lease-0001").completed_at != null, true);
     assert.equal(DB.works.get(work.workId).active, 0);
   } finally {
     globalThis.fetch = originalFetch;
@@ -577,7 +580,7 @@ test("ambiguous submitblock transport failure is reported as unknown and is neve
     assert.equal(result.accepted, null);
     assert.equal(attempts, 1);
     assert.equal(DB.works.get(work.workId).active, 0);
-    assert.ok(coordinatorCalls.some(item => item.path === "/epoch/invalidate"));
+    assert.ok(coordinatorCalls.some(item => item.path === "/lease/claim-candidate"));
   } finally {
     globalThis.fetch = originalFetch;
   }
