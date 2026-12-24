@@ -467,7 +467,9 @@ test("atomically allows only one verified lease to claim candidate submission",a
  assert.equal(results.filter(result=>result.stale===true).length,1);
  const epoch=(await (await request("/status",null,"GET")).json()).epoch;
  assert.equal(epoch.active,false);
- assert.equal(epoch.activeLeaseCount,1);
+ assert.equal(epoch.activeLeaseCount,0);
+ assert.equal(epoch.invalidatedLeaseCount,1);
+ assert.equal(Object.keys(epoch.activeLeases).length,0);
 });
 
 test("atomic candidate claim rejects expired leases without fencing valid work",async()=>{
