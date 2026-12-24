@@ -4,7 +4,7 @@ import { DurableNonceCoordinator } from "../deep-core/durable-nonce-coordinator.
 import { BitcoinCoreRpcClient } from "../deep-core/bitcoin-core-rpc.js";
 import { BitcoinBlockWorkPackage } from "../deep-core/bitcoin-block-work-package.js";
 import { AdaptiveDeviceScheduler } from "../deep-core/adaptive-device-scheduler.js";
-import { V3TemplateService, templateFingerprint } from "./template-service.js";
+import { V3TemplateService } from "./template-service.js";
 
 const MAX_NONCE_SPACE = 0x100000000;
 const WORK_ID = /^[0-9a-f]{64}$/i;
@@ -182,57 +182,12 @@ async function templateServiceRequest(env, path, body = null, method = "POST") {
 }
 async function startWork(request, env) {
   if (!await secretMatches(request, env.V3_ADMIN_TOKEN)) return fail("Unauthorized", 401);
-  if (!env.V3_PAYOUT_ADDRESS) return fail("V3_PAYOUT_ADDRESS must be configured before creating block work", 503);
-  const rpc = rpcClient(env);
-  const chainInfo = await rpc.call("getblockchaininfo");
-  if (chainInfo?.chain !== "main") return fail("Configured Bitcoin Core node is not on Bitcoin mainnet", 409);
-  if (chainInfo.initialblockdownload === true) return fail("Bitcoin Core is still in initial block download; refusing to start work", 503);
-  const { raw, template } = await rpc.getBlockTemplate({ rules: ["segwit"] });
-  const fingerprint = await templateFingerprint(template);
-  const coinbaseOptions = { payoutAddress: env.V3_PAYOUT_ADDRESS, extranonce2Hex: randomHex(8) };
-  const work = await BitcoinBlockWorkPackage.create(template, coinbaseOptions);
-  const started = await coordinatorRequest(env, "/epoch/start", { workId: work.workId });
-  const epoch = started.epoch;
-  if (!epoch || epoch.workId !== work.workId || epoch.active !== true || !Number.isSafeInteger(epoch.generation)) {
-    throw new Error("Coordinator returned an invalid work epoch");
-  }
-  await env.DB.prepare("UPDATE v3_work_templates SET active = 0, invalidated_at = ? WHERE active = 1")
-    .bind(Date.now()).run();
-  await env.DB.prepare(
-    "INSERT OR REPLACE INTO v3_work_templates (work_id, generation, fingerprint, longpollid, template_json, coinbase_options_json, active, created_at, invalidated_at) VALUES (?, ?, ?, ?, ?, ?, 1, ?, NULL)"
-  ).bind(work.workId, epoch.generation, fingerprint, raw.longpollid ?? null, JSON.stringify(template), JSON.stringify(coinbaseOptions), Date.now()).run();
-  await env.DB.prepare(
-    "DELETE FROM v3_nonce_leases WHERE work_id IN (SELECT work_id FROM v3_work_templates WHERE active = 0)"
-  ).run();
-  await env.DB.prepare(
-    "DELETE FROM v3_work_templates WHERE active = 0 AND work_id NOT IN (SELECT work_id FROM v3_work_templates ORDER BY created_at DESC LIMIT 20)"
-  ).run();
-  let templateWatcher = { running: false };
   try {
-    templateWatcher = await templateServiceRequest(env, "/watch", {
-      workId: work.workId, generation: epoch.generation,
-      fingerprint, longpollid: raw.longpollid ?? null
-    });
+    return json(await templateServiceRequest(env, "/start"));
   } catch (error) {
-    console.error(JSON.stringify({
-      message: "V3 work is active but automatic template watching could not start",
-      workId: work.workId, error: error instanceof Error ? error.message : String(error)
-    }));
-    templateWatcher = { running: false, error: error instanceof Error ? error.message : String(error) };
+    return fail(error instanceof Error ? error.message : "Template service failed",
+      Number.isInteger(error?.status) ? error.status : 500);
   }
-  return json({
-    ok: true,
-    work: {
-      workId: work.workId,
-      generation: epoch.generation,
-      height: template.height,
-      bits: template.bits,
-      target: template.target,
-      headerPrefix: work.headerPrefixHex,
-      active: true
-    },
-    templateWatcher
-  });
 }
 async function stopWork(request, env) {
   if (!await secretMatches(request, env.V3_ADMIN_TOKEN)) return fail("Unauthorized", 401);
