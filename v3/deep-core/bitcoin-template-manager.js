@@ -37,14 +37,23 @@ export class BitcoinTemplateManager {
     this.stopped = true;
     this.loopPromise = null;
     this.stopGeneration = 0;
+    this.requestControllers = new Set();
   }
 
   async refresh() {
     const stopGeneration = this.stopGeneration;
-    const response = await this.rpcClient.getBlockTemplate({
-      rules: ["segwit"],
-      ...(this.longpollid ? { longpollid: this.longpollid } : {})
-    });
+    const requestController = new AbortController();
+    this.requestControllers.add(requestController);
+    let response;
+    try {
+      response = await this.rpcClient.getBlockTemplate({
+        rules: ["segwit"],
+        ...(this.longpollid ? { longpollid: this.longpollid } : {}),
+        signal: requestController.signal
+      });
+    } finally {
+      this.requestControllers.delete(requestController);
+    }
     if (stopGeneration !== this.stopGeneration) return Object.freeze({ changed: false, stopped: true, workId: null });
     if (!response || !response.template || typeof response.template !== "object") {
       throw new Error("Bitcoin Core returned no validated block template");
@@ -106,6 +115,7 @@ export class BitcoinTemplateManager {
       try {
         await this.refresh();
       } catch (error) {
+        if (this.stopped) break;
         if (this.onError) {
           try { await this.onError(error); } catch { /* Error reporting must not stop template polling. */ }
         }
@@ -120,6 +130,8 @@ export class BitcoinTemplateManager {
   stop(reason = "template manager stopped") {
     this.stopGeneration++;
     this.stopped = true;
+    for (const controller of this.requestControllers) controller.abort(new Error(reason));
+    this.requestControllers.clear();
     if (this.currentWork) this.currentWork.invalidate(reason);
     this.currentWork = null;
     this.currentTemplate = null;
