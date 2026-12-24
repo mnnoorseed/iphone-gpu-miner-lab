@@ -18,7 +18,7 @@ class FakeD1 {
         if (sql.includes("FROM v3_devices") && sql.includes("last_seen_at")) {
           return { results: [...db.devices.values()].filter(row => row.status === "active" &&
             Number.isFinite(row.ema_hps) && row.ema_hps > 0 &&
-            Number.isFinite(row.last_seen_at) && row.last_seen_at >= a[0]).map(row => ({ ...row })) };
+            Number.isFinite(row.last_lease_at) && row.last_lease_at >= a[0]).map(row => ({ ...row })) };
         }
         return { results: [] };
       },
@@ -309,7 +309,10 @@ test("sends only recently active benchmarked devices into the weighted fleet sch
       body: { maxBatchSize: 65536, backend: "webgl2", benchmark: { hashes, elapsedMs: 1000 } }
     });
   }
-  DB.devices.get(stale.device.deviceId).last_seen_at = Date.now() - 120000;
+  DB.devices.get(a.device.deviceId).last_lease_at = Date.now();
+  DB.devices.get(b.device.deviceId).last_lease_at = Date.now();
+  DB.devices.get(inflated.device.deviceId).last_lease_at = Date.now();
+  DB.devices.get(stale.device.deviceId).last_lease_at = Date.now() - 120000;
   const workId = "f".repeat(64);
   DB.works.set(workId, { work_id: workId, generation: 6, active: 1 });
   const response = await call(env, "/api/v3/device/lease", {
