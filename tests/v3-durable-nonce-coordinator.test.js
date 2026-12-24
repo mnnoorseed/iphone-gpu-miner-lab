@@ -204,6 +204,42 @@ test("bounds outstanding leases per device without reserving unused fleet quotas
 
 
 
+
+test("caps each device at its weighted epoch quota and reallocates stale fleet share", async () => {
+ const {request}=setup();
+ await request("/epoch/start",{workId:WORK,endExclusive:1000});
+ const fullFleet=[{owner:"device-a",weight:1},{owner:"device-b",weight:1}];
+ const first=(await (await request("/lease",{
+  workId:WORK,generation:1,batchSize:800,owner:"device-a",
+  clientRequestId:"quota-a-first",fleet:fullFleet
+ })).json()).lease;
+ assert.equal(first.batchSize,500);
+ const aOverQuota=await request("/lease",{
+  workId:WORK,generation:1,batchSize:100,owner:"device-a",
+  clientRequestId:"quota-a-over",fleet:fullFleet
+ });
+ assert.equal(aOverQuota.status,409);
+ const b=(await (await request("/lease",{
+  workId:WORK,generation:1,batchSize:800,owner:"device-b",
+  clientRequestId:"quota-b-first",fleet:fullFleet
+ })).json()).lease;
+ assert.equal(b.batchSize,500);
+ assert.equal(first.endExclusive,b.startNonce);
+ const nextWork="d".repeat(64);
+ await request("/epoch/start",{workId:nextWork,endExclusive:1000});
+ const firstA=(await (await request("/lease",{
+  workId:nextWork,generation:2,batchSize:800,owner:"device-a",
+  clientRequestId:"offline-a-first",fleet:fullFleet
+ })).json()).lease;
+ assert.equal(firstA.batchSize,500);
+ const aAfterBOffline=(await request("/lease",{
+  workId:nextWork,generation:2,batchSize:800,owner:"device-a",
+  clientRequestId:"offline-a-second",fleet:[{owner:"device-a",weight:1}]
+ }));
+ assert.equal(aAfterBOffline.status,200);
+ assert.equal((await aAfterBOffline.json()).lease.batchSize,500);
+});
+
 test("schedules equal-weight devices in weighted round-robin lease order", async () => {
  const {request}=setup();
  await request("/epoch/start",{workId:WORK,endExclusive:4096});
