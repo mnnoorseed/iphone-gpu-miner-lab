@@ -398,9 +398,11 @@ async function submitCandidate(request, env, device) {
   if (!candidate.found) return fail("Nonce does not meet the Bitcoin network target", 422);
   // Validate RPC configuration before fencing the fleet; after fencing, submitblock is one-shot.
   const rpc = rpcClient(env);
-  const fenced = await coordinatorRequest(env, "/epoch/invalidate", { workId, generation });
-  if (!fenced.invalidated) return fail("Work epoch changed before submission; candidate was not submitted", 409);
-  work.invalidate("candidate independently verified; fleet nonce leases fenced before submitblock");
+  const claim = await coordinatorRequest(env, "/lease/claim-candidate", {
+    workId, generation, owner: device.device_id, leaseId
+  });
+  if (claim.claimed !== true) return fail("Candidate lease expired, completed, or lost the atomic fleet claim; candidate was not submitted", 409);
+  work.invalidate("candidate independently verified; coordinator atomically claimed the lease and fenced the fleet before submitblock");
   await env.DB.prepare("UPDATE v3_work_templates SET active = 0, invalidated_at = ? WHERE work_id = ? AND generation = ? AND active = 1")
     .bind(Date.now(), workId, generation).run();
   let submission;
