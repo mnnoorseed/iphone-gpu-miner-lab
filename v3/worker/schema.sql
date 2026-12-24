@@ -12,7 +12,8 @@ CREATE TABLE IF NOT EXISTS v3_devices (
   ema_hps REAL,
   thermal_state TEXT NOT NULL DEFAULT 'unknown' CHECK (thermal_state IN ('unknown', 'nominal', 'fair', 'serious', 'critical')),
   created_at INTEGER NOT NULL,
-  last_seen_at INTEGER
+  last_seen_at INTEGER,
+  last_lease_at INTEGER
 );
 
 CREATE INDEX IF NOT EXISTS v3_devices_owner_status
