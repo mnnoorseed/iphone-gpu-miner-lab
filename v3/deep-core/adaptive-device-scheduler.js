@@ -20,6 +20,10 @@ function safePositiveInteger(value, label) {
   if (!Number.isSafeInteger(value) || value < 1) throw new RangeError(label + " must be a positive safe integer");
   return value;
 }
+function safeNonNegativeInteger(value, label) {
+  if (!Number.isSafeInteger(value) || value < 0) throw new RangeError(label + " must be a non-negative safe integer");
+  return value;
+}
 function clamp(value, min, max) { return Math.max(min, Math.min(max, value)); }
 
 export class AdaptiveDeviceScheduler {
@@ -84,7 +88,8 @@ export class AdaptiveDeviceScheduler {
   planDispatch(deviceId, remainingNonces = MAX_NONCE_SPACE) {
     const p = this.devices.get(deviceId);
     if (!p) throw new Error("Unknown device");
-    safePositiveInteger(remainingNonces, "remainingNonces");
+    safeNonNegativeInteger(remainingNonces, "remainingNonces");
+    if (remainingNonces === 0) return Object.freeze({ deviceId, backend: p.backend, batchSize: 0, targetDispatchMs: this.options.targetDispatchMs, estimatedDispatchMs: 0, measuredHps: p.measuredHps, sustainableHps: p.emaHps, thermalState: p.thermalState });
     const ceiling = Math.min(p.maxBatchSize, this.options.maxDispatchNonces, remainingNonces);
     const estimated = p.emaHps === null
       ? Math.min(ceiling, p.maxBatchSize)
@@ -103,7 +108,8 @@ export class AdaptiveDeviceScheduler {
   planLease(deviceId, remainingNonces = MAX_NONCE_SPACE) {
     const p = this.devices.get(deviceId);
     if (!p) throw new Error("Unknown device");
-    safePositiveInteger(remainingNonces, "remainingNonces");
+    safeNonNegativeInteger(remainingNonces, "remainingNonces");
+    if (remainingNonces === 0) return Object.freeze({ deviceId, batchSize: 0, reason: "nonce-space-exhausted" });
     if (!p.enabled) return Object.freeze({ deviceId, batchSize: 0, reason: "device-disabled" });
     const dispatch = this.planDispatch(deviceId, remainingNonces);
     const projected = p.emaHps === null
@@ -120,7 +126,8 @@ export class AdaptiveDeviceScheduler {
   }
 
   planFleet(remainingNonces = MAX_NONCE_SPACE) {
-    safePositiveInteger(remainingNonces, "remainingNonces");
+    safeNonNegativeInteger(remainingNonces, "remainingNonces");
+    if (remainingNonces === 0) return Object.freeze([]);
     const active = [...this.devices.values()].filter(p => p.enabled);
     const totalHps = active.reduce((sum, p) => sum + (p.emaHps ?? 0), 0);
     return Object.freeze(active.map(p => {
