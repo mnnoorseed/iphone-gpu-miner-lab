@@ -402,6 +402,9 @@ async function submitCandidate(request, env, device) {
     workId, generation, owner: device.device_id, leaseId
   });
   if (claim.claimed !== true) return fail("Candidate lease expired, completed, or lost the atomic fleet claim; candidate was not submitted", 409);
+  await env.DB.prepare(
+    "UPDATE v3_nonce_leases SET completed_at = ? WHERE lease_id = ? AND device_id = ? AND completed_at IS NULL"
+  ).bind(Date.now(), leaseId, device.device_id).run();
   work.invalidate("candidate independently verified; coordinator atomically claimed the lease and fenced the fleet before submitblock");
   await env.DB.prepare("UPDATE v3_work_templates SET active = 0, invalidated_at = ? WHERE work_id = ? AND generation = ? AND active = 1")
     .bind(Date.now(), workId, generation).run();
