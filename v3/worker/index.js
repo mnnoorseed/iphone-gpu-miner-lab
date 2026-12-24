@@ -175,6 +175,12 @@ async function startWork(request, env) {
   await env.DB.prepare(
     "INSERT OR REPLACE INTO v3_work_templates (work_id, generation, template_json, coinbase_options_json, active, created_at, invalidated_at) VALUES (?, ?, ?, ?, 1, ?, NULL)"
   ).bind(work.workId, epoch.generation, JSON.stringify(template), JSON.stringify(coinbaseOptions), Date.now()).run();
+  await env.DB.prepare(
+    "DELETE FROM v3_nonce_leases WHERE work_id IN (SELECT work_id FROM v3_work_templates WHERE active = 0)"
+  ).run();
+  await env.DB.prepare(
+    "DELETE FROM v3_work_templates WHERE active = 0 AND work_id NOT IN (SELECT work_id FROM v3_work_templates ORDER BY created_at DESC LIMIT 20)"
+  ).run();
   return json({
     ok: true,
     work: {
@@ -267,7 +273,7 @@ async function leaseForDevice(request, env, device) {
     throw new Error("Coordinator returned a malformed or mismatched nonce lease");
   }
   await env.DB.prepare(
-    "INSERT INTO v3_nonce_leases (lease_id, work_id, generation, device_id, start_nonce, end_exclusive, batch_size, issued_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
+    "INSERT OR IGNORE INTO v3_nonce_leases (lease_id, work_id, generation, device_id, start_nonce, end_exclusive, batch_size, issued_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
   ).bind(lease.leaseId, workId, generation, device.device_id, lease.startNonce, lease.endExclusive, plan.batchSize, lease.issuedAt).run();
   return json({ ok: true, lease, plan });
 }
