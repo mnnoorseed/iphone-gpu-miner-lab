@@ -15,10 +15,14 @@ export class BitcoinTemplateManager {
     this.nextCoinbaseOptions = nextCoinbaseOptions ?? (options => {
       const current = String(options.extranonce2Hex ?? "").toLowerCase();
       if (current && (!/^(?:[0-9a-f]{2})+$/.test(current) || current.length > 64)) throw new TypeError("extranonce2Hex must be at most 32 bytes of hex");
-      const width = current.length || 8;
-      const value = BigInt("0x" + (current || "00000000")) + 1n;
+      let width = current.length || 8;
+      let value = BigInt("0x" + (current || "00000000")) + 1n;
       const max = (1n << BigInt(width * 4)) - 1n;
-      if (value > max) throw new RangeError("Coinbase extranonce2 space exhausted; increase its configured width or change template");
+      if (value > max) {
+        if (width >= 64) throw new RangeError("Coinbase extranonce2 reached its 32-byte limit; change the template or coinbase script layout");
+        width += 2;
+        value = 1n;
+      }
       return { ...options, extranonce2Hex: value.toString(16).padStart(width, "0") };
     });
     if (typeof this.nextCoinbaseOptions !== "function") throw new TypeError("nextCoinbaseOptions must be a function");
