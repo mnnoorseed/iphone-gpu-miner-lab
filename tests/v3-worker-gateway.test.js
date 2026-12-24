@@ -13,6 +13,15 @@ class FakeD1 {
     return {
       args: [],
       bind(...args) { this.args = args; return this; },
+      async all() {
+        const a = this.args;
+        if (sql.includes("FROM v3_devices") && sql.includes("last_seen_at")) {
+          return { results: [...db.devices.values()].filter(row => row.status === "active" &&
+            Number.isFinite(row.ema_hps) && row.ema_hps > 0 &&
+            Number.isFinite(row.last_seen_at) && row.last_seen_at >= a[0]).map(row => ({ ...row })) };
+        }
+        return { results: [] };
+      },
       async first() {
         const a = this.args;
         if (sql.includes("FROM v3_devices WHERE device_id")) return db.devices.get(a[0]) ?? null;
