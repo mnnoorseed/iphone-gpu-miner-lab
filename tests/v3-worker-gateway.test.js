@@ -39,7 +39,7 @@ class FakeD1 {
           return { meta: { changes: 1 } };
         }
         if (sql.includes("UPDATE v3_devices SET status")) {
-          const row = db.devices.get(a[1]); if (row) row.status = "revoked";
+          const row = db.devices.get(a[0]); if (row) row.status = "revoked";
           return { meta: { changes: row ? 1 : 0 } };
         }
         if (sql.includes("UPDATE v3_devices SET last_seen_at")) {
