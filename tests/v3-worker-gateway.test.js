@@ -206,6 +206,35 @@ test("device identity comes from authenticated credential, not a body-supplied o
   assert.equal(coordinatorCalls.filter(call => call.path === "/lease").length, 1);
 });
 
+
+test("server caps lease size even when a device reports an implausibly high benchmark", async () => {
+  const { env, DB } = makeEnv();
+  const created = await (await call(env, "/api/v3/admin/devices", {
+    method: "POST", token: ADMIN, body: { ownerId: "owner-benchmark-cap" }
+  })).json();
+  const deviceId = created.device.deviceId;
+  const credential = created.credential;
+  const profile = await call(env, "/api/v3/device/profile", {
+    method: "POST", token: credential, deviceId,
+    body: {
+      maxBatchSize: 0x100000000,
+      backend: "webgl2",
+      benchmark: { hashes: 1000000000000, elapsedMs: 1000 }
+    }
+  });
+  assert.equal(profile.status, 200);
+  const workId = "e".repeat(64);
+  DB.works.set(workId, { work_id: workId, generation: 5, active: 1 });
+  const response = await call(env, "/api/v3/device/lease", {
+    method: "POST", token: credential, deviceId,
+    body: { workId, generation: 5, clientRequestId: "benchmark-cap-0001" }
+  });
+  assert.equal(response.status, 200);
+  const result = await response.json();
+  assert.equal(result.lease.batchSize, 100000000);
+  assert.equal(result.plan.batchSize, 100000000);
+});
+
 test("device profile ceiling and revoked credentials are enforced", async () => {
   const { env, DB } = makeEnv();
   const created = await (await call(env, "/api/v3/admin/devices", { method: "POST", token: ADMIN, body: { ownerId: "owner-1" } })).json();
