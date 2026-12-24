@@ -233,6 +233,16 @@ async function leaseForDevice(request, env, device) {
     "SELECT work_id, generation FROM v3_work_templates WHERE work_id = ? AND generation = ? AND active = 1 LIMIT 1"
   ).bind(workId, generation).first();
   if (!work) return fail("Work epoch is not active", 409);
+  const prior = await env.DB.prepare(
+    "SELECT lease_id, work_id, generation, device_id, start_nonce, end_exclusive, batch_size, issued_at, plan_json FROM v3_nonce_leases WHERE device_id = ? AND work_id = ? AND generation = ? AND client_request_id = ? LIMIT 1"
+  ).bind(device.device_id, workId, generation, clientRequestId).first();
+  if (prior) {
+    return json({ ok: true, replayed: true, lease: {
+      leaseId: prior.lease_id, workId: prior.work_id, generation: prior.generation,
+      owner: prior.device_id, startNonce: prior.start_nonce, endExclusive: prior.end_exclusive,
+      batchSize: prior.batch_size, issuedAt: prior.issued_at
+    }, plan: JSON.parse(prior.plan_json) });
+  }
   const coordinatorStatus = await coordinatorRequest(env, "/status", null, "GET");
   const epoch = coordinatorStatus.epoch;
   if (!epoch || epoch.active !== true || epoch.workId !== workId || epoch.generation !== generation) {
@@ -273,8 +283,8 @@ async function leaseForDevice(request, env, device) {
     throw new Error("Coordinator returned a malformed or mismatched nonce lease");
   }
   await env.DB.prepare(
-    "INSERT OR IGNORE INTO v3_nonce_leases (lease_id, work_id, generation, device_id, start_nonce, end_exclusive, batch_size, issued_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
-  ).bind(lease.leaseId, workId, generation, device.device_id, lease.startNonce, lease.endExclusive, plan.batchSize, lease.issuedAt).run();
+    "INSERT OR IGNORE INTO v3_nonce_leases (lease_id, client_request_id, plan_json, work_id, generation, device_id, start_nonce, end_exclusive, batch_size, issued_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
+  ).bind(lease.leaseId, clientRequestId, JSON.stringify(plan), workId, generation, device.device_id, lease.startNonce, lease.endExclusive, plan.batchSize, lease.issuedAt).run();
   return json({ ok: true, lease, plan });
 }
 async function submitCandidate(request, env, device) {
