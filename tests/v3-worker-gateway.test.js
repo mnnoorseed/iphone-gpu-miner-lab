@@ -16,6 +16,9 @@ class FakeD1 {
       async first() {
         const a = this.args;
         if (sql.includes("FROM v3_devices WHERE device_id")) return db.devices.get(a[0]) ?? null;
+        if (sql.includes("FROM v3_work_templates WHERE active = 1")) {
+          return [...db.works.values()].find(row => row.active === 1) ?? null;
+        }
         if (sql.includes("FROM v3_work_templates WHERE work_id")) {
           const row = db.works.get(a[0]);
           return row && row.generation === a[1] && row.active === 1 ? { work_id: row.work_id, generation: row.generation } : null;
@@ -411,4 +414,26 @@ test("ambiguous submitblock transport failure is reported as unknown and is neve
   } finally {
     globalThis.fetch = originalFetch;
   }
+});
+
+test("authenticated device retrieves only the active coordinator-backed work header", async () => {
+  const { env, DB } = makeEnv();
+  const created = await (await call(env, "/api/v3/admin/devices", {
+    method: "POST", token: ADMIN, body: { ownerId: "owner-work-read" }
+  })).json();
+  const work = await BitcoinBlockWorkPackage.create(GENESIS_TEMPLATE, {});
+  DB.works.set(work.workId, {
+    work_id: work.workId, generation: 1, active: 1,
+    template_json: JSON.stringify(GENESIS_TEMPLATE), coinbase_options_json: "{}"
+  });
+  const response = await call(env, "/api/v3/device/work", {
+    method: "GET", token: created.credential, deviceId: created.device.deviceId
+  });
+  assert.equal(response.status, 200);
+  const payload = await response.json();
+  assert.equal(payload.work.workId, work.workId);
+  assert.equal(payload.work.generation, 1);
+  assert.equal(payload.work.headerPrefix, work.headerPrefixHex);
+  assert.equal(payload.work.target, GENESIS_TEMPLATE.target);
+  assert.equal(payload.work.remainingNonces, 0x100000000);
 });
