@@ -7,7 +7,7 @@ const ADMIN = "v3-admin-test-token-0123456789abcdef";
 const ORIGIN = "https://mnnoorseed.github.io";
 
 class FakeD1 {
-  constructor() { this.devices = new Map(); this.works = new Map(); this.leases = new Map(); }
+  constructor() { this.devices = new Map(); this.works = new Map(); this.leases = new Map(); this.rateLimits = new Map(); }
   prepare(sql) {
     const db = this;
     return {
@@ -24,6 +24,15 @@ class FakeD1 {
       },
       async first() {
         const a = this.args;
+        if (sql.includes("INSERT INTO v3_device_rate_limits")) {
+          const key = a[0] + ":" + a[1];
+          const current = db.rateLimits.get(key);
+          const row = !current || a[2] > current.window_start
+            ? { device_id: a[0], route: a[1], window_start: a[2], request_count: 1 }
+            : { ...current, request_count: current.request_count + 1 };
+          db.rateLimits.set(key, row);
+          return { ...row };
+        }
         if (sql.includes("FROM v3_devices WHERE device_id")) return db.devices.get(a[0]) ?? null;
         if (sql.includes("FROM v3_work_templates WHERE active = 1")) {
           return [...db.works.values()].find(row => row.active === 1) ?? null;
@@ -338,6 +347,30 @@ test("device profile ceiling and revoked credentials are enforced", async () => 
     maxBatchSize: 1024, backend: "webgl2"
   } });
   assert.equal(afterRevoke.status, 401);
+});
+
+
+test("device endpoints enforce independent per-route request limits", async () => {
+  const { env, DB } = makeEnv();
+  const created = await (await call(env, "/api/v3/admin/devices", {
+    method: "POST", token: ADMIN, body: { ownerId: "owner-rate-limit" }
+  })).json();
+  const deviceId = created.device.deviceId;
+  let last;
+  for (let i = 0; i < 121; i++) {
+    last = await call(env, "/api/v3/device/work", {
+      method: "GET", token: created.credential, deviceId
+    });
+    if (i < 120) assert.equal(last.status, 200);
+  }
+  assert.equal(last.status, 429);
+  assert.ok(Number(last.headers.get("retry-after")) >= 1);
+  assert.equal(DB.rateLimits.get(deviceId + ":work").request_count, 121);
+  const profile = await call(env, "/api/v3/device/profile", {
+    method: "POST", token: created.credential, deviceId,
+    body: { maxBatchSize: 1024, backend: "webgl2" }
+  });
+  assert.equal(profile.status, 200);
 });
 
 test("origin policy rejects foreign browser origins", async () => {
