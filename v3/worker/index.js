@@ -166,7 +166,7 @@ async function startWork(request, env) {
   if (chainInfo?.chain !== "main") return fail("Configured Bitcoin Core node is not on Bitcoin mainnet", 409);
   if (chainInfo.initialblockdownload === true) return fail("Bitcoin Core is still in initial block download; refusing to start work", 503);
   const { template } = await rpc.getBlockTemplate({ rules: ["segwit"] });
-  const coinbaseOptions = { payoutAddress: env.V3_PAYOUT_ADDRESS };
+  const coinbaseOptions = { payoutAddress: env.V3_PAYOUT_ADDRESS, extranonce2Hex: randomHex(8) };
   const work = await BitcoinBlockWorkPackage.create(template, coinbaseOptions);
   const started = await coordinatorRequest(env, "/epoch/start", { workId: work.workId });
   const epoch = started.epoch;
