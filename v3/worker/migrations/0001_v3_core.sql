@@ -11,6 +11,7 @@ CREATE TABLE IF NOT EXISTS v3_devices (
   backend TEXT NOT NULL DEFAULT 'webgl2' CHECK (backend IN ('webgl2', 'native-arm64', 'cpu')),
   hardware_concurrency INTEGER,
   measured_hps REAL,
+  ema_hps REAL,
   thermal_state TEXT NOT NULL DEFAULT 'unknown' CHECK (thermal_state IN ('unknown', 'nominal', 'fair', 'serious', 'critical')),
   created_at INTEGER NOT NULL,
   last_seen_at INTEGER
