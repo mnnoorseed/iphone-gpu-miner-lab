@@ -1,6 +1,7 @@
 // Cloudflare Durable Object coordinator for restart-safe, fleet-wide nonce leases.
 // The caller must authenticate at the Worker boundary; this class also checks a bearer token.
-const MAX_NONCE=0x100000000;\nconst MAX_LEASE_REQUESTS_PER_EPOCH=10000;
+const MAX_NONCE=0x100000000;
+const MAX_LEASE_REQUESTS_PER_EPOCH=10000;
 const hex64=/^[0-9a-f]{64}$/i;
 function json(data,status=200){return new Response(JSON.stringify(data),{status,headers:{"content-type":"application/json","cache-control":"no-store"}});}
 function bad(message,status=400){return json({ok:false,error:message},status);}
