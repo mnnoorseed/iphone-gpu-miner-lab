@@ -68,3 +68,22 @@ test("rejects invalid RPC responses and invalid work-package factories", async (
   });
   await assert.rejects(bad.refresh(), /invalid work package/);
 });
+
+test("does not publish a template returned after the manager is stopped", async () => {
+  let resolveTemplate;
+  const created = [];
+  const manager = new BitcoinTemplateManager({
+    rpcClient: { getBlockTemplate: () => new Promise(resolve => { resolveTemplate = resolve; }) },
+    createWorkPackage: async template => {
+      const work = fakeWork(template.workId);
+      created.push(work);
+      return work;
+    }
+  });
+  const running = manager.start();
+  manager.stop("shutdown during long poll");
+  resolveTemplate({ raw: { longpollid: "late" }, template: { workId: "late-header" } });
+  await running;
+  assert.equal(created.length, 0);
+  assert.equal(manager.snapshot().workId, null);
+});
