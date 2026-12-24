@@ -17,8 +17,10 @@ export class V3WorkOrchestrator {
     this.submitting = false;
     this.previousOnWork = templateManager.onWork;
     templateManager.onWork = async (work, template, previousWork) => {
+      let activatedEpoch = null;
       try {
         const epoch = await this.coordinatorClient.startEpoch({ workId: work.workId });
+        activatedEpoch = epoch;
         if (!Number.isSafeInteger(epoch?.generation) || epoch.workId !== work.workId || epoch.active !== true) {
           throw new Error("Coordinator returned an invalid or inactive work epoch");
         }
@@ -27,6 +29,9 @@ export class V3WorkOrchestrator {
         if (this.previousOnWork) await this.previousOnWork(work, template, previousWork);
         if (this.onWork) await this.onWork(work, template, previousWork, epoch);
       } catch (error) {
+        if (activatedEpoch?.workId === work.workId && Number.isSafeInteger(activatedEpoch.generation)) {
+          try { await this.coordinatorClient.invalidateEpoch({ workId: work.workId, generation: activatedEpoch.generation }); } catch { /* Fail closed locally if coordinator cleanup also fails. */ }
+        }
         work.invalidate("coordinator failed to activate this work epoch");
         if (this.templateManager.currentWork === work) {
           this.templateManager.currentWork = null;
@@ -80,6 +85,7 @@ export class V3WorkOrchestrator {
     const work = this.currentWork;
     const generation = this.generation;
     if (!work || !Number.isSafeInteger(generation)) throw new Error("No active V3 work epoch");
+    if (!rpcClient || typeof rpcClient.submitBlock !== "function") throw new TypeError("Bitcoin Core RPC client is required");
     if (this.submitting) throw new Error("A block candidate submission is already in progress");
     this.submitting = true;
     try {
@@ -89,7 +95,6 @@ export class V3WorkOrchestrator {
       const invalidated = await this.coordinatorClient.invalidateEpoch({ workId: work.workId, generation });
       if (!invalidated) throw new Error("Durable coordinator rejected epoch invalidation; candidate submission blocked");
       work.invalidate("network-target candidate found; all fleet leases fenced before submitblock");
-      if (!rpcClient || typeof rpcClient.submitBlock !== "function") throw new TypeError("Bitcoin Core RPC client is required");
       const submission = await rpcClient.submitBlock(result.candidate.blockHex, work.template.workid ?? null);
       this.currentWork = null;
       this.generation = null;
