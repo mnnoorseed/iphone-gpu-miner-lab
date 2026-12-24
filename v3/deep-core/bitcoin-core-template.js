@@ -103,18 +103,26 @@ export async function assembleBlockCandidate(template,{
 }={}){
  if(!template||typeof template!=="object"||!Array.isArray(template.transactions))throw new TypeError("Validated block template is required");
  if(!Number.isInteger(nonce)||nonce<0||nonce>0xffffffff)throw new RangeError("Block nonce must be uint32");
- let coinbaseRaw,coinbaseTxid;
+ let coinbaseRaw,coinbaseTxid,coinbaseIds;
  if(template.coinbasetxn){
   if(template.coinbasevalue!==null)throw new TypeError("Template must not contain both coinbasevalue and coinbasetxn");
   coinbaseRaw=decodeHex(template.coinbasetxn.data,"coinbase transaction");
-  const coinbaseIds=await getTransactionIdentifiers(coinbaseRaw);
+  coinbaseIds=await getTransactionIdentifiers(coinbaseRaw);
   coinbaseTxid=coinbaseIds.txid;
   if(coinbaseTxid!==template.coinbasetxn.txid)throw new Error("Supplied coinbasetxn txid does not match its serialized bytes");
   if(template.coinbasetxn.wtxid&&coinbaseIds.wtxid!==template.coinbasetxn.wtxid)throw new Error("Supplied coinbasetxn wtxid does not match its serialized bytes");
  }else{
   const coinbase=await buildCoinbaseTransaction(template,{payoutScriptHex,payoutAddress,extranonce1Hex,extranonce2Hex,witnessReservedValueHex,version:coinbaseVersion});
   coinbaseRaw=decodeHex(coinbase.rawHex,"constructed coinbase transaction");
+  coinbaseIds=await getTransactionIdentifiers(coinbaseRaw);
   coinbaseTxid=coinbase.txid;
+  if(coinbaseIds.txid!==coinbaseTxid)throw new Error("Constructed coinbase txid mismatch");
+ }
+ if(template.defaultWitnessCommitment!==null){
+  const reserved=coinbaseIds.witnessStacks?.[0];
+  if(!coinbaseIds.hasWitness||!reserved||reserved.length!==1||reserved[0].length!==32||reserved[0].some(byte=>byte!==0))throw new Error("Coinbase witness must contain exactly one zeroed 32-byte reserved value");
+ }else if(coinbaseIds.hasWitness){
+  throw new Error("Coinbase has witness data but the template has no witness commitment");
  }
  const transactionBytes=[],transactionTxids=[],transactionWtxids=[];let hasWitnessTransactions=false;
  for(let i=0;i<template.transactions.length;i++){
