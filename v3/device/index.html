@@ -1,0 +1,265 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0b1220">
+<title>Mini Miner V3 — Device</title>
+<style>
+:root{color-scheme:dark;font:15px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;background:#0b1220;color:#e8eef8}
+*{box-sizing:border-box}body{margin:0;padding:20px 16px 36px;max-width:720px;margin-inline:auto}
+h1{font-size:23px;margin:0 0 6px}.muted{color:#9fb0c8;line-height:1.5}
+.panel{background:#121e31;border:1px solid #263a57;border-radius:14px;padding:16px;margin:14px 0}
+label{display:block;font-size:13px;color:#b8c8df;margin:12px 0 6px}
+input,select,button{width:100%;font:inherit;color:#edf4ff;background:#0d1728;border:1px solid #344b6b;border-radius:9px;padding:12px}
+button{background:#245da8;border:0;font-weight:650;margin-top:10px}
+button.secondary{background:#25364f}button.danger{background:#7a303c}
+button:disabled{opacity:.45}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.metric{background:#0b1525;border-radius:10px;padding:12px;min-width:0}
+.metric small{display:block;color:#91a4bf;font-size:12px}.metric strong{display:block;font-size:17px;margin-top:5px;overflow-wrap:anywhere}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#080e18;border-radius:10px;padding:12px;color:#c8dcf6;min-height:110px;max-height:260px;overflow:auto;font-size:12px}
+.notice{font-size:12px;color:#93a7c2}.row{display:flex;align-items:center;gap:8px}.row input{width:auto}
+@media(max-width:430px){.grid{grid-template-columns:1fr 1fr}body{padding-inline:12px}}
+</style>
+</head>
+<body>
+<h1>Mini Miner V3</h1>
+<p class="muted">Deep Core device client · WebGL2 SHA-256d · foreground operation only.</p>
+
+<section class="panel">
+<strong>Device connection</strong>
+<label for="api">V3 Worker API base URL</label>
+<input id="api" inputmode="url" placeholder="https://your-v3-worker.workers.dev">
+<label for="device">Device ID</label>
+<input id="device" autocomplete="off" placeholder="Provision this device in the V3 admin API">
+<label for="credential">Device credential</label>
+<input id="credential" type="password" autocomplete="off" placeholder="One-time credential from device provisioning">
+<label for="memory">GPU memory budget</label>
+<select id="memory"><option value="33554432">32 MiB · conservative</option><option value="67108864" selected>64 MiB · balanced</option><option value="134217728">128 MiB · higher throughput</option></select>
+<div class="row"><input id="remember" type="checkbox"><label for="remember" style="margin:8px 0">Remember credentials in this browser</label></div>
+<button id="connect">Connect and benchmark</button>
+<p class="notice">Credentials are held in this page's memory unless you enable browser storage. Only connect to your own V3 Worker. Never share the device credential.</p>
+</section>
+
+<section class="panel">
+<strong>Live status</strong>
+<div class="grid" style="margin-top:12px">
+ <div class="metric"><small>Engine</small><strong id="engine">Not connected</strong></div>
+ <div class="metric"><small>Hashrate</small><strong id="hashrate">—</strong></div>
+ <div class="metric"><small>Work height</small><strong id="height">—</strong></div>
+ <div class="metric"><small>Nonce lease</small><strong id="lease">—</strong></div>
+</div>
+<button id="start" disabled>Start mining</button>
+<button id="stop" class="danger" disabled>Stop mining</button>
+</section>
+
+<section class="panel">
+<strong>Event log</strong>
+<pre id="log">Ready. Provision the device, enter its credentials and connect.</pre>
+</section>
+
+<script type="module">
+import { GpuSha256dEngine } from "../../gpu-sha256d-midstate-engine-v3.js";
+
+const $ = id => document.getElementById(id);
+const MAX_NONCE_SPACE = 0x100000000;
+const state = { connected:false, running:false, api:"", deviceId:"", credential:"", maxTexture:0, maxBatchSize:0, renderer:"", currentWork:null };
+const memoryBudget = () => Number($("memory").value);
+const hexToBytes = value => Uint8Array.from(value.match(/../g) || [], pair => Number.parseInt(pair,16));
+const bytesToHex = value => Array.from(value,byte=>byte.toString(16).padStart(2,"0")).join("");
+function log(message){
+ const lines=($("log").textContent+"\n"+new Date().toLocaleTimeString()+"  "+message).split("\n").slice(-70);
+ $("log").textContent=lines.join("\n");
+ $("log").scrollTop=$("log").scrollHeight;
+}
+function sleep(ms){return new Promise(resolve=>setTimeout(resolve,ms));}
+function dimensionsForCount(count){
+ const width=Math.min(state.maxTexture,Math.max(1,Math.floor(Math.sqrt(count))));
+ const height=Math.max(1,Math.floor(count/width));
+ if(height>state.maxTexture)throw new Error("Requested GPU batch exceeds this device's texture limits");
+ return {width,height,count:width*height};
+}
+function credentials(){
+ const api=$("api").value.trim().replace(/\/+$/,"");
+ const deviceId=$("device").value.trim();
+ const credential=$("credential").value.trim();
+ if(!/^https:\/\//i.test(api))throw new Error("Worker API must use HTTPS");
+ if(!deviceId||!credential)throw new Error("Device ID and credential are required");
+ state.api=api;state.deviceId=deviceId;state.credential=credential;
+}
+async function api(path,{method="GET",body}={}){
+ const headers={"authorization":"Bearer "+state.credential,"x-mini-miner-device":state.deviceId};
+ if(body!==undefined)headers["content-type"]="application/json";
+ const response=await fetch(state.api+path,{method,headers,body:body===undefined?undefined:JSON.stringify(body),cache:"no-store"});
+ let payload;
+ try{payload=await response.json();}catch{throw new Error("Worker returned invalid JSON (HTTP "+response.status+")");}
+ if(!response.ok){
+  const error=new Error(payload.message||payload.error||"Worker request failed (HTTP "+response.status+")");
+  error.status=response.status;error.payload=payload;throw error;
+ }
+ return payload;
+}
+function saveCredentials(){
+ if($("remember").checked){
+  localStorage.setItem("mini-miner-v3-api",state.api);
+  localStorage.setItem("mini-miner-v3-device",state.deviceId);
+  localStorage.setItem("mini-miner-v3-credential",state.credential);
+ }else{
+  localStorage.removeItem("mini-miner-v3-credential");
+  localStorage.setItem("mini-miner-v3-api",state.api);
+  localStorage.setItem("mini-miner-v3-device",state.deviceId);
+ }
+}
+async function probeGpu(){
+ const canvas=document.createElement("canvas");
+ const gl=canvas.getContext("webgl2",{antialias:false,alpha:false,depth:false,stencil:false});
+ if(!gl)throw new Error("WebGL2 is unavailable in this browser");
+ state.maxTexture=gl.getParameter(gl.MAX_TEXTURE_SIZE);
+ const drawBuffers=gl.getParameter(gl.MAX_DRAW_BUFFERS),attachments=gl.getParameter(gl.MAX_COLOR_ATTACHMENTS);
+ if(drawBuffers<3||attachments<3)throw new Error("This GPU does not expose the three integer attachments required by V3");
+ state.renderer=gl.getParameter(gl.RENDERER);
+ const budget=memoryBudget();
+ state.maxBatchSize=Math.min(MAX_NONCE_SPACE,Math.floor(budget/96),state.maxTexture*state.maxTexture);
+ if(state.maxBatchSize<256)throw new Error("GPU memory/texture limits are too small for a safe V3 batch");
+ return {renderer:state.renderer,maxTexture:state.maxTexture,maxBatchSize:state.maxBatchSize,memoryBudgetBytes:budget};
+}
+async function benchmarkWork(work){
+ const prefix=hexToBytes(work.headerPrefix);
+ const target=work.target;
+ const count=Math.min(16384,state.maxBatchSize);
+ const dims=dimensionsForCount(count);
+ const engine=new GpuSha256dEngine({width:dims.width,height:dims.height,memoryBudgetBytes:memoryBudget()});
+ try{
+  engine.setHeaderPrefix(prefix);engine.setTarget(target);
+  const result=await engine.benchmark(1500,8);
+  const profile={
+   maxBatchSize:state.maxBatchSize,backend:"webgl2",
+   hardwareConcurrency:navigator.hardwareConcurrency||1,
+   thermalState:"unknown",
+   benchmark:{hashes:result.hashes,elapsedMs:result.seconds*1000}
+  };
+  await api("/api/v3/device/profile",{method:"POST",body:profile});
+  $("hashrate").textContent=(result.hashesPerSecond/1e6).toFixed(2)+" MH/s";
+  log("GPU benchmark recorded: "+Math.round(result.hashesPerSecond).toLocaleString()+" H/s; batch ceiling "+state.maxBatchSize.toLocaleString()+".");
+  return result;
+ }finally{engine.dispose();}
+}
+async function connect(){
+ $("connect").disabled=true;
+ try{
+  credentials();saveCredentials();
+  const gpu=await probeGpu();
+  $("engine").textContent="WebGL2 · "+gpu.renderer;
+  const payload=await api("/api/v3/device/work");
+  if(payload.work){
+   state.currentWork=payload.work;
+   $("height").textContent=String(payload.work.height);
+   await benchmarkWork(payload.work);
+  }else{
+   await api("/api/v3/device/profile",{method:"POST",body:{
+    maxBatchSize:state.maxBatchSize,backend:"webgl2",
+    hardwareConcurrency:navigator.hardwareConcurrency||1,thermalState:"unknown"
+   }});
+   log("Device authenticated. No active Bitcoin Core work is published yet.");
+  }
+  state.connected=true;$("start").disabled=false;
+  log("Connected. GPU capability profile accepted by V3.");
+ }catch(error){log("Connection failed: "+error.message);state.connected=false;$("start").disabled=true;}
+ finally{$("connect").disabled=false;}
+}
+async function mine(){
+ if(state.running)return;
+ state.running=true;$("start").disabled=true;$("stop").disabled=false;
+ let totalHashes=0,startedAt=performance.now(),lastReport=startedAt;
+ try{
+  while(state.running){
+   let workPayload;
+   try{workPayload=await api("/api/v3/device/work");}
+   catch(error){if(error.status===401)throw error;log("Work query: "+error.message);await sleep(2500);continue;}
+   const work=workPayload.work;
+   if(!work||work.remainingNonces<1){$("height").textContent=work?String(work.height):"Waiting";await sleep(3000);continue;}
+   state.currentWork=work;$("height").textContent=String(work.height);
+   let leasePayload;
+   try{
+    leasePayload=await api("/api/v3/device/lease",{method:"POST",body:{
+     workId:work.workId,generation:work.generation,clientRequestId:crypto.randomUUID().replace(/-/g,"")
+    }});
+   }catch(error){
+    if(error.status===401)throw error;
+    if(error.status!==409)log("Lease request: "+error.message);
+    await sleep(1500);continue;
+   }
+   const lease=leasePayload.lease,dispatchCount=Math.max(1,Math.min(lease.batchSize,leasePayload.plan.dispatchBatchSize,state.maxBatchSize));
+   $("lease").textContent=lease.batchSize.toLocaleString()+" nonces";
+   const prefix=hexToBytes(work.headerPrefix);
+   let nonce=lease.startNonce;
+   let engine=null,engineCount=0;
+   const makeEngine=count=>{
+    const dims=dimensionsForCount(count);
+    return new GpuSha256dEngine({width:dims.width,height:dims.height,memoryBudgetBytes:memoryBudget()});
+   };
+   try{
+    engine=makeEngine(dispatchCount);engineCount=engine.count;
+    engine.setHeaderPrefix(prefix);engine.setTarget(work.target);
+    while(state.running&&nonce<lease.endExclusive){
+     const validCount=Math.min(engineCount,lease.endExclusive-nonce,MAX_NONCE_SPACE-nonce);
+     if(validCount<1)break;
+     if(validCount<engineCount){
+      engine.dispose();engine=makeEngine(validCount);engineCount=engine.count;
+      engine.setHeaderPrefix(prefix);engine.setTarget(work.target);
+     }
+     engine.dispatch(nonce);engine.gl.finish();engine.readbackHits();
+     totalHashes+=validCount;
+     let hitIndex=-1;
+     for(let i=0;i<validCount;i++){if(engine.getHit(i)){hitIndex=i;break;}}
+     if(hitIndex>=0){
+      engine.readbackDigests();
+      const foundNonce=engine.getNonce(hitIndex);
+      const gpuDigest=bytesToHex(engine.getDigest(hitIndex));
+      const cpuDigest=bytesToHex(await engine.verifyNonce(prefix,foundNonce));
+      if(gpuDigest!==cpuDigest)throw new Error("GPU candidate failed independent device-side SHA-256d verification");
+      log("Network-target candidate found at nonce "+foundNonce.toString(16)+"; submitting to server for independent block verification.");
+      try{
+       const submitted=await api("/api/v3/device/candidate",{method:"POST",body:{
+        workId:work.workId,generation:work.generation,leaseId:lease.leaseId,nonce:foundNonce
+       }});
+       log(submitted.accepted?"Bitcoin Core accepted the candidate block. Confirmation and payout are not yet established.":"Bitcoin Core returned a block rejection: "+(submitted.reason||"unspecified"));
+      }catch(error){
+       if(error.status===504&&error.payload?.outcome==="unknown"){
+        log("SUBMISSION OUTCOME UNKNOWN. Do not retry automatically. Check Bitcoin Core before any manual action.");
+       }else log("Candidate submission failed: "+error.message);
+      }
+      state.running=false;break;
+     }
+     nonce+=validCount;
+     const now=performance.now();
+     if(now-lastReport>=1000){
+      const hps=totalHashes/((now-startedAt)/1000);
+      $("hashrate").textContent=(hps/1e6).toFixed(2)+" MH/s";
+      lastReport=now;
+     }
+     await sleep(0);
+    }
+   }finally{engine?.dispose();}
+  }
+ }catch(error){log("Mining stopped: "+error.message);state.running=false;}
+ finally{
+  state.running=false;$("start").disabled=!state.connected;$("stop").disabled=true;
+  $("lease").textContent="—";
+  log("Mining loop stopped.");
+ }
+}
+function stop(){state.running=false;$("stop").disabled=true;log("Stop requested; current GPU dispatch will finish before exit.");}
+$("connect").addEventListener("click",connect);
+$("start").addEventListener("click",mine);
+$("stop").addEventListener("click",stop);
+try{
+ $("api").value=localStorage.getItem("mini-miner-v3-api")||"";
+ $("device").value=localStorage.getItem("mini-miner-v3-device")||"";
+ const saved=localStorage.getItem("mini-miner-v3-credential");
+ if(saved){$("credential").value=saved;$("remember").checked=true;}
+}catch{}
+</script>
+</body>
+</html>
