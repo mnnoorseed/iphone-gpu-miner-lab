@@ -33,17 +33,18 @@ This reduces the repeated per-nonce path from three SHA-256 compression calls to
 - Maintain a canonical internal block-header representation.
 - Track clean-job invalidation and nonce/extranonce coverage.
 - Use monotonic nonce leases so multiple devices cannot overlap ranges within one immutable work epoch. The current V3 allocator is an in-memory reference; durable fleet-wide leasing still requires a server-side coordinator (for example, a Durable Object) and restart-safe persistence.
-- Add a template adapter only after a trusted Bitcoin Core getblocktemplate source is available.
+- A server-only Bitcoin Core JSON-RPC adapter now requests getblocktemplate and supports submitblock; live node credentials and a trusted node endpoint remain unconfigured.
 
 ### Stage 3 — Independent block candidate pipeline
 - Build a complete coinbase transaction and transaction list.
 - Construct the Merkle root and 80-byte header.
 - Decode compact nBits and independently verify the network target.
 - Validate the full candidate block with a Bitcoin consensus implementation before submission.
-- Submit through a trusted node's submitblock interface. A pool share is not a substitute for a network-valid block.
+- Verify the coinbase witness reserved value and recompute the BIP141 witness commitment from transaction wtxids.
+- Submit only a CPU-verified network-target candidate through a trusted node's submitblock interface. A pool share is not a substitute for a network-valid block.
 
 ### Stage 4 — Native execution research
-Safari WebGL2 runs GPU shaders; it does not expose native GPU machine code, arbitrary instruction-set control, or direct ASIC control. V3 can optimize GLSL/WebGL execution in Safari. Native CPU SIMD, Metal, or ASIC-specific instruction tuning requires a native host/runtime and device access; it will be a separate backend, not something claimed to run inside Safari.
+Safari WebGL2 runs GPU shaders; it does not expose native GPU machine code, arbitrary instruction-set control, or direct ASIC control. V3 can optimize GLSL/WebGL execution in Safari. A separate native C backend now exposes reusable SHA-256 midstate and an ARMv8 SHA-2 intrinsic path, with a portable reference fallback. It cross-compiles to SHA256H/H2/SU0/SU1 instructions, but has not yet been executed on iPhone hardware. Metal or ASIC-specific tuning remains separate work.
 
 ## Non-negotiable correctness rules
 - Never count a GPU hit as a valid share until CPU verification reproduces the digest and target comparison.
@@ -62,7 +63,8 @@ Safari WebGL2 runs GPU shaders; it does not expose native GPU machine code, arbi
 - V2-versus-V3 on-device benchmark page added at v3/deep-core/gpu-benchmark.html; physical iPhone comparison has not yet been run.
 - On-device V2-versus-V3 benchmark page added at v3/deep-core/gpu-benchmark.html; physical iPhone comparison has not yet been run.
 - A strict getblocktemplate result parser, transaction Merkle-root calculator, and 76-byte header-prefix builder are implemented and tested against the Genesis header.
-- Deterministic custom coinbase construction is implemented for templates that provide `coinbasevalue`, including BIP34 height encoding, BIP141 witness commitment output/witness serialization, and scriptPubKey derivation from supported mainnet payout addresses.
+- Deterministic custom coinbase construction is implemented for templates that provide `coinbasevalue`, including BIP34 height encoding, BIP141 witness commitment output/witness serialization, and scriptPubKey derivation for mainnet P2PKH, P2SH, SegWit v0, and Taproot v1 addresses.
 - Complete block-candidate serialization is implemented: verify every template transaction txid/wtxid against raw bytes, construct/verify coinbase, independently recompute the BIP141 witness commitment, calculate the txid Merkle root, assemble the 80-byte header, and serialize the full block. Genesis reconstruction and SegWit commitment tests cover these paths.
-- A BitcoinBlockWorkPackage now joins template construction, nonce leasing, CPU target verification, full candidate serialization, and guarded submitblock calls. The server-only RPC adapter supports getblocktemplate and submitblock; live node integration and actual block submission remain untested.
+- A BitcoinBlockWorkPackage joins template construction, nonce leasing, CPU target verification, full candidate serialization, stale-lease invalidation, and guarded submitblock calls. The RPC adapter supports getblocktemplate and submitblock; live node integration and actual block submission remain untested.
+- Native ARM64 C backend provides a reusable SHA-256 midstate API and SHA-2 intrinsic path. Host Genesis-vector tests and AArch64 instruction-codegen checks are included; no iPhone-native execution has been tested.
 - No V3 deployment is made to V1 or V2.
