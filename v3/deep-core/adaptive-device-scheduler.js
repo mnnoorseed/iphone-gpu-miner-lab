@@ -24,7 +24,6 @@ function safeNonNegativeInteger(value, label) {
   if (!Number.isSafeInteger(value) || value < 0) throw new RangeError(label + " must be a non-negative safe integer");
   return value;
 }
-function clamp(value, min, max) { return Math.max(min, Math.min(max, value)); }
 
 export class AdaptiveDeviceScheduler {
   constructor(options = {}) {
@@ -129,13 +128,25 @@ export class AdaptiveDeviceScheduler {
     safeNonNegativeInteger(remainingNonces, "remainingNonces");
     if (remainingNonces === 0) return Object.freeze([]);
     const active = [...this.devices.values()].filter(p => p.enabled);
-    const totalHps = active.reduce((sum, p) => sum + (p.emaHps ?? 0), 0);
+    if (active.length === 0) return Object.freeze([]);
+    const weighted = active.map(p => ({ profile: p, weight: p.emaHps ?? 1 }));
+    const totalWeight = weighted.reduce((sum, item) => sum + item.weight, 0);
+    const quotas = weighted.map(item => {
+      const exact = remainingNonces * item.weight / totalWeight;
+      return { ...item, allocation: Math.floor(exact), remainder: exact - Math.floor(exact) };
+    });
+    let unallocated = remainingNonces - quotas.reduce((sum, item) => sum + item.allocation, 0);
+    const priority = [...quotas].sort((a, b) => b.remainder - a.remainder || a.profile.deviceId.localeCompare(b.profile.deviceId));
+    for (let i = 0; i < unallocated; i++) priority[i % priority.length].allocation++;
+    const allocations = new Map(quotas.map(item => [item.profile.deviceId, item.allocation]));
     return Object.freeze(active.map(p => {
-      const share = totalHps > 0 && p.emaHps !== null
-        ? Math.max(1, Math.floor(remainingNonces * p.emaHps / totalHps))
-        : Math.min(remainingNonces, this.options.minLeaseNonces);
-      const lease = this.planLease(p.deviceId, Math.min(remainingNonces, share));
-      return Object.freeze({ ...lease, fleetShare: totalHps > 0 && p.emaHps !== null ? p.emaHps / totalHps : null });
+      const allocation = allocations.get(p.deviceId);
+      const lease = this.planLease(p.deviceId, allocation);
+      return Object.freeze({
+        ...lease,
+        fleetShare: allocation / remainingNonces,
+        allocatedNonces: allocation
+      });
     }));
   }
 
