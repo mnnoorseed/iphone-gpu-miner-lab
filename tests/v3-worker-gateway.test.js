@@ -435,3 +435,27 @@ test("admin can inspect and stop the durable template watcher", async () => {
   assert.ok(templateServiceCalls.some(item => item.path === "/status"));
   assert.ok(templateServiceCalls.some(item => item.path === "/stop"));
 });
+
+test("device can complete only its own nonce lease and release the outstanding count", async () => {
+  const { env, DB, coordinatorCalls } = makeEnv();
+  const created = await (await call(env, "/api/v3/admin/devices", {
+    method: "POST", token: ADMIN, body: { ownerId: "owner-complete" }
+  })).json();
+  const workId = "d".repeat(64), deviceId = created.device.deviceId;
+  DB.leases.set("device-lease-complete", {
+    lease_id: "device-lease-complete", client_request_id: "complete-req-0001", plan_json: "{}",
+    work_id: workId, generation: 2, device_id: deviceId,
+    start_nonce: 0, end_exclusive: 4096, batch_size: 4096, issued_at: Date.now(), completed_at: null
+  });
+  const response = await call(env, "/api/v3/device/lease/complete", {
+    method: "POST", token: created.credential, deviceId,
+    body: { workId, generation: 2, leaseId: "device-lease-complete" }
+  });
+  assert.equal(response.status, 200);
+  const result = await response.json();
+  assert.equal(result.completed, true);
+  assert.equal(result.activeLeaseCount, 0);
+  assert.equal(DB.leases.get("device-lease-complete").completed_at > 0, true);
+  const completion = coordinatorCalls.find(item => item.path === "/lease/complete");
+  assert.equal(completion.body.owner, deviceId);
+});
