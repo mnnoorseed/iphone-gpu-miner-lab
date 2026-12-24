@@ -86,7 +86,7 @@ function makeEnv(overrides = {}) {
         }
         if (path === "/lease") return Response.json({ ok: true, lease: {
           leaseId: "lease-device-0001", workId: body.workId, generation: body.generation,
-          owner: body.owner, startNonce: 100, endExclusive: 200, batchSize: 100, issuedAt: 123
+          owner: body.owner, startNonce: 100, endExclusive: 100 + body.batchSize, batchSize: body.batchSize, issuedAt: 123
         } });
         if (path === "/epoch/invalidate") return Response.json({ ok: true, invalidated: true });
         if (path === "/epoch/start") return Response.json({ ok: true, epoch: {
