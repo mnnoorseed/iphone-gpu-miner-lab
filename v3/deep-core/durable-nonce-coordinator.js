@@ -6,14 +6,25 @@ const hex64=/^[0-9a-f]{64}$/i;
 function json(data,status=200){return new Response(JSON.stringify(data),{status,headers:{"content-type":"application/json","cache-control":"no-store"}});}
 function bad(message,status=400){return json({ok:false,error:message},status);}
 function uint(value,label,max=MAX_NONCE){if(!Number.isSafeInteger(value)||value<0||value>max)throw new TypeError(label+" must be an unsigned integer");return value;}
-function tokenMatches(request,expected){
+async function tokenMatches(request,expected){
  const header=request.headers.get("authorization")||"";
- return typeof expected==="string"&&expected.length>0&&header==="Bearer "+expected;
+ const prefix="Bearer ";
+ if(typeof expected!=="string"||expected.length<16||!header.startsWith(prefix))return false;
+ const supplied=header.slice(prefix.length);
+ const encoder=new TextEncoder();
+ const [actualDigest,expectedDigest]=await Promise.all([
+  crypto.subtle.digest("SHA-256",encoder.encode(supplied)),
+  crypto.subtle.digest("SHA-256",encoder.encode(expected))
+ ]);
+ const actual=new Uint8Array(actualDigest),wanted=new Uint8Array(expectedDigest);
+ let difference=0;
+ for(let i=0;i<wanted.length;i++)difference|=actual[i]^wanted[i];
+ return difference===0&&supplied.length===expected.length;
 }
 export class DurableNonceCoordinator{
  constructor(ctx,env){this.ctx=ctx;this.env=env;}
  async fetch(request){
-  if(!tokenMatches(request,this.env.COORDINATOR_TOKEN))return bad("Unauthorized",401);
+  if(!await tokenMatches(request,this.env.COORDINATOR_TOKEN))return bad("Unauthorized",401);
   if(request.method==="GET"&&new URL(request.url).pathname==="/status")return this.status();
   if(request.method!=="POST")return bad("Method not allowed",405);
   const path=new URL(request.url).pathname;
