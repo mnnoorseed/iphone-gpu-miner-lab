@@ -256,6 +256,7 @@ async function leaseForDevice(request, env, device) {
   if (!Number.isSafeInteger(generation) || generation < 1) return fail("generation must be a positive safe integer");
   if (!REQUEST_ID.test(clientRequestId || "")) return fail("clientRequestId must be 8–128 safe characters");
   if (!Number.isSafeInteger(device.max_batch_size) || device.max_batch_size < 1) return fail("Device capability profile must be submitted before requesting work", 409);
+  if (!Number.isFinite(device.ema_hps) || device.ema_hps <= 0) return fail("A GPU benchmark sample is required before requesting nonce leases", 409);
   const work = await env.DB.prepare(
     "SELECT work_id, generation FROM v3_work_templates WHERE work_id = ? AND generation = ? AND active = 1 LIMIT 1"
   ).bind(workId, generation).first();
