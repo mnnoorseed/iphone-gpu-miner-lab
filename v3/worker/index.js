@@ -39,9 +39,32 @@ async function secretMatches(request, expected) {
   return safeEqual(actual, wanted) && supplied.length === expected.length;
 }
 async function readJson(request) {
-  const length = Number(request.headers.get("content-length") || 0);
-  if (length > 65536) throw new Error("Request body exceeds 64 KiB");
-  const body = await request.json();
+  const declaredLength = Number(request.headers.get("content-length") || 0);
+  if (declaredLength > 65536) throw new Error("Request body exceeds 64 KiB");
+  if (!request.body) throw new Error("Request body is required");
+  const reader = request.body.getReader();
+  const chunks = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > 65536) {
+        await reader.cancel("Request body exceeds 64 KiB");
+        throw new Error("Request body exceeds 64 KiB");
+      }
+      chunks.push(value);
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  const bytes = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
+  let body;
+  try { body = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes)); }
+  catch { throw new Error("Request body must be valid UTF-8 JSON"); }
   if (!body || typeof body !== "object" || Array.isArray(body)) throw new Error("JSON body must be an object");
   return body;
 }
@@ -89,9 +112,10 @@ async function authenticateDevice(request, env) {
     "SELECT device_id, owner_id, credential_hash, status, max_batch_size FROM v3_devices WHERE device_id = ? LIMIT 1"
   ).bind(deviceId).first();
   if (!device || device.status !== "active") return null;
-  const [providedHash, storedHash] = await Promise.all([
-    sha256(token), sha256(String(device.credential_hash || ""))
-  ]);
+  const providedHash = await sha256(token);
+  const storedHex = String(device.credential_hash || "");
+  if (!/^[0-9a-f]{64}$/i.test(storedHex)) return null;
+  const storedHash = Uint8Array.from(storedHex.match(/../g), pair => Number.parseInt(pair, 16));
   if (!safeEqual(providedHash, storedHash)) return null;
   await env.DB.prepare("UPDATE v3_devices SET last_seen_at = ? WHERE device_id = ?")
     .bind(Date.now(), deviceId).run();
