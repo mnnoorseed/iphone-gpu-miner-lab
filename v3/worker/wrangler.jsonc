@@ -1,0 +1,33 @@
+{
+  "$schema": "https://developers.cloudflare.com/workers/wrangler/config-schema.json",
+  "name": "mini-miner-v3-worker",
+  "main": "index.js",
+  "compatibility_date": "2026-12-24",
+  "observability": {
+    "enabled": true,
+    "logs": { "enabled": true, "head_sampling_rate": 1 },
+    "traces": { "enabled": true, "head_sampling_rate": 0.01 }
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "mini-miner-v3",
+      "database_id": "REPLACE_WITH_NEW_V3_D1_DATABASE_ID",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "durable_objects": {
+    "bindings": [
+      { "name": "NONCE_COORDINATOR", "class_name": "DurableNonceCoordinator" }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": ["DurableNonceCoordinator"]
+    }
+  ],
+  "vars": {
+    "V3_ALLOWED_ORIGIN": "https://mnnoorseed.github.io"
+  }
+}
