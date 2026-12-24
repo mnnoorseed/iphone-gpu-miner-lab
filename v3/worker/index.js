@@ -308,9 +308,11 @@ async function leaseForDevice(request, env, device) {
     });
   }
   const fleetPlans = scheduler.planFleet(remainingNonces);
-  const plan = fleetPlans.find(item => item.deviceId === device.device_id);
-  if (!plan || plan.batchSize < 1) return fail("No fair nonce capacity is currently available for this device", 409);
-  const fleet = scheduler.listDevices().map(profile => ({
+  const eligiblePlans = fleetPlans.filter(item => item.batchSize > 0);
+  const plan = eligiblePlans.find(item => item.deviceId === device.device_id);
+  if (!plan) return fail("No fair nonce capacity is currently available for this device", 409);
+  const eligibleIds = new Set(eligiblePlans.map(item => item.deviceId));
+  const fleet = scheduler.listDevices().filter(profile => eligibleIds.has(profile.deviceId)).map(profile => ({
     owner: profile.deviceId,
     weight: Math.max(1, profile.emaHps || 1)
   }));
