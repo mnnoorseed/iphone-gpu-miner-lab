@@ -37,7 +37,7 @@ export class DurableNonceCoordinator{
   if(endExclusive<=startNonce)return bad("endExclusive must exceed startNonce");
   const result=await this.ctx.storage.transaction(async tx=>{
    const previous=await tx.get("epoch");
-   if(previous?.active&&previous.workId===body.workId.toLowerCase()&&previous.startNonce===startNonce&&previous.endExclusive===endExclusive)return previous;
+   if(previous?.active&&previous.workId===body.workId.toLowerCase()&&previous.startNonce===startNonce&&previous.endExclusive===endExclusive&&previous.nextNonce<previous.endExclusive)return previous;
    const epoch={workId:body.workId.toLowerCase(),generation:(previous?.generation||0)+1,startNonce,endExclusive,nextNonce:startNonce,active:true,createdAt:Date.now()};
    await tx.put("epoch",epoch);
    return epoch;
