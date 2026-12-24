@@ -47,8 +47,9 @@ class FakeD1 {
           return { meta: { changes: row ? 1 : 0 } };
         }
         if (sql.includes("UPDATE v3_devices SET max_batch_size")) {
-          const row = db.devices.get(a[4]); if (row) Object.assign(row, {
-            max_batch_size: a[0], backend: a[1], thermal_state: a[2], hardware_concurrency: a[3]
+          const row = db.devices.get(a[6]); if (row) Object.assign(row, {
+            max_batch_size: a[0], backend: a[1], thermal_state: a[2], hardware_concurrency: a[3],
+            measured_hps: a[4] ?? row.measured_hps ?? null, ema_hps: a[5] ?? row.ema_hps ?? null
           });
           return { meta: { changes: row ? 1 : 0 } };
         }
@@ -76,6 +77,13 @@ function makeEnv(overrides = {}) {
         const path = new URL(url).pathname;
         const body = init.body ? JSON.parse(init.body) : null;
         coordinatorCalls.push({ path, body, authorization: init.headers.authorization });
+        if (path === "/status") {
+          const active = [...DB.works.values()].find(row => row.active === 1);
+          return Response.json({ ok: true, epoch: active ? {
+            workId: active.work_id, generation: active.generation, active: true,
+            startNonce: 0, nextNonce: 0, endExclusive: 0x100000000
+          } : null });
+        }
         if (path === "/lease") return Response.json({ ok: true, lease: {
           leaseId: "lease-device-0001", workId: body.workId, generation: body.generation,
           owner: body.owner, startNonce: 100, endExclusive: 200, batchSize: 100, issuedAt: 123
@@ -130,18 +138,21 @@ test("device identity comes from authenticated credential, not a body-supplied o
   } });
   assert.equal(bad.status, 401);
   const profile = await call(env, "/api/v3/device/profile", { method: "POST", token: credential, deviceId, body: {
-    maxBatchSize: 131072, backend: "webgl2", hardwareConcurrency: 6, thermalState: "nominal"
+    maxBatchSize: 131072, backend: "webgl2", hardwareConcurrency: 6, thermalState: "nominal",
+    benchmark: { hashes: 10000, elapsedMs: 1000 }
   } });
   assert.equal(profile.status, 200);
   assert.equal(DB.devices.get(deviceId).max_batch_size, 131072);
   const workId = "a".repeat(64);
   DB.works.set(workId, { work_id: workId, generation: 4, active: 1 });
   const lease = await call(env, "/api/v3/device/lease", { method: "POST", token: credential, deviceId, body: {
-    workId, generation: 4, batchSize: 100, clientRequestId: "request-0000001", owner: "attacker-selected-owner"
+    workId, generation: 4, clientRequestId: "request-0000001", owner: "attacker-selected-owner"
   } });
   assert.equal(lease.status, 200);
   const payload = await lease.json();
   assert.equal(payload.lease.owner, deviceId);
+  assert.equal(payload.lease.batchSize, 200000);
+  assert.ok(payload.plan.dispatchBatchSize <= 131072);
   assert.equal(coordinatorCalls.at(-1).body.owner, deviceId);
   assert.notEqual(coordinatorCalls.at(-1).body.owner, "attacker-selected-owner");
   assert.equal(DB.leases.get(payload.lease.leaseId).device_id, deviceId);
@@ -158,9 +169,12 @@ test("device profile ceiling and revoked credentials are enforced", async () => 
   const workId = "b".repeat(64);
   DB.works.set(workId, { work_id: workId, generation: 2, active: 1 });
   const tooLarge = await call(env, "/api/v3/device/lease", { method: "POST", token: credential, deviceId, body: {
-    workId, generation: 2, batchSize: 65537, clientRequestId: "request-0000002"
+    workId, generation: 2, clientRequestId: "request-0000002"
   } });
-  assert.equal(tooLarge.status, 413);
+  assert.equal(tooLarge.status, 200);
+  const allocated = await tooLarge.json();
+  assert.ok(allocated.plan.dispatchBatchSize <= 65536);
+  assert.equal(allocated.plan.dispatchBatchSize, 65536);
   const revoke = await call(env, "/api/v3/admin/devices/revoke", { method: "POST", token: ADMIN, body: { deviceId } });
   assert.equal(revoke.status, 200);
   const afterRevoke = await call(env, "/api/v3/device/profile", { method: "POST", token: credential, deviceId, body: {
