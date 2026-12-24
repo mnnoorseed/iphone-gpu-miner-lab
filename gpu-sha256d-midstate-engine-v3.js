@@ -78,6 +78,7 @@ export class GpuSha256dEngine {
     const vs=this.#compile(gl.VERTEX_SHADER,VERTEX),fs=this.#compile(gl.FRAGMENT_SHADER,FRAGMENT);
     this.program=gl.createProgram();gl.attachShader(this.program,vs);gl.attachShader(this.program,fs);gl.linkProgram(this.program);
     if(!gl.getProgramParameter(this.program,gl.LINK_STATUS))throw new Error(gl.getProgramInfoLog(this.program)||"Program link failed");
+    gl.deleteShader(vs);gl.deleteShader(fs);
     this.vao=gl.createVertexArray();gl.bindVertexArray(this.vao);
     this.framebuffer=gl.createFramebuffer();gl.bindFramebuffer(gl.FRAMEBUFFER,this.framebuffer);
     const makeTexture=()=>{const t=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,t);gl.texStorage2D(gl.TEXTURE_2D,1,gl.RGBA32UI,this.width,this.height);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.NEAREST);return t;};
@@ -128,6 +129,7 @@ export class GpuSha256dEngine {
   }
   dispatch(startNonce){
     if(!Number.isInteger(startNonce)||startNonce<0||startNonce>0xffffffff)throw new RangeError("Nonce must be uint32");
+    if(startNonce+this.count>0x100000000)throw new RangeError("GPU batch crosses the uint32 nonce boundary");
     const gl=this.gl;gl.useProgram(this.program);gl.bindFramebuffer(gl.FRAMEBUFFER,this.framebuffer);gl.bindVertexArray(this.vao);
     gl.uniform1ui(this.locBase,startNonce>>>0);gl.drawArrays(gl.TRIANGLES,0,3);
   }
@@ -174,6 +176,7 @@ export class GpuSha256dEngine {
     if(!Number.isInteger(yieldEvery)||yieldEvery<1)throw new RangeError("Yield interval must be a positive integer");
     const start=performance.now();let hashes=0,batches=0,nonce=0x50000000,batchesSinceYield=0;
     while(performance.now()-start<durationMs){
+      if(nonce+this.count>0x100000000)nonce=0x50000000;
       this.dispatch(nonce);
       this.readbackHits();
       hashes+=this.count;batches++;
