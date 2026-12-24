@@ -156,6 +156,11 @@ test("device identity comes from authenticated credential, not a body-supplied o
   assert.equal(coordinatorCalls.at(-1).body.owner, deviceId);
   assert.notEqual(coordinatorCalls.at(-1).body.owner, "attacker-selected-owner");
   assert.equal(DB.leases.get(payload.lease.leaseId).device_id, deviceId);
+  const retry = await call(env, "/api/v3/device/lease", { method: "POST", token: credential, deviceId, body: {
+    workId, generation: 4, clientRequestId: "request-0000001"
+  } });
+  assert.equal(retry.status, 200);
+  assert.equal((await retry.json()).lease.leaseId, payload.lease.leaseId);
 });
 
 test("device profile ceiling and revoked credentials are enforced", async () => {
