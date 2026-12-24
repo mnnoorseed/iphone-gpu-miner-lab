@@ -41,3 +41,20 @@ test("nonce leases validate owner, work identity, and batch size",()=>{
  assert.throws(()=>epoch.allocate("phone-A",0),/positive safe integer/);
  assert.throws(()=>new NonceWorkEpoch({workId:""}),/stable workId/);
 });
+
+test("adopts durable remote leases, rejects overlap, and preserves exact lease identity",()=>{
+ const epoch=new NonceWorkEpoch({workId:"a".repeat(64),startNonce:100,endExclusive:1000});
+ const remote={leaseId:"remote-lease-0001",workId:"a".repeat(64),generation:4,owner:"device-a",startNonce:100,endExclusive:300,batchSize:200};
+ const adopted=epoch.adoptLease(remote);
+ assert.equal(epoch.isLeaseCurrent(remote),true);
+ assert.equal(epoch.isLeaseCurrent({...remote,startNonce:101}),false);
+ assert.deepEqual(epoch.adoptLease(remote),adopted);
+ assert.throws(()=>epoch.adoptLease({...remote,leaseId:"remote-lease-0002",owner:"device-b",startNonce:250,endExclusive:450,batchSize:200}),/overlaps/);
+ assert.equal(epoch.snapshot().leasedNonces,200);
+ assert.equal(epoch.snapshot().nextNonce,300);
+});
+test("adopted remote leases must fit the configured nonce epoch",()=>{
+ const epoch=new NonceWorkEpoch({workId:"b".repeat(64),startNonce:500,endExclusive:1000});
+ assert.throws(()=>epoch.adoptLease({leaseId:"remote-lease-0001",workId:"b".repeat(64),owner:"device-a",startNonce:499,endExclusive:600,batchSize:101}),/before the epoch range/);
+ assert.throws(()=>epoch.adoptLease({leaseId:"remote-lease-0002",workId:"b".repeat(64),owner:"device-a",startNonce:900,endExclusive:1100,batchSize:200}),/range is invalid/);
+});
