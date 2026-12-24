@@ -37,7 +37,8 @@ class FakeD1 {
           const [workId, generation, leaseId, deviceId] = a;
           const work = db.works.get(workId), lease = db.leases.get(leaseId);
           if (!work || work.active !== 1 || work.generation !== generation || !lease ||
-              lease.work_id !== workId || lease.generation !== generation || lease.device_id !== deviceId) return null;
+              lease.work_id !== workId || lease.generation !== generation || lease.device_id !== deviceId ||
+              lease.completed_at != null) return null;
           return { template_json: work.template_json, coinbase_options_json: work.coinbase_options_json,
             lease_id: lease.lease_id, work_id: lease.work_id, generation: lease.generation,
             device_id: lease.device_id, start_nonce: lease.start_nonce, end_exclusive: lease.end_exclusive,
