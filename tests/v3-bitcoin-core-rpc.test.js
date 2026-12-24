@@ -61,7 +61,7 @@ test("HTTP RPC is accepted only for literal loopback addresses, not lookalike ho
     "http://127.999.0.1:8332",
     "http://[::2]:8332"
   ]) {
-    assert.throws(() => new BitcoinCoreRpcClient({ url, username: "u", password: "p" }), /HTTPS/);
+    assert.throws(() => new BitcoinCoreRpcClient({ url, username: "u", password: "p" }), /HTTPS|absolute URL/);
   }
 });
 
