@@ -157,3 +157,20 @@ test("refuses a rollover that does not change the immutable header prefix", asyn
   assert.equal(original.closed, false);
   assert.equal(manager.currentWork, original);
 });
+
+test("expands extranonce2 by one byte when its current counter width is exhausted", async () => {
+  let remaining = 0;
+  const manager = new BitcoinTemplateManager({
+    rpcClient: { getBlockTemplate: async () => ({ raw: {}, template: { workId: "template-a" } }) },
+    coinbaseOptions: { extranonce2Hex: "ffffffff" },
+    createWorkPackage: async (_template, options) => {
+      const work = fakeWork(options.extranonce2Hex);
+      work.snapshot = () => ({ remainingNonces: remaining });
+      return work;
+    }
+  });
+  await manager.refresh();
+  const result = await manager.rollover();
+  assert.equal(result.coinbaseOptions.extranonce2Hex, "0000000001");
+  assert.equal(result.workId, "0000000001");
+});
