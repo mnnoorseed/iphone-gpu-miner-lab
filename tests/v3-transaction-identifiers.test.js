@@ -27,7 +27,7 @@ test("Legacy transactions retain identical txid and wtxid",async()=>{
  assert.equal(ids.wtxid,ids.txid);
 });
 test("Transaction parser rejects non-canonical, unsupported and truncated witness encodings",()=>{
- const nonCanonical=fromHex("020000000001fd0100");
+ const nonCanonical=fromHex("020000000001fd010000");
  assert.throws(()=>stripWitnessTransaction(nonCanonical),/Non-canonical/);
  const unsupported=fromHex("020000000002");
  assert.throws(()=>stripWitnessTransaction(unsupported),/Unsupported transaction witness flag/);
