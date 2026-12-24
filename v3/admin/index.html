@@ -29,7 +29,9 @@ button:disabled{opacity:.45}pre{white-space:pre-wrap;overflow-wrap:anywhere;back
 <section class="panel">
 <strong>Bitcoin Core work</strong>
 <p class="notice">Starts work only when the configured Bitcoin Core node is synced to Bitcoin mainnet and a V3 payout address is configured.</p>
-<button id="start">Fetch template and start a new work epoch</button>
+<button id="start">Fetch template and start automatic work</button>
+<button id="status" class="secondary">Refresh template watcher status</button>
+<button id="stop" class="danger">Stop watcher and invalidate active work</button>
 <pre id="workResult">No work started in this session.</pre>
 </section>
 <section class="panel">
