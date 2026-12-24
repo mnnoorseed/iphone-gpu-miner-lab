@@ -17,7 +17,19 @@ const fromHex=s=>Uint8Array.from(s.match(/../g),x=>parseInt(x,16));
  engine.dispatch(nonce);engine.gl.finish();engine.readback();const oneBelowRejected=!engine.getHit(0);
  let nonceBoundaryGuard=false;try{engine.dispatch(0xffffffff);}catch(error){nonceBoundaryGuard=error instanceof RangeError&&/uint32 nonce boundary/.test(error.message);}
  const pass=actual===expected&&cpu===expected&&hit&&nonceEcho===nonce&&exactAccepted&&oneBelowRejected&&nonceBoundaryGuard;
- window.__V3_GPU_TEST_RESULT__={pass,renderer:engine.renderer,actual,cpu,expected,hit,nonceEcho:"0x"+nonceEcho.toString(16),exactAccepted,oneBelowRejected,nonceBoundaryGuard};
+ engine.dispose();engine=null;
+ let largeBatchSupported=false,largeBatchCount=0,largeBatchDigest=null,largeEngine;
+ try{
+  largeEngine=new GpuSha256dEngine({width:257,height:256});
+  largeBatchCount=largeEngine.count;
+  largeEngine.setHeaderPrefix(prefix);
+  largeEngine.setTarget("00000000ffff0000000000000000000000000000000000000000000000000000");
+  largeEngine.dispatch(nonce);largeEngine.gl.finish();largeEngine.readback();
+  largeBatchDigest=hex(largeEngine.getDigest(0));
+  largeBatchSupported=largeBatchCount>65536&&largeBatchDigest===expected;
+ }finally{largeEngine?.dispose();}
+ const finalPass=pass&&largeBatchSupported;
+ window.__V3_GPU_TEST_RESULT__={pass:finalPass,renderer:largeEngine?.renderer??null,actual,cpu,expected,hit,nonceEcho:"0x"+nonceEcho.toString(16),exactAccepted,oneBelowRejected,nonceBoundaryGuard,largeBatchSupported,largeBatchCount,largeBatchDigest};
  document.getElementById("result").textContent=JSON.stringify(window.__V3_GPU_TEST_RESULT__,null,2);
  }catch(e){window.__V3_GPU_TEST_RESULT__={pass:false,error:e.stack||e.message};document.getElementById("result").textContent=JSON.stringify(window.__V3_GPU_TEST_RESULT__,null,2);}
  finally{engine?.dispose();}
