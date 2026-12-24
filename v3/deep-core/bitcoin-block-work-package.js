@@ -29,6 +29,7 @@ export class BitcoinBlockWorkPackage{
  }
  get headerPrefixHex(){return bytesHex(this.headerPrefix);}
  lease(owner,batchSize){return this.epoch.allocate(owner,batchSize);}
+ adoptLease(lease){return this.epoch.adoptLease(lease);}
  isLeaseCurrent(lease){return this.epoch.isLeaseCurrent(lease);}
  verifyNonce(lease,nonce){
   if(!this.epoch.isLeaseCurrent(lease))throw new Error("Nonce lease is stale or belongs to another work epoch");
