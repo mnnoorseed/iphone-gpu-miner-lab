@@ -46,3 +46,15 @@ $("revoke").addEventListener("click",async()=>{
  }catch(error){show("revokeResult",{ok:false,error:error.message});}
  finally{button.disabled=false;}
 });
+$("status").addEventListener("click",async()=>{
+ const button=$("status");button.disabled=true;
+ try{show("workResult",await request("/api/v3/admin/work/status",{method:"GET"}));}
+ catch(error){show("workResult",{ok:false,error:error.message});}
+ finally{button.disabled=false;}
+});
+$("stop").addEventListener("click",async()=>{
+ const button=$("stop");button.disabled=true;
+ try{show("workResult",await request("/api/v3/admin/work/stop"));}
+ catch(error){show("workResult",{ok:false,error:error.message});}
+ finally{button.disabled=false;}
+});
