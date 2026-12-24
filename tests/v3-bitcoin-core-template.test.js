@@ -62,13 +62,13 @@ test("V3 block Merkle construction uses SegWit txid, not witness-inclusive wtxid
  const t=parseBitcoinCoreTemplate({...template(),default_witness_commitment:"6a24aa21a9ed"+witnessCommitment,
   transactions:[{data:rawHex,txid,hash:wtxid,depends:[]}]
  });
- const candidate=await assembleBlockCandidate(t,{nonce:0x7c2bac1d,payoutScriptHex:"51"});
+ const candidate=await assembleBlockCandidate(t,{nonce:0x7c2bac1d,payoutScriptHex:"51",extranonce1Hex:"00"});
  assert.equal(candidate.transactionCount,2);
  assert.ok(candidate.blockHex.endsWith("02"+rawHex));
  await assert.rejects(()=>assembleBlockCandidate(parseBitcoinCoreTemplate({...template(),
-  transactions:[{data:rawHex,txid,hash:wtxid,depends:[]}]}),{nonce:0x7c2bac1d,payoutScriptHex:"51"}),/no default witness commitment/);
+  transactions:[{data:rawHex,txid,hash:wtxid,depends:[]}]}),{nonce:0x7c2bac1d,payoutScriptHex:"51",extranonce1Hex:"00"}),/no default witness commitment/);
  await assert.rejects(()=>assembleBlockCandidate(parseBitcoinCoreTemplate({...template(),default_witness_commitment:"6a24aa21a9ed"+"00".repeat(32),
-  transactions:[{data:rawHex,txid,hash:wtxid,depends:[]}]}),{nonce:0x7c2bac1d,payoutScriptHex:"51"}),/does not match/);
+  transactions:[{data:rawHex,txid,hash:wtxid,depends:[]}]}),{nonce:0x7c2bac1d,payoutScriptHex:"51",extranonce1Hex:"00"}),/does not match/);
 });
 
 test("V3 independently verifies the full block hash against the Bitcoin network target",async()=>{
