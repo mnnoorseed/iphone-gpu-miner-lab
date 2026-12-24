@@ -73,3 +73,16 @@ test("uses a dedicated long timeout for Bitcoin Core long-poll template requests
     longpollTimeoutMs: 660001
   }), /Long-poll timeout/);
 });
+
+test("caller aborts a pending Bitcoin Core long-poll request", async () => {
+  const client = new BitcoinCoreRpcClient({
+    url: "https://node.example.test", username: "u", password: "p",
+    fetchImpl: async (_url, init) => new Promise((_resolve, reject) => {
+      init.signal.addEventListener("abort", () => reject(new Error("fetch aborted")), { once: true });
+    })
+  });
+  const controller = new AbortController();
+  const pending = client.getBlockTemplate({ longpollid: "wait-for-update", signal: controller.signal });
+  controller.abort(new Error("stop requested"));
+  await assert.rejects(pending, /aborted by caller/);
+});
