@@ -242,17 +242,23 @@ export class DurableNonceCoordinator{
    if(index.completed)return {completed:true,replayed:true,expired:index.expired===true,activeLeaseCount:epoch.activeLeaseCount||0};
    const record=await tx.get(index.requestKey);
    if(!record)return {completed:false,notFound:true};
-   record.completedAt=Date.now();
+   const now=Date.now();
+   const expired=now-(record.lease?.issuedAt||now)>MAX_LEASE_AGE_MS;
+   record.completedAt=now;
+   if(expired)record.expiredAt=now;
    epoch.activeLeaseCountByOwner ||= {};
    epoch.activeLeaseCountByOwner[owner]=Math.max(0,(epoch.activeLeaseCountByOwner[owner]||0)-1);
    epoch.activeLeases ||= {};
    delete epoch.activeLeases[leaseId];
    await tx.put(index.requestKey,record);
-   await tx.put(indexKey,{...index,completed:true,expired:false});
+   await tx.put(indexKey,{...index,completed:true,expired});
    epoch.activeLeaseCount=Math.max(0,(epoch.activeLeaseCount||0)-1);
-   epoch.completedLeaseCount=(epoch.completedLeaseCount||0)+1;
+   if(expired)epoch.expiredLeaseCount=(epoch.expiredLeaseCount||0)+1;
+   else epoch.completedLeaseCount=(epoch.completedLeaseCount||0)+1;
    await tx.put("epoch",epoch);
-   return {completed:true,replayed:false,activeLeaseCount:epoch.activeLeaseCount};
+   return expired
+    ? {completed:false,expired:true,activeLeaseCount:epoch.activeLeaseCount}
+    : {completed:true,replayed:false,activeLeaseCount:epoch.activeLeaseCount};
   });
   return json({ok:true,...result});
  }
