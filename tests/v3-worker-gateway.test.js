@@ -370,3 +370,44 @@ test("admin refuses to create work from a non-mainnet Bitcoin Core node", async 
     globalThis.fetch = originalFetch;
   }
 });
+
+test("ambiguous submitblock transport failure is reported as unknown and is never retried", async () => {
+  const { env, DB, coordinatorCalls } = makeEnv({
+    BITCOIN_RPC_URL: "https://node.example.test/rpc",
+    BITCOIN_RPC_USERNAME: "test-user",
+    BITCOIN_RPC_PASSWORD: "test-password"
+  });
+  const created = await (await call(env, "/api/v3/admin/devices", {
+    method: "POST", token: ADMIN, body: { ownerId: "owner-ambiguous" }
+  })).json();
+  const work = await BitcoinBlockWorkPackage.create(GENESIS_TEMPLATE, {});
+  DB.works.set(work.workId, {
+    work_id: work.workId, generation: 1, active: 1,
+    template_json: JSON.stringify(GENESIS_TEMPLATE), coinbase_options_json: "{}"
+  });
+  const nonce = 0x7c2bac1d;
+  DB.leases.set("genesis-lease-unknown", {
+    lease_id: "genesis-lease-unknown", client_request_id: "genesis-req-unknown",
+    work_id: work.workId, generation: 1, device_id: created.device.deviceId,
+    start_nonce: nonce, end_exclusive: nonce + 1, batch_size: 1, issued_at: 1
+  });
+  const originalFetch = globalThis.fetch;
+  let attempts = 0;
+  globalThis.fetch = async () => { attempts++; throw new Error("connection reset after request write"); };
+  try {
+    const response = await call(env, "/api/v3/device/candidate", {
+      method: "POST", token: created.credential, deviceId: created.device.deviceId,
+      body: { workId: work.workId, generation: 1, leaseId: "genesis-lease-unknown", nonce }
+    });
+    assert.equal(response.status, 504);
+    const result = await response.json();
+    assert.equal(result.outcome, "unknown");
+    assert.equal(result.retryAllowed, false);
+    assert.equal(result.accepted, null);
+    assert.equal(attempts, 1);
+    assert.equal(DB.works.get(work.workId).active, 0);
+    assert.ok(coordinatorCalls.some(item => item.path === "/epoch/invalidate"));
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
