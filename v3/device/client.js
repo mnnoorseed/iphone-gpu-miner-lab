@@ -2,7 +2,7 @@ import { GpuSha256dEngine } from "../../gpu-sha256d-midstate-engine-v3.js";
 
 const $ = id => document.getElementById(id);
 const MAX_NONCE_SPACE = 0x100000000;
-const state = { connected:false, running:false, api:"", deviceId:"", credential:"", maxTexture:0, maxBatchSize:0, renderer:"", currentWork:null };
+const state = { connected:false, running:false, api:"", deviceId:"", credential:"", maxTexture:0, maxBatchSize:0, renderer:"", currentWork:null, benchmarkHps:null };
 const memoryBudget = () => Number($("memory").value);
 const hexToBytes = value => Uint8Array.from(value.match(/../g) || [], pair => Number.parseInt(pair,16));
 const bytesToHex = value => Array.from(value,byte=>byte.toString(16).padStart(2,"0")).join("");
@@ -74,8 +74,11 @@ async function benchmarkWork(work){
  const dims=dimensionsForCount(count);
  const engine=new GpuSha256dEngine({width:dims.width,height:dims.height,memoryBudgetBytes:memoryBudget()});
  try{
-  engine.setHeaderPrefix(prefix);engine.setTarget(target);
+  engine.setHeaderPrefix(prefix);
+  // Benchmark only the compression path; target zero prevents a test hash being treated as block work.
+  engine.setTarget("0".repeat(64));
   const result=await engine.benchmark(1500,8);
+  state.benchmarkHps=result.hashesPerSecond;
   const profile={
    maxBatchSize:state.maxBatchSize,backend:"webgl2",
    hardwareConcurrency:navigator.hardwareConcurrency||1,
@@ -107,6 +110,7 @@ async function connect(){
    log("Device authenticated. No active Bitcoin Core work is published yet.");
   }
   state.connected=true;$("start").disabled=false;
+  $("memory").disabled=true;
   log("Connected. GPU capability profile accepted by V3.");
  }catch(error){log("Connection failed: "+error.message);state.connected=false;$("start").disabled=true;}
  finally{$("connect").disabled=false;}
@@ -123,6 +127,10 @@ async function mine(){
    const work=workPayload.work;
    if(!work||work.remainingNonces<1){$("height").textContent=work?String(work.height):"Waiting";await sleep(3000);continue;}
    state.currentWork=work;$("height").textContent=String(work.height);
+   if(state.benchmarkHps===null){
+    log("No throughput sample exists yet; benchmarking this GPU before requesting a lease.");
+    await benchmarkWork(work);
+   }
    let leasePayload;
    try{
     leasePayload=await api("/api/v3/device/lease",{method:"POST",body:{
