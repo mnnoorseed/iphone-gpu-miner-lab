@@ -15,7 +15,8 @@ This Worker is isolated from the V1 and V2 deployments. It is not deployed by th
 
 ## Files
 
-- `index.js`: authenticated Worker gateway and exported Durable Object class.
+- `index.js`: authenticated Worker gateway and exported Durable Object classes.
+- `template-service.js`: alarm-driven Durable Object that maintains Bitcoin Core long-poll template state, detects changed templates, publishes new work epochs, rolls exhausted nonce ranges with fresh coinbase extranonces, and invalidates active work when stopped or when the node leaves mainnet.
 - `../device/index.html` and `../device/client.js`: standalone Safari/WebGL2 device client. The credential is kept in page memory by default; optional browser storage is explicitly user-controlled.
 - `schema.sql`: readable schema source.
 - `migrations/0001_v3_core.sql`: D1 migration.
@@ -26,6 +27,7 @@ This Worker is isolated from the V1 and V2 deployments. It is not deployed by th
 Wrangler bindings:
 - `DB`: a new D1 database for V3 only.
 - `NONCE_COORDINATOR`: the `DurableNonceCoordinator` Durable Object binding.
+- `TEMPLATE_SERVICE`: the `V3TemplateService` Durable Object binding.
 
 Set these secrets on the V3 Worker (never put them in source control or `vars`):
 - `V3_ADMIN_TOKEN`: at least 32 random characters. Used only for device provisioning/revocation and work-start requests.
@@ -59,11 +61,12 @@ Do not reuse the V2 D1 database, V2 Worker secrets, V2 coordinator token, or V2 
    ```
    The Worker persists raw throughput and a smoothed EMA, then applies thermal adjustment when planning work. Treat the sample as a scheduling hint, not attested hardware telemetry.
 8. Request a lease with `POST /api/v3/device/lease` and body `{"workId":"<64-hex>","generation":1,"clientRequestId":"unique-request-key"}`. The server selects lease size from the device profile and remaining nonce budget; the client cannot choose another owner. Repeating the same request ID returns the same persisted lease.
-9. Submit a candidate with `POST /api/v3/device/candidate` and body `{"workId":"<64-hex>","generation":1,"leaseId":"<lease-id>","nonce":123}`. The Worker reconstructs and independently verifies the complete block before it can call `submitblock`.
+9. The durable template watcher then long-polls Bitcoin Core, detects changed transaction/block templates, invalidates stale nonce epochs, and publishes fresh work. Check its state from the owner console; stopping it also invalidates the active work epoch.
+10. Submit a candidate with `POST /api/v3/device/candidate` and body `{"workId":"<64-hex>","generation":1,"leaseId":"<lease-id>","nonce":123}`. The Worker reconstructs and independently verifies the complete block before it can call `submitblock`.
 
 ## Important limits / next work
 
-- The first Worker gateway uses an admin-triggered template refresh. A persistent long-poll template service, automatic stale-work refresh, and durable template lifecycle recovery are the next integration layer.
+- The owner action starts the durable template watcher. It uses bounded Bitcoin Core long-poll requests and Durable Object alarms to recover after Worker restarts, publish changed templates, and roll exhausted nonce space. This is implemented and unit-tested but has not been exercised in a live Cloudflare Durable Object or against a real node.
 - Device capability and benchmark samples are device-reported, persisted in V3 D1, and used by the V3 adaptive scheduler to select lease duration/size and dispatch ceilings. Treat these measurements as scheduling hints, not proof of device performance; server-side rate limits and monitoring remain future hardening.
 - Device credential issuance is currently an admin operation; a user-facing invite/enrollment flow and credential rotation endpoint remain future work.
 - No actual D1 database, Worker secrets, Bitcoin Core endpoint, or payout address has been configured here. No deployment, live node request, candidate submission, or payout has occurred.
