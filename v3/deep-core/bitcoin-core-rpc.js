@@ -15,7 +15,7 @@ function validateEndpoint(value){
  if(url.username||url.password)throw new TypeError("Do not embed RPC credentials in the endpoint URL");
  const host=url.hostname.toLowerCase();
  const ipv4=host.split(".");
- const isLoopbackV4=ipv4.length===4&&ipv4.every(part=>/^\\d{1,3}$/.test(part)&&Number(part)>=0&&Number(part)<=255)&&Number(ipv4[0])===127;
+ const isLoopbackV4=ipv4.length===4&&ipv4.every(part=>/^\d{1,3}$/.test(part)&&Number(part)>=0&&Number(part)<=255)&&Number(ipv4[0])===127;
  const local=host==="localhost"||host==="::1"||host==="[::1]"||isLoopbackV4;
  if(url.protocol!=="https:"&&!(url.protocol==="http:"&&local))throw new TypeError("Bitcoin Core RPC must use HTTPS; HTTP is allowed only for loopback tests");
  if(url.hash)throw new TypeError("Bitcoin Core RPC endpoint must not contain a URL fragment");
