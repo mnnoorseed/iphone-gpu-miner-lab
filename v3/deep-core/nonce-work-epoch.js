@@ -9,6 +9,7 @@ export class NonceWorkEpoch {
     if(typeof workId!=="string"||!workId.trim())throw new NonceLeaseError("A stable workId is required");
     if(!Number.isSafeInteger(startNonce)||!Number.isSafeInteger(endExclusive)||startNonce<0||endExclusive>NONCE_SPACE_END||endExclusive<=startNonce)throw new RangeError("Nonce range must be a non-empty subset of uint32 space");
     this.workId=workId;
+    this.startNonce=startNonce;
     this.nextNonce=startNonce;
     this.endExclusive=endExclusive;
     this.nextLeaseId=1;
@@ -34,7 +35,7 @@ export class NonceWorkEpoch {
     if(typeof lease.owner!=="string"||!lease.owner.trim())throw new NonceLeaseError("Remote lease owner is required");
     const start=lease.startNonce,end=lease.endExclusive,count=lease.batchSize??lease.count;
     if(!Number.isSafeInteger(start)||!Number.isSafeInteger(end)||!Number.isSafeInteger(count)||start<0||end<=start||end>this.endExclusive||end-start!==count)throw new NonceLeaseError("Remote lease range is invalid");
-    if(start<this.leases[0]?.startNonce??false)throw new NonceLeaseError("Remote lease starts before the epoch range");
+    if(start<this.startNonce)throw new NonceLeaseError("Remote lease starts before the epoch range");
     const existing=this.leases.find(item=>item.leaseId===lease.leaseId);
     if(existing){
       if(existing.owner!==lease.owner||existing.startNonce!==start||existing.endExclusive!==end)throw new NonceLeaseError("Remote lease ID was reused with different range data");
