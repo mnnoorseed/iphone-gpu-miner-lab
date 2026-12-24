@@ -362,6 +362,34 @@ test("server caps lease size even when a device reports an implausibly high benc
   assert.equal(result.plan.batchSize, 100000000);
 });
 
+test("completed idempotent lease requests cannot be replayed as active work", async () => {
+  const { env, DB, coordinatorCalls } = makeEnv();
+  const created = await (await call(env, "/api/v3/admin/devices", {
+    method: "POST", token: ADMIN, body: { ownerId: "owner-completed-replay" }
+  })).json();
+  const deviceId = created.device.deviceId;
+  const profile = await call(env, "/api/v3/device/profile", {
+    method: "POST", token: created.credential, deviceId,
+    body: { maxBatchSize: 4096, backend: "webgl2", benchmark: { hashes: 10000, elapsedMs: 1000 } }
+  });
+  assert.equal(profile.status, 200);
+  const workId = "d".repeat(64);
+  DB.works.set(workId, { work_id: workId, generation: 9, active: 1 });
+  DB.leases.set("completed-lease-0001", {
+    lease_id: "completed-lease-0001", client_request_id: "completed-req-0001",
+    plan_json: JSON.stringify({ batchSize: 4096, dispatchBatchSize: 4096 }),
+    work_id: workId, generation: 9, device_id: deviceId, start_nonce: 0,
+    end_exclusive: 4096, batch_size: 4096, issued_at: 123, completed_at: Date.now()
+  });
+  const response = await call(env, "/api/v3/device/lease", {
+    method: "POST", token: created.credential, deviceId,
+    body: { workId, generation: 9, clientRequestId: "completed-req-0001" }
+  });
+  assert.equal(response.status, 409);
+  assert.match((await response.json()).error, /already completed/);
+  assert.equal(coordinatorCalls.some(item => item.path === "/lease"), false);
+});
+
 test("device profile ceiling and revoked credentials are enforced", async () => {
   const { env, DB } = makeEnv();
   const created = await (await call(env, "/api/v3/admin/devices", { method: "POST", token: ADMIN, body: { ownerId: "owner-1" } })).json();
