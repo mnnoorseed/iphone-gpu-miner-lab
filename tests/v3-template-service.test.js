@@ -109,19 +109,41 @@ test("template fingerprint ignores wall-clock curtime but changes for new block 
   assert.notEqual(await templateFingerprint(first), await templateFingerprint(nextBlock));
 });
 
-test("watch endpoint requires admin auth and persists a durable alarm", async () => {
-  const { service, storage } = fixture();
-  const denied = await service.fetch(await authorizedRequest("/watch", {
-    workId: "a".repeat(64), generation: 1, fingerprint: "b".repeat(64), longpollid: "lp"
-  }, "POST", "wrong"));
+test("start endpoint requires admin auth, creates mainnet work and schedules an alarm", async () => {
+  const { service, storage, DB, coordinatorCalls } = fixture();
+  const denied = await service.fetch(await authorizedRequest("/start", {}, "POST", "wrong"));
   assert.equal(denied.status, 401);
-  const response = await service.fetch(await authorizedRequest("/watch", {
-    workId: "a".repeat(64), generation: 1, fingerprint: "b".repeat(64), longpollid: "lp"
-  }));
-  assert.equal(response.status, 200);
-  assert.equal((await response.json()).running, true);
-  assert.equal((await storage.get("poller")).longpollid, "lp");
-  assert.ok(storage.alarmAt > Date.now());
+  const rpc = mockRpc(() => rawTemplate());
+  try {
+    const response = await service.fetch(await authorizedRequest("/start", {}));
+    assert.equal(response.status, 200);
+    const payload = await response.json();
+    assert.equal(payload.ok, true);
+    assert.equal(payload.templateWatcher.running, true);
+    assert.equal(payload.work.height, 1);
+    assert.equal((await storage.get("poller")).running, true);
+    assert.equal(DB.works.get(payload.work.workId).active, 1);
+    assert.ok(coordinatorCalls.some(call => call.path === "/epoch/start"));
+    assert.ok(storage.alarmAt > Date.now());
+  } finally { rpc.restore(); }
+});
+
+test("start endpoint refuses testnet and initial-block-download nodes", async () => {
+  const { service, storage, DB } = fixture();
+  const original = globalThis.fetch;
+  let methods = [];
+  globalThis.fetch = async (_url, init) => {
+    const request = JSON.parse(init.body); methods.push(request.method);
+    return Response.json({ jsonrpc: "1.0", id: request.id,
+      result: { chain: "test", initialblockdownload: false }, error: null });
+  };
+  try {
+    const response = await service.fetch(await authorizedRequest("/start", {}));
+    assert.equal(response.status, 409);
+    assert.deepEqual(methods, ["getblockchaininfo"]);
+    assert.equal(storage.alarmAt, null);
+    assert.equal(DB.works.size, 0);
+  } finally { globalThis.fetch = original; }
 });
 
 test("alarm keeps the current epoch when the long-poll template fingerprint is unchanged", async () => {
