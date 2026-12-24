@@ -40,5 +40,6 @@ test("V3 coinbase rejects supplied coinbasetxn, invalid commitments and oversize
  const t=template();
  await assert.rejects(()=>buildCoinbaseTransaction({...t,coinbasetxn:{data:"00",txid:"00".repeat(32)}},{payoutScriptHex:"51"}),/coinbasetxn/);
  await assert.rejects(()=>buildCoinbaseTransaction({...t,defaultWitnessCommitment:"51"},{payoutScriptHex:"51"}),/BIP141/);
+ await assert.rejects(()=>buildCoinbaseTransaction(t,{payoutScriptHex:"51",witnessReservedValueHex:"11".repeat(32)}),/zeroed 32-byte reserved value/);
  await assert.rejects(()=>buildCoinbaseTransaction({...t,coinbaseFlags:"aa".repeat(64)},{payoutScriptHex:"51",extranonce1Hex:"aa".repeat(32),extranonce2Hex:"bb".repeat(32)}),/2–100 bytes/);
 });
