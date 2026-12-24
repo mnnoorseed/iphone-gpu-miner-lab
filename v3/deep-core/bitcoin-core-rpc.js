@@ -22,18 +22,20 @@ export class BitcoinCoreRpcError extends Error{
  constructor(message,{code=null,data=null}={}){super(message);this.name="BitcoinCoreRpcError";this.code=code;this.data=data;}
 }
 export class BitcoinCoreRpcClient{
- constructor({url,username,password,fetchImpl=globalThis.fetch,timeoutMs=90000}={}){
+ constructor({url,username,password,fetchImpl=globalThis.fetch,timeoutMs=90000,longpollTimeoutMs=610000}={}){
   this.url=validateEndpoint(url);
   this.authorization=basicAuth(username,password);
   if(typeof fetchImpl!=="function")throw new TypeError("A Fetch-compatible implementation is required");
   if(!Number.isInteger(timeoutMs)||timeoutMs<1000||timeoutMs>120000)throw new RangeError("RPC timeout must be between 1 and 120 seconds");
-  this.fetchImpl=fetchImpl;this.timeoutMs=timeoutMs;this.nextId=1;
+  if(!Number.isInteger(longpollTimeoutMs)||longpollTimeoutMs<1000||longpollTimeoutMs>660000)throw new RangeError("Long-poll timeout must be between 1 and 660 seconds");
+  this.fetchImpl=fetchImpl;this.timeoutMs=timeoutMs;this.longpollTimeoutMs=longpollTimeoutMs;this.nextId=1;
  }
- async call(method,params=[]){
+ async call(method,params=[],{timeoutMs=this.timeoutMs}={}){
   if(typeof method!=="string"||!method||!Array.isArray(params))throw new TypeError("RPC method and params are invalid");
+  if(!Number.isInteger(timeoutMs)||timeoutMs<1000||timeoutMs>660000)throw new RangeError("RPC call timeout must be between 1 and 660 seconds");
   const id=this.nextId++;
   const controller=new AbortController();
-  const timer=setTimeout(()=>controller.abort(new Error("Bitcoin Core RPC timed out")),this.timeoutMs);
+  const timer=setTimeout(()=>controller.abort(new Error("Bitcoin Core RPC timed out")),timeoutMs);
   try{
    const response=await this.fetchImpl(this.url,{
     method:"POST",signal:controller.signal,
@@ -57,7 +59,9 @@ export class BitcoinCoreRpcClient{
   if(!Array.isArray(rules)||rules.length<1||rules.some(r=>typeof r!=="string"||!r))throw new TypeError("At least one Bitcoin Core template rule is required");
   const request={rules:[...new Set(rules)]};
   if(longpollid!==null){if(typeof longpollid!=="string"||!longpollid)throw new TypeError("longpollid must be a non-empty string");request.longpollid=longpollid;}
-  const raw=await this.call("getblocktemplate",[request]);
+  // Bitcoin Core long-poll requests can intentionally wait for a template update;
+  // give them a separate timeout instead of aborting them at the ordinary RPC limit.
+  const raw=await this.call("getblocktemplate",[request],{timeoutMs:longpollid===null?this.timeoutMs:this.longpollTimeoutMs});
   return Object.freeze({raw,template:parseBitcoinCoreTemplate(raw)});
  }
  async submitBlock(blockHex,workid=null){
