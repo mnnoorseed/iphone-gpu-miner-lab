@@ -1,7 +1,6 @@
 // Cloudflare Durable Object coordinator for restart-safe, fleet-wide nonce leases.
 // The caller must authenticate at the Worker boundary; this class also checks a bearer token.
 const MAX_NONCE=0x100000000;
-const MAX_BATCH=65536;
 const hex64=/^[0-9a-f]{64}$/i;
 function json(data,status=200){return new Response(JSON.stringify(data),{status,headers:{"content-type":"application/json","cache-control":"no-store"}});}
 function bad(message,status=400){return json({ok:false,error:message},status);}
@@ -53,8 +52,8 @@ export class DurableNonceCoordinator{
   const workId=String(body.workId||"").toLowerCase();
   if(!hex64.test(workId))return bad("workId must be 32-byte hex");
   const generation=uint(body.generation,"generation",Number.MAX_SAFE_INTEGER);
-  const batchSize=uint(body.batchSize,"batchSize",MAX_BATCH);
-  if(batchSize<1)return bad("batchSize must be between 1 and 65,536");
+  const batchSize=uint(body.batchSize,"batchSize",MAX_NONCE);
+  if(batchSize<1)return bad("batchSize must be a positive integer no larger than the remaining uint32 nonce space");
   const owner=String(body.owner||"");
   if(owner.length<1||owner.length>128)return bad("owner must be 1–128 characters");
   const clientRequestId=String(body.clientRequestId||"");
