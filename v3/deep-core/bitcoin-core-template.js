@@ -2,6 +2,7 @@
 // It validates template metadata and constructs the canonical 76-byte header prefix.
 // Coinbase transaction construction and consensus validation are separate later stages.
 import {compactBitsToTargetHex,decodeHex,sha256dBytes,concatBytes} from "../../stratum-core.js";
+import {buildCoinbaseTransaction} from "./coinbase-transaction.js";
 
 const HEX=/^[0-9a-f]+$/i;
 function requireHex(value,bytes,label){if(typeof value!=="string"||value.length!==bytes*2||!HEX.test(value))throw new TypeError(label+" must be "+bytes+" bytes of hex");return value.toLowerCase();}
@@ -81,4 +82,51 @@ export function buildHeaderPrefixFromTemplate(template,merkleRootInternal){
   u32le(requireUInt(template.curtime,"curtime")),
   reverse(decodeHex(requireHex(template.bits,4,"bits")))
  );
+}
+
+function compactSize(n){
+ if(!Number.isSafeInteger(n)||n<0)throw new RangeError("Transaction count must be a non-negative safe integer");
+ if(n<0xfd)return Uint8Array.of(n);
+ if(n<=0xffff){const b=new Uint8Array(3);b[0]=0xfd;new DataView(b.buffer).setUint16(1,n,true);return b;}
+ if(n<=0xffffffff){const b=new Uint8Array(5);b[0]=0xfe;new DataView(b.buffer).setUint32(1,n,true);return b;}
+ throw new RangeError("Transaction count exceeds supported CompactSize range");
+}
+function bytesHex(bytes){return Array.from(bytes,b=>b.toString(16).padStart(2,"0")).join("");}
+function reverseBytes(bytes){return Uint8Array.from(bytes).reverse();}
+
+// Assemble a complete serialized block candidate. Bitcoin Core's submitblock
+// remains the final consensus validator; this function does not claim consensus validation.
+export async function assembleBlockCandidate(template,{
+ payoutScriptHex,extranonce1Hex="",extranonce2Hex="",witnessReservedValueHex="00".repeat(32),coinbaseVersion=2,nonce=0
+}={}){
+ if(!template||typeof template!=="object"||!Array.isArray(template.transactions))throw new TypeError("Validated block template is required");
+ if(!Number.isInteger(nonce)||nonce<0||nonce>0xffffffff)throw new RangeError("Block nonce must be uint32");
+ let coinbaseRaw,coinbaseTxid;
+ if(template.coinbasetxn){
+  if(template.coinbasevalue!==null)throw new TypeError("Template must not contain both coinbasevalue and coinbasetxn");
+  coinbaseRaw=decodeHex(template.coinbasetxn.data,"coinbase transaction");
+  coinbaseTxid=bytesHex(reverseBytes(await sha256dBytes(coinbaseRaw)));
+  if(coinbaseTxid!==template.coinbasetxn.txid)throw new Error("Supplied coinbasetxn txid does not match its serialized bytes");
+ }else{
+  const coinbase=await buildCoinbaseTransaction(template,{payoutScriptHex,extranonce1Hex,extranonce2Hex,witnessReservedValueHex,version:coinbaseVersion});
+  coinbaseRaw=decodeHex(coinbase.rawHex,"constructed coinbase transaction");
+  coinbaseTxid=coinbase.txid;
+ }
+ const transactionBytes=[],transactionTxids=[];
+ for(let i=0;i<template.transactions.length;i++){
+  const tx=template.transactions[i];
+  const raw=decodeHex(tx.data,"template transaction "+i);
+  const actualTxid=bytesHex(reverseBytes(await sha256dBytes(raw)));
+  if(actualTxid!==tx.txid)throw new Error("Template transaction "+i+" txid does not match its serialized bytes");
+  transactionBytes.push(raw);transactionTxids.push(tx.txid);
+ }
+ const merkleRoot=await computeTemplateMerkleRoot([coinbaseTxid,...transactionTxids]);
+ const prefix=buildHeaderPrefixFromTemplate(template,merkleRoot);
+ const header=new Uint8Array(80);header.set(prefix);new DataView(header.buffer).setUint32(76,nonce,true);
+ const block=concatBytes(header,compactSize(1+transactionBytes.length),coinbaseRaw,...transactionBytes);
+ return Object.freeze({
+  headerHex:bytesHex(header),merkleRootHex:bytesHex(merkleRoot),coinbaseTxid,
+  transactionCount:1+transactionBytes.length,nonce,target:template.target,bits:template.bits,
+  blockHex:bytesHex(block),blockBytes:block.length
+ });
 }
