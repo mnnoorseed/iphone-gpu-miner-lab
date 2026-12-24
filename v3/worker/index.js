@@ -53,7 +53,7 @@ async function readJson(request) {
       total += value.byteLength;
       if (total > 65536) {
         await reader.cancel("Request body exceeds 64 KiB");
-        throw new Error("Request body exceeds 64 KiB");
+        throw Object.assign(new Error("Request body exceeds 64 KiB"), { status: 413 });
       }
       chunks.push(value);
     }
