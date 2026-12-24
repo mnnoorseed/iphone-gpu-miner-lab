@@ -60,3 +60,31 @@ test("rejects malformed worker names and difficulty notifications", () => {
   const pool = manager();
   assert.throws(() => pool.acceptNotification("mining.set_difficulty", [0]), /positive finite/);
 });
+
+test("clean_jobs=false preserves earlier jobs while clean_jobs=true clears them", async () => {
+  const pool = manager();
+  const oldWork = await pool.buildWork(1);
+  pool.acceptNotification("mining.notify", jobParams("job-2", false));
+  const currentWork = await pool.buildWork(2);
+  const retainedOldWork = await pool.buildWork(3, "job-1");
+  assert.equal(currentWork.jobId, "job-2");
+  assert.equal(retainedOldWork.jobId, "job-1");
+  assert.equal(retainedOldWork.generation, oldWork.generation);
+  pool.acceptNotification("mining.notify", jobParams("job-3", true));
+  await assert.rejects(pool.buildWork(4, "job-1"), /No active Stratum job/);
+  await assert.rejects(pool.buildWork(5, "job-2"), /No active Stratum job/);
+  assert.equal((await pool.buildWork(6)).jobId, "job-3");
+});
+
+test("retained Stratum job history is bounded and evicted jobs cannot be rebuilt", async () => {
+  const pool = new StratumPoolWorkManager({ workerName: "bounded.worker", maxRetainedJobs: 2 });
+  pool.acceptSubscribe([[], "aabb", 4]);
+  pool.acceptNotification("mining.set_difficulty", [1]);
+  pool.acceptNotification("mining.notify", jobParams("job-a", true));
+  pool.acceptNotification("mining.notify", jobParams("job-b", false));
+  pool.acceptNotification("mining.notify", jobParams("job-c", false));
+  assert.equal(pool.snapshot().retainedJobs, 2);
+  await assert.rejects(pool.buildWork(0, "job-a"), /No active Stratum job/);
+  assert.equal((await pool.buildWork(0, "job-b")).jobId, "job-b");
+  assert.equal((await pool.buildWork(0, "job-c")).jobId, "job-c");
+});
