@@ -138,7 +138,7 @@ export class DurableNonceCoordinator{
    const requests=await tx.list({prefix});
    for(const [key,record] of requests){
     if(record.lease?.leaseId!==leaseId)continue;
-    if(record.completedAt)return {valid:false,completed:true};
+    if(record.completedAt)return record.expiredAt?{valid:false,expired:true}:{valid:false,completed:true};
     const now=Date.now();
     if(now-(record.lease?.issuedAt||now)>MAX_LEASE_AGE_MS){
      record.completedAt=now;record.expiredAt=now;
