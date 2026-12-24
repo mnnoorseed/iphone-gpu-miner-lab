@@ -24,6 +24,12 @@ class FakeD1 {
       },
       async first() {
         const a = this.args;
+        if (sql.includes("INSERT INTO v3_devices")) {
+          if ([...db.devices.values()].filter(row => row.status === "active").length >= 100) return null;
+          db.devices.set(a[0], { device_id: a[0], owner_id: a[1], credential_hash: a[2], status: "active",
+            max_batch_size: 0, created_at: a[3] });
+          return { device_id: a[0] };
+        }
         if (sql.includes("INSERT INTO v3_device_rate_limits")) {
           const key = a[0] + ":" + a[1];
           const current = db.rateLimits.get(key);
@@ -190,6 +196,33 @@ test("admin provisions a device credential once and stores only its hash", async
   assert.equal(stored.credential_hash.length, 64);
   const denied = await call(env, "/api/v3/admin/devices", { method: "POST", token: "wrong-admin-token", body: { ownerId: "owner-2" } });
   assert.equal(denied.status, 401);
+});
+
+
+test("owner cannot provision more than 100 active devices and can reuse a revoked slot", async () => {
+  const { env, DB } = makeEnv();
+  let last;
+  for (let i = 0; i < 100; i++) {
+    last = await call(env, "/api/v3/admin/devices", {
+      method: "POST", token: ADMIN, body: { ownerId: "fleet-cap-" + i }
+    });
+    assert.equal(last.status, 200);
+  }
+  assert.equal([...DB.devices.values()].filter(row => row.status === "active").length, 100);
+  const blocked = await call(env, "/api/v3/admin/devices", {
+    method: "POST", token: ADMIN, body: { ownerId: "fleet-cap-overflow" }
+  });
+  assert.equal(blocked.status, 409);
+  const first = [...DB.devices.values()][0];
+  const revoked = await call(env, "/api/v3/admin/devices/revoke", {
+    method: "POST", token: ADMIN, body: { deviceId: first.device_id }
+  });
+  assert.equal(revoked.status, 200);
+  const replacement = await call(env, "/api/v3/admin/devices", {
+    method: "POST", token: ADMIN, body: { ownerId: "fleet-cap-replacement" }
+  });
+  assert.equal(replacement.status, 200);
+  assert.equal([...DB.devices.values()].filter(row => row.status === "active").length, 100);
 });
 
 test("device identity comes from authenticated credential, not a body-supplied owner", async () => {
