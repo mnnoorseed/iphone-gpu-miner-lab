@@ -114,7 +114,10 @@ export class DurableNonceCoordinator{
    if(fleetByOwner.has(fleetOwner))return bad("fleet contains duplicate device owners");
    fleetByOwner.set(fleetOwner,weight);
   }
-  if(!fleetByOwner.has(owner))fleetByOwner.set(owner,1);
+  if(!fleetByOwner.has(owner)){
+   if(fleetByOwner.size>=100)return bad("fleet must include the requesting device within the 100-device limit");
+   fleetByOwner.set(owner,1);
+  }
   const fleet=[...fleetByOwner.entries()].map(([fleetOwner,weight])=>({owner:fleetOwner,weight}))
    .sort((a,b)=>a.owner.localeCompare(b.owner));
   const result=await this.ctx.storage.transaction(async tx=>{
