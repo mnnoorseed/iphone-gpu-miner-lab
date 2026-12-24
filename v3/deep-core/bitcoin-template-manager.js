@@ -4,7 +4,7 @@ import { BitcoinBlockWorkPackage } from "./bitcoin-block-work-package.js";
 
 export class BitcoinTemplateManager {
   constructor({ rpcClient, coinbaseOptions = {}, onWork = null, onError = null, retryMs = 2000,
-    createWorkPackage = (template, options) => BitcoinBlockWorkPackage.create(template, options) } = {}) {
+    createWorkPackage = (template, options) => BitcoinBlockWorkPackage.create(template, options), nextCoinbaseOptions = null } = {}) {
     if (!rpcClient || typeof rpcClient.getBlockTemplate !== "function") throw new TypeError("Bitcoin Core RPC client is required");
     if (typeof createWorkPackage !== "function") throw new TypeError("createWorkPackage must be a function");
     if (!Number.isInteger(retryMs) || retryMs < 100 || retryMs > 60000) throw new RangeError("retryMs must be between 100 and 60000");
@@ -12,7 +12,7 @@ export class BitcoinTemplateManager {
     if (onError !== null && typeof onError !== "function") throw new TypeError("onError must be a function");
     this.rpcClient = rpcClient;
     this.coinbaseOptions = Object.freeze({ ...coinbaseOptions });
-    this.nextCoinbaseOptions = arguments[0]?.nextCoinbaseOptions ?? (options => {
+    this.nextCoinbaseOptions = nextCoinbaseOptions ?? (options => {
       const current = String(options.extranonce2Hex ?? "").toLowerCase();
       if (current && (!/^(?:[0-9a-f]{2})+$/.test(current) || current.length > 64)) throw new TypeError("extranonce2Hex must be at most 32 bytes of hex");
       const width = current.length || 8;
