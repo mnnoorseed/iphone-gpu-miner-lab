@@ -21,6 +21,8 @@ CREATE INDEX IF NOT EXISTS v3_devices_owner_status
 CREATE TABLE IF NOT EXISTS v3_work_templates (
   work_id TEXT PRIMARY KEY,
   generation INTEGER NOT NULL,
+  fingerprint TEXT,
+  longpollid TEXT,
   template_json TEXT NOT NULL,
   coinbase_options_json TEXT NOT NULL,
   active INTEGER NOT NULL CHECK (active IN (0, 1)),
