@@ -418,6 +418,25 @@ async function submitCandidate(request, env, device) {
   });
 }
 
+async function enforceDeviceRateLimit(env, device, route, limit, windowMs = 60000) {
+  const now = Date.now();
+  const windowStart = Math.floor(now / windowMs) * windowMs;
+  const row = await env.DB.prepare(
+    "INSERT INTO v3_device_rate_limits (device_id, route, window_start, request_count) VALUES (?, ?, ?, 1) " +
+    "ON CONFLICT(device_id, route) DO UPDATE SET " +
+    "request_count = CASE WHEN excluded.window_start > window_start THEN 1 ELSE request_count + 1 END, " +
+    "window_start = MAX(window_start, excluded.window_start) RETURNING request_count"
+  ).bind(device.device_id, route, windowStart).first();
+  const count = Number(row?.request_count);
+  if (!Number.isSafeInteger(count) || count < 1) throw new Error("Device rate-limit counter returned an invalid result");
+  if (count > limit) {
+    const retryAfter = Math.max(1, Math.ceil((windowStart + windowMs - now) / 1000));
+    return json({ ok: false, error: "Device request rate limit exceeded", retryAfterSeconds: retryAfter },
+      429, { "retry-after": String(retryAfter) });
+  }
+  return null;
+}
+
 async function handle(request, env) {
   const url = new URL(request.url);
   if (url.pathname === "/healthz" && request.method === "GET") return json({ ok: true, service: "mini-miner-v3-worker" });
@@ -435,12 +454,23 @@ async function handle(request, env) {
   if (url.pathname.startsWith("/api/v3/device/")) {
     const device = await authenticateDevice(request, env);
     if (!device) return fail("Invalid or revoked device credential", 401);
-    if (url.pathname === "/api/v3/device/work" && request.method === "GET") return getWorkForDevice(env);
-    if (request.method !== "POST") return fail("Method not allowed", 405);
-    if (url.pathname === "/api/v3/device/profile") return updateDeviceProfile(request, env, device);
-    if (url.pathname === "/api/v3/device/lease") return leaseForDevice(request, env, device);
-    if (url.pathname === "/api/v3/device/lease/complete") return completeLeaseForDevice(request, env, device);
-    if (url.pathname === "/api/v3/device/candidate") return submitCandidate(request, env, device);
+    const deviceRoutes = {
+      "/api/v3/device/work": { method: "GET", key: "work", limit: 120 },
+      "/api/v3/device/profile": { method: "POST", key: "profile", limit: 30 },
+      "/api/v3/device/lease": { method: "POST", key: "lease", limit: 60 },
+      "/api/v3/device/lease/complete": { method: "POST", key: "complete", limit: 60 },
+      "/api/v3/device/candidate": { method: "POST", key: "candidate", limit: 10 }
+    };
+    const route = deviceRoutes[url.pathname];
+    if (!route) return fail("Not found", 404);
+    if (request.method !== route.method) return fail("Method not allowed", 405);
+    const limited = await enforceDeviceRateLimit(env, device, route.key, route.limit);
+    if (limited) return limited;
+    if (route.key === "work") return getWorkForDevice(env);
+    if (route.key === "profile") return updateDeviceProfile(request, env, device);
+    if (route.key === "lease") return leaseForDevice(request, env, device);
+    if (route.key === "complete") return completeLeaseForDevice(request, env, device);
+    if (route.key === "candidate") return submitCandidate(request, env, device);
   }
   return fail("Not found", 404);
 }
