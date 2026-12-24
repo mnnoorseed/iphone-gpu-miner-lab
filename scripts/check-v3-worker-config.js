@@ -12,8 +12,8 @@ assert.equal(config.d1_databases?.length, 1);
 assert.equal(config.d1_databases[0].binding, "DB");
 assert.match(config.d1_databases[0].database_id, /^[0-9a-f-]{36}$/i);
 assert.equal(config.d1_databases[0].migrations_dir, "migrations");
-assert.deepEqual(config.durable_objects.bindings.map(binding => binding.class_name), ["DurableNonceCoordinator"]);
-assert.deepEqual(config.migrations[0].new_sqlite_classes, ["DurableNonceCoordinator"]);
+assert.deepEqual(config.durable_objects.bindings.map(binding => binding.class_name), ["DurableNonceCoordinator", "V3TemplateService"]);
+assert.deepEqual(config.migrations[0].new_sqlite_classes, ["DurableNonceCoordinator", "V3TemplateService"]);
 assert.equal(schema, migration, "Readable V3 schema and first D1 migration must remain identical");
 assert.equal(config.d1_databases[0].database_id, "00000000-0000-0000-0000-000000000000",
   "Replace the non-deployable placeholder before provisioning or deployment");
