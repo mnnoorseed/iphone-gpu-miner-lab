@@ -43,22 +43,24 @@ export class DurableNonceCoordinator{
   const epoch=await this.ctx.storage.transaction(async tx=>{
    const current=await tx.get("epoch");
    if(!current)return null;
-   const prefix="request:"+current.workId+":"+current.generation+":";
-   const requests=await tx.list({prefix});
    const now=Date.now();
-   let activeLeaseCount=0,completedLeaseCount=0,expiredLeaseCount=0;
-   for(const [key,record] of requests){
-    if(record.completedAt){completedLeaseCount++;continue;}
-    if(now-(record.lease?.issuedAt||now)>MAX_LEASE_AGE_MS){
-     record.completedAt=now;record.expiredAt=now;
-     await tx.put(key,record);expiredLeaseCount++;continue;
+   if(now-(current.lastLeaseSweepAt||0)>=30000){
+    const prefix="request:"+current.workId+":"+current.generation+":";
+    const requests=await tx.list({prefix});
+    let expiredLeaseCount=0;
+    for(const [key,record] of requests){
+     if(record.completedAt)continue;
+     if(now-(record.lease?.issuedAt||now)>MAX_LEASE_AGE_MS){
+      record.completedAt=now;record.expiredAt=now;
+      await tx.put(key,record);expiredLeaseCount++;
+     }
     }
-    activeLeaseCount++;
+    current.activeLeaseCount=Math.max(0,(current.activeLeaseCount||0)-expiredLeaseCount);
+    current.completedLeaseCount=(current.completedLeaseCount||0)+expiredLeaseCount;
+    current.expiredLeaseCount=(current.expiredLeaseCount||0)+expiredLeaseCount;
+    current.lastLeaseSweepAt=now;
+    await tx.put("epoch",current);
    }
-   current.activeLeaseCount=activeLeaseCount;
-   current.completedLeaseCount=completedLeaseCount+expiredLeaseCount;
-   current.expiredLeaseCount=expiredLeaseCount;
-   await tx.put("epoch",current);
    return current;
   });
   return json({ok:true,epoch:epoch||null});
@@ -80,7 +82,7 @@ export class DurableNonceCoordinator{
     const oldRequests=await tx.list({prefix:oldPrefix});
     for(const key of oldRequests.keys())await tx.delete(key);
    }
-   const epoch={workId:requestedWorkId,generation:(previous?.generation||0)+1,startNonce,endExclusive,nextNonce:startNonce,leaseRequestCount:0,activeLeaseCount:0,completedLeaseCount:0,expiredLeaseCount:0,active:true,createdAt:Date.now()};
+   const epoch={workId:requestedWorkId,generation:(previous?.generation||0)+1,startNonce,endExclusive,nextNonce:startNonce,leaseRequestCount:0,activeLeaseCount:0,completedLeaseCount:0,expiredLeaseCount:0,lastLeaseSweepAt:0,active:true,createdAt:Date.now()};
    await tx.put("epoch",epoch);
    return epoch;
   });
