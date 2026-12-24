@@ -345,7 +345,7 @@ async function submitCandidate(request, env, device) {
   if (!Number.isSafeInteger(generation) || generation < 1) return fail("generation must be a positive safe integer");
   if (!Number.isSafeInteger(nonce) || nonce < 0 || nonce > 0xffffffff) return fail("nonce must be uint32");
   const row = await env.DB.prepare(
-    "SELECT w.template_json, w.coinbase_options_json, l.lease_id, l.work_id, l.generation, l.device_id, l.start_nonce, l.end_exclusive, l.batch_size, l.issued_at FROM v3_work_templates w JOIN v3_nonce_leases l ON l.work_id = w.work_id AND l.generation = w.generation WHERE w.work_id = ? AND w.generation = ? AND w.active = 1 AND l.lease_id = ? AND l.device_id = ? LIMIT 1"
+    "SELECT w.template_json, w.coinbase_options_json, l.lease_id, l.work_id, l.generation, l.device_id, l.start_nonce, l.end_exclusive, l.batch_size, l.issued_at FROM v3_work_templates w JOIN v3_nonce_leases l ON l.work_id = w.work_id AND l.generation = w.generation WHERE w.work_id = ? AND w.generation = ? AND w.active = 1 AND l.lease_id = ? AND l.device_id = ? AND l.completed_at IS NULL LIMIT 1"
   ).bind(workId, generation, leaseId, device.device_id).first();
   if (!row) return fail("Active work or device-owned nonce lease not found", 404);
   const template = JSON.parse(row.template_json);
