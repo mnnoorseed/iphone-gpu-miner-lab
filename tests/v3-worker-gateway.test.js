@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import worker from "../v3/worker/index.js";
+import { BitcoinBlockWorkPackage } from "../v3/deep-core/bitcoin-block-work-package.js";
 
 const ADMIN = "v3-admin-test-token-0123456789abcdef";
 const ORIGIN = "https://mnnoorseed.github.io";
@@ -208,4 +209,101 @@ test("request JSON is bounded and malformed JSON is rejected", async () => {
     body: "{"
   }), env);
   assert.equal(response.status, 400);
+});
+
+const GENESIS_COINBASE_TXID = "4a5e1e4baab89f3a32518a88c31bc87f618f76673e2cc77ab2127b7afdeda33b";
+const GENESIS_COINBASE_RAW = "0100000001" + "00".repeat(32) + "ffffffff4d" +
+  "04ffff001d0104455468652054696d65732030332f4a616e2f32303039204368616e63656c6c6f72206f6e206272696e6b206f66207365636f6e64206261696c6f757420666f722062616e6b73" +
+  "ffffffff01" + "00f2052a01000000" + "43" +
+  "4104678afdb0fe5548271967f1a67130b7105cd6a828e03909a67962e0ea1f61deb649f6bc3f4cef38c4f35504e51ec112de5c384df7ba0b8d578a4c702b6bf11d5fac" +
+  "00000000";
+const GENESIS_TEMPLATE = {
+  version: 1, height: 1, curtime: 1231006505, mintime: 1231006505,
+  previousblockhash: "00".repeat(32), bits: "1d00ffff",
+  target: "00000000ffff0000000000000000000000000000000000000000000000000000",
+  transactions: [], rules: [], coinbasevalue: null,
+  coinbasetxn: { data: GENESIS_COINBASE_RAW, txid: GENESIS_COINBASE_TXID, wtxid: null },
+  workid: "genesis-test-work", defaultWitnessCommitment: null, coinbaseFlags: ""
+};
+
+test("server reconstructs, verifies and submits a full network-valid block candidate", async () => {
+  const { env, DB, coordinatorCalls } = makeEnv({
+    BITCOIN_RPC_URL: "https://node.example.test/rpc",
+    BITCOIN_RPC_USERNAME: "test-user",
+    BITCOIN_RPC_PASSWORD: "test-password"
+  });
+  const provision = await call(env, "/api/v3/admin/devices", { method: "POST", token: ADMIN, body: { ownerId: "owner-candidate" } });
+  const created = await provision.json();
+  const deviceId = created.device.deviceId, credential = created.credential;
+  const work = await BitcoinBlockWorkPackage.create(GENESIS_TEMPLATE, {});
+  DB.works.set(work.workId, {
+    work_id: work.workId, generation: 1, active: 1,
+    template_json: JSON.stringify(GENESIS_TEMPLATE), coinbase_options_json: "{}"
+  });
+  const nonce = 0x7c2bac1d;
+  DB.leases.set("genesis-lease-0001", {
+    lease_id: "genesis-lease-0001", client_request_id: "genesis-req-0001",
+    work_id: work.workId, generation: 1, device_id: deviceId,
+    start_nonce: nonce, end_exclusive: nonce + 1, batch_size: 1, issued_at: 1
+  });
+  const originalFetch = globalThis.fetch;
+  let rpcCall = null;
+  globalThis.fetch = async (url, init) => {
+    rpcCall = { url: String(url), request: JSON.parse(init.body), authorization: init.headers.Authorization };
+    return Response.json({ jsonrpc: "1.0", id: rpcCall.request.id, result: null, error: null });
+  };
+  try {
+    const response = await call(env, "/api/v3/device/candidate", {
+      method: "POST", token: credential, deviceId,
+      body: { workId: work.workId, generation: 1, leaseId: "genesis-lease-0001", nonce }
+    });
+    assert.equal(response.status, 200);
+    const result = await response.json();
+    assert.equal(result.submitted, true);
+    assert.equal(result.accepted, true);
+    assert.equal(result.blockHash, "000000000019d6689c085ae165831e934ff763ae46a2a6c172b3f1b60a8ce26f");
+    assert.equal(rpcCall.request.method, "submitblock");
+    assert.equal(rpcCall.request.params[0].length / 2, 285);
+    assert.equal(rpcCall.authorization, "Basic " + btoa("test-user:test-password"));
+    assert.ok(coordinatorCalls.some(item => item.path === "/epoch/invalidate"));
+    assert.equal(DB.works.get(work.workId).active, 0);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("server refuses a non-winning nonce without invalidating the epoch or calling Bitcoin Core", async () => {
+  const { env, DB, coordinatorCalls } = makeEnv({
+    BITCOIN_RPC_URL: "https://node.example.test/rpc",
+    BITCOIN_RPC_USERNAME: "test-user",
+    BITCOIN_RPC_PASSWORD: "test-password"
+  });
+  const created = await (await call(env, "/api/v3/admin/devices", {
+    method: "POST", token: ADMIN, body: { ownerId: "owner-no-hit" }
+  })).json();
+  const work = await BitcoinBlockWorkPackage.create(GENESIS_TEMPLATE, {});
+  DB.works.set(work.workId, {
+    work_id: work.workId, generation: 1, active: 1,
+    template_json: JSON.stringify(GENESIS_TEMPLATE), coinbase_options_json: "{}"
+  });
+  DB.leases.set("genesis-lease-0002", {
+    lease_id: "genesis-lease-0002", client_request_id: "genesis-req-0002",
+    work_id: work.workId, generation: 1, device_id: created.device.deviceId,
+    start_nonce: 0, end_exclusive: 1, batch_size: 1, issued_at: 1
+  });
+  const originalFetch = globalThis.fetch;
+  let rpcCalled = false;
+  globalThis.fetch = async () => { rpcCalled = true; throw new Error("Unexpected RPC call"); };
+  try {
+    const response = await call(env, "/api/v3/device/candidate", {
+      method: "POST", token: created.credential, deviceId: created.device.deviceId,
+      body: { workId: work.workId, generation: 1, leaseId: "genesis-lease-0002", nonce: 0 }
+    });
+    assert.equal(response.status, 422);
+    assert.equal(rpcCalled, false);
+    assert.equal(coordinatorCalls.some(item => item.path === "/epoch/invalidate"), false);
+    assert.equal(DB.works.get(work.workId).active, 1);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
 });
