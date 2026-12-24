@@ -1,0 +1,46 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {BitcoinCoreRpcClient,BitcoinCoreRpcError} from "../v3/deep-core/bitcoin-core-rpc.js";
+const template=()=>({
+ version:0x20000000,height:840000,curtime:1710000000,mintime:1709999900,
+ previousblockhash:"11".repeat(32),bits:"17034219",
+ target:"0000000000000000000342190000000000000000000000000000000000000000",
+ transactions:[],rules:["segwit"],coinbasevalue:625000000,coinbaseaux:{flags:""}
+});
+function response(id,result,error=null){return {ok:true,status:200,json:async()=>({result,error,id})};}
+test("Bitcoin Core RPC keeps Basic auth server-side and requests a SegWit block template",async()=>{
+ const requests=[];
+ const client=new BitcoinCoreRpcClient({url:"https://node.example.test:8332",username:"rpcuser",password:"rpcpass",fetchImpl:async(url,init)=>{
+  requests.push({url,init});const body=JSON.parse(init.body);return response(body.id,template());
+ }});
+ const out=await client.getBlockTemplate();
+ assert.equal(out.template.height,840000);
+ assert.equal(requests.length,1);
+ assert.equal(requests[0].url,"https://node.example.test:8332/");
+ assert.equal(requests[0].init.headers.Authorization,"Basic "+btoa("rpcuser:rpcpass"));
+ const body=JSON.parse(requests[0].init.body);
+ assert.equal(body.jsonrpc,"1.0");assert.equal(body.method,"getblocktemplate");
+ assert.deepEqual(body.params,[{rules:["segwit"]}]);
+ assert.equal(requests[0].init.body.includes("rpcpass"),false);
+});
+test("Bitcoin Core RPC submits a serialized block and distinguishes acceptance from rejection",async()=>{
+ const seen=[];
+ const client=new BitcoinCoreRpcClient({url:"https://node.example.test/rpc",username:"u",password:"p",fetchImpl:async(_url,init)=>{
+  const body=JSON.parse(init.body);seen.push(body);return response(body.id,seen.length===1?null:"duplicate");
+ }});
+ const accepted=await client.submitBlock("00ff","work-7");
+ const rejected=await client.submitBlock("aabb");
+ assert.deepEqual(accepted,{accepted:true,reason:null});
+ assert.deepEqual(rejected,{accepted:false,reason:"duplicate"});
+ assert.deepEqual(seen[0].params,["00ff",{workid:"work-7"}]);
+ assert.deepEqual(seen[1].params,["aabb"]);
+});
+test("Bitcoin Core RPC surfaces node errors and rejects unsafe endpoints",async()=>{
+ const client=new BitcoinCoreRpcClient({url:"https://node.example.test",username:"u",password:"p",fetchImpl:async(_url,init)=>{
+  const body=JSON.parse(init.body);return response(body.id,null,{code:-10,message:"Node warming up"});
+ }});
+ await assert.rejects(()=>client.call("getblocktemplate",[]),e=>e instanceof BitcoinCoreRpcError&&e.code===-10&&/warming up/.test(e.message));
+ assert.throws(()=>new BitcoinCoreRpcClient({url:"http://node.example.test",username:"u",password:"p"}),/HTTPS/);
+ assert.throws(()=>new BitcoinCoreRpcClient({url:"https://u:p@node.example.test",username:"u",password:"p"}),/Do not embed/);
+ assert.throws(()=>new BitcoinCoreRpcClient({url:"https://node.example.test",username:"u",password:""}),/required/);
+});
