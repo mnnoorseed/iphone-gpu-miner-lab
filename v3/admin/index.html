@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#0b1220"><title>Mini Miner V3 — Owner Console</title>
+<style>
+:root{color-scheme:dark;font:15px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;background:#0b1220;color:#e8eef8}
+*{box-sizing:border-box}body{margin:0;padding:22px 16px 40px;max-width:720px;margin-inline:auto}
+h1{font-size:23px;margin:0 0 6px}.muted{color:#9fb0c8;line-height:1.5}
+.panel{background:#121e31;border:1px solid #263a57;border-radius:14px;padding:16px;margin:14px 0}
+label{display:block;font-size:13px;color:#b8c8df;margin:12px 0 6px}
+input,button{width:100%;font:inherit;color:#edf4ff;background:#0d1728;border:1px solid #344b6b;border-radius:9px;padding:12px}
+button{background:#245da8;border:0;font-weight:650;margin-top:12px}button.secondary{background:#25364f}button.danger{background:#7a303c}
+button:disabled{opacity:.45}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#080e18;border-radius:10px;padding:12px;color:#c8dcf6;min-height:100px;max-height:320px;overflow:auto;font-size:12px}
+.notice{font-size:12px;color:#93a7c2}
+</style></head>
+<body>
+<h1>Mini Miner V3 · Owner Console</h1>
+<p class="muted">Separate V3 administration. Provision devices, start Bitcoin mainnet work, and revoke a device credential.</p>
+<section class="panel">
+<strong>Admin connection</strong>
+<label for="api">V3 Worker API base URL</label><input id="api" inputmode="url" placeholder="https://your-v3-worker.workers.dev">
+<label for="token">V3 admin bearer token</label><input id="token" type="password" autocomplete="off" placeholder="Admin secret configured on the V3 Worker">
+<p class="notice">The admin token is kept in page memory only and is never saved by this console.</p>
+</section>
+<section class="panel">
+<strong>Provision device</strong>
+<label for="owner">Owner ID</label><input id="owner" autocomplete="off" placeholder="Your owner identifier">
+<button id="create">Create device credential</button>
+<pre id="deviceResult">No device provisioned in this session.</pre>
+</section>
+<section class="panel">
+<strong>Bitcoin Core work</strong>
+<p class="notice">Starts work only when the configured Bitcoin Core node is synced to Bitcoin mainnet and a V3 payout address is configured.</p>
+<button id="start">Fetch template and start a new work epoch</button>
+<pre id="workResult">No work started in this session.</pre>
+</section>
+<section class="panel">
+<strong>Revoke device</strong>
+<label for="revokeId">Device ID</label><input id="revokeId" autocomplete="off" placeholder="Device ID to revoke">
+<button id="revoke" class="danger">Revoke credential</button>
+<pre id="revokeResult">No revocation requested.</pre>
+</section>
+<script type="module" src="./client.js"></script>
+</body></html>
