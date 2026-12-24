@@ -125,26 +125,26 @@ export class V3TemplateService {
 
   async fetch(request) {
     const url = new URL(request.url);
-    if (!["/watch", "/stop", "/status"].includes(url.pathname)) return json({ ok: false, error: "Not found" }, 404);
+    if (!["/start", "/stop", "/status"].includes(url.pathname)) return json({ ok: false, error: "Not found" }, 404);
     if (request.method !== (url.pathname === "/status" ? "GET" : "POST")) return json({ ok: false, error: "Method not allowed" }, 405);
     if (!await authorized(request, this.env.V3_ADMIN_TOKEN)) return json({ ok: false, error: "Unauthorized" }, 401);
 
-    if (url.pathname === "/watch") {
-      const body = await readBody(request);
-      if (typeof body.workId !== "string" || !/^[0-9a-f]{64}$/i.test(body.workId) ||
-          !Number.isSafeInteger(body.generation) || body.generation < 1 ||
-          typeof body.fingerprint !== "string" || !/^[0-9a-f]{64}$/i.test(body.fingerprint) ||
-          (body.longpollid !== null && body.longpollid !== undefined && (typeof body.longpollid !== "string" || body.longpollid.length > 1024))) {
-        return json({ ok: false, error: "Invalid template watch state" }, 400);
-      }
+    if (url.pathname === "/start") {
+      if (!this.env.V3_PAYOUT_ADDRESS) return json({ ok: false, error: "V3_PAYOUT_ADDRESS is not configured" }, 503);
+      const rpc = rpcClient(this.env);
+      const chain = await rpc.call("getblockchaininfo");
+      if (chain?.chain !== "main") return json({ ok: false, error: "Configured Bitcoin Core node is not on Bitcoin mainnet" }, 409);
+      if (chain.initialblockdownload === true) return json({ ok: false, error: "Bitcoin Core is still in initial block download" }, 503);
+      const { raw, template } = await rpc.getBlockTemplate({ rules: ["segwit"] });
+      const published = await publishV3Template(this.env, template, raw.longpollid ?? null);
       const state = {
-        running: true, workId: body.workId, generation: body.generation,
-        fingerprint: body.fingerprint, longpollid: body.longpollid ?? null,
+        running: true, workId: published.workId, generation: published.generation,
+        fingerprint: published.fingerprint, longpollid: published.longpollid,
         startedAt: Date.now(), lastPollAt: null, lastError: null
       };
       await this.ctx.storage.put("poller", state);
       await this.ctx.storage.setAlarm(Date.now() + 1000);
-      return json({ ok: true, running: true, workId: state.workId, generation: state.generation });
+      return json({ ok: true, work: published, templateWatcher: { running: true } });
     }
 
     if (url.pathname === "/stop") {
