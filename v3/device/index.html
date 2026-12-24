@@ -203,35 +203,47 @@ async function mine(){
     engine=makeEngine(dispatchCount);engineCount=engine.count;
     engine.setHeaderPrefix(prefix);engine.setTarget(work.target);
     while(state.running&&nonce<lease.endExclusive){
-     const validCount=Math.min(engineCount,lease.endExclusive-nonce,MAX_NONCE_SPACE-nonce);
+     let validCount=Math.min(engineCount,lease.endExclusive-nonce,MAX_NONCE_SPACE-nonce);
      if(validCount<1)break;
      if(validCount<engineCount){
       engine.dispose();engine=makeEngine(validCount);engineCount=engine.count;
       engine.setHeaderPrefix(prefix);engine.setTarget(work.target);
+      validCount=engineCount;
      }
      engine.dispatch(nonce);engine.gl.finish();engine.readbackHits();
      totalHashes+=validCount;
-     let hitIndex=-1;
-     for(let i=0;i<validCount;i++){if(engine.getHit(i)){hitIndex=i;break;}}
-     if(hitIndex>=0){
-      engine.readbackDigests();
-      const foundNonce=engine.getNonce(hitIndex);
-      const gpuDigest=bytesToHex(engine.getDigest(hitIndex));
-      const cpuDigest=bytesToHex(await engine.verifyNonce(prefix,foundNonce));
-      if(gpuDigest!==cpuDigest)throw new Error("GPU candidate failed independent device-side SHA-256d verification");
+     const hits=engine.getHits();
+     let terminalCandidate=false;
+     for(const hit of hits){
+      if(hit.index>=validCount)continue;
+      const foundNonce=hit.nonce;
+      const gpuDigest=bytesToHex(hit.digest);
+      const cpuDigest=await engine.verifyNonce(prefix,foundNonce);
+      if(gpuDigest!==bytesToHex(cpuDigest))throw new Error("GPU candidate failed independent device-side SHA-256d verification");
+      if(!meetsNetworkTarget(cpuDigest,work.target)){
+       log("GPU comparator false positive at nonce "+foundNonce.toString(16)+"; CPU target check rejected it.");
+       continue;
+      }
       log("Network-target candidate found at nonce "+foundNonce.toString(16)+"; submitting to server for independent block verification.");
       try{
        const submitted=await api("/api/v3/device/candidate",{method:"POST",body:{
         workId:work.workId,generation:work.generation,leaseId:lease.leaseId,nonce:foundNonce
        }});
        log(submitted.accepted?"Bitcoin Core accepted the candidate block. Confirmation and payout are not yet established.":"Bitcoin Core returned a block rejection: "+(submitted.reason||"unspecified"));
+       terminalCandidate=true;
       }catch(error){
+       if(error.status===422){
+        log("Server target verification disagreed at nonce "+foundNonce.toString(16)+"; continuing this lease.");
+        continue;
+       }
        if(error.status===504&&error.payload?.outcome==="unknown"){
         log("SUBMISSION OUTCOME UNKNOWN. Do not retry automatically. Check Bitcoin Core before any manual action.");
        }else log("Candidate submission failed: "+error.message);
+       terminalCandidate=true;
       }
-      state.running=false;break;
+      if(terminalCandidate)break;
      }
+     if(terminalCandidate){state.running=false;break;}
      nonce+=validCount;
      const now=performance.now();
      if(now-lastReport>=1000){
