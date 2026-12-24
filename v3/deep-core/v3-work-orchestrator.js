@@ -94,10 +94,13 @@ export class V3WorkOrchestrator {
       if (this.currentWork !== work || this.generation !== generation) throw new Error("Work changed before candidate submission");
       const invalidated = await this.coordinatorClient.invalidateEpoch({ workId: work.workId, generation });
       if (!invalidated) throw new Error("Durable coordinator rejected epoch invalidation; candidate submission blocked");
+      if (this.currentWork !== work || this.generation !== generation) throw new Error("Work changed while the fleet epoch was being fenced; stale candidate submission blocked");
       work.invalidate("network-target candidate found; all fleet leases fenced before submitblock");
       const submission = await rpcClient.submitBlock(result.candidate.blockHex, work.template.workid ?? null);
-      this.currentWork = null;
-      this.generation = null;
+      if (this.currentWork === work && this.generation === generation) {
+        this.currentWork = null;
+        this.generation = null;
+      }
       return Object.freeze({
         submitted: true,
         accepted: submission.accepted,
