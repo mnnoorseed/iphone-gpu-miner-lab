@@ -375,12 +375,13 @@ async function handle(request, env) {
 export { DurableNonceCoordinator };
 export default {
   async fetch(request, env) {
+    let allowedHeaders = {};
     try {
-      const headers = corsHeaders(request, env);
+      allowedHeaders = corsHeaders(request, env);
       const response = await handle(request, env);
-      if (!Object.keys(headers).length) return response;
+      if (!Object.keys(allowedHeaders).length) return response;
       const merged = new Headers(response.headers);
-      for (const [key, value] of Object.entries(headers)) merged.set(key, value);
+      for (const [key, value] of Object.entries(allowedHeaders)) merged.set(key, value);
       return new Response(response.body, { status: response.status, statusText: response.statusText, headers: merged });
     } catch (error) {
       const status = Number.isInteger(error?.status) ? error.status : 500;
@@ -390,7 +391,11 @@ export default {
         status,
         error: error instanceof Error ? error.message : String(error)
       }));
-      return fail(status >= 500 ? "Internal server error" : (error.message || "Request failed"), status);
+      const response = fail(status >= 500 ? "Internal server error" : (error.message || "Request failed"), status);
+      if (!Object.keys(allowedHeaders).length) return response;
+      const merged = new Headers(response.headers);
+      for (const [key, value] of Object.entries(allowedHeaders)) merged.set(key, value);
+      return new Response(response.body, { status: response.status, statusText: response.statusText, headers: merged });
     }
   }
 };
