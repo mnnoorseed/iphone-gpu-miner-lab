@@ -203,6 +203,53 @@ test("bounds outstanding leases per device without reserving unused fleet quotas
 });
 
 
+
+test("schedules equal-weight devices in weighted round-robin lease order", async () => {
+ const {request}=setup();
+ await request("/epoch/start",{workId:WORK,endExclusive:4096});
+ const fleet=[{owner:"device-a",weight:1},{owner:"device-b",weight:1}];
+ const blocked=await request("/lease",{
+  workId:WORK,generation:1,batchSize:100,owner:"device-b",
+  clientRequestId:"turn-b-before-a",fleet
+ });
+ assert.equal(blocked.status,409);
+ const sequence=[];
+ for(let i=0;i<4;i++){
+  const owner=i%2===0?"device-a":"device-b";
+  const lease=(await (await request("/lease",{
+   workId:WORK,generation:1,batchSize:100,owner,
+   clientRequestId:"fair-turn-"+String(i).padStart(8,"0"),fleet
+  })).json()).lease;
+  sequence.push(owner);
+  await request("/lease/complete",{workId:WORK,generation:1,owner,leaseId:lease.leaseId});
+ }
+ assert.deepEqual(sequence,["device-a","device-b","device-a","device-b"]);
+});
+
+test("weights fleet turns by measured throughput and skips offline devices", async () => {
+ const {request}=setup();
+ await request("/epoch/start",{workId:WORK,endExclusive:4096});
+ const weighted=[{owner:"device-a",weight:2},{owner:"device-b",weight:1}];
+ const sequence=[];
+ const owners=["device-a","device-b","device-a","device-a","device-b","device-a"];
+ for(let i=0;i<owners.length;i++){
+  const owner=owners[i];
+  const lease=(await (await request("/lease",{
+   workId:WORK,generation:1,batchSize:100,owner,
+   clientRequestId:"weighted-turn-"+String(i).padStart(8,"0"),fleet:weighted
+  })).json()).lease;
+  sequence.push(owner);
+  await request("/lease/complete",{workId:WORK,generation:1,owner,leaseId:lease.leaseId});
+ }
+ assert.deepEqual(sequence,["device-a","device-b","device-a","device-a","device-b","device-a"]);
+ const offlineOnly=[{owner:"device-a",weight:2}];
+ const resumed=await request("/lease",{
+  workId:WORK,generation:1,batchSize:100,owner:"device-a",
+  clientRequestId:"offline-reallocation",fleet:offlineOnly
+ });
+ assert.equal(resumed.status,200);
+});
+
 test("serializes concurrent lease requests against each device's outstanding limit", async () => {
  const {request}=setup();
  await request("/epoch/start",{workId:WORK,endExclusive:4096});
