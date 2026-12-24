@@ -202,6 +202,22 @@ test("bounds outstanding leases per device without reserving unused fleet quotas
  assert.equal(epoch.activeLeaseCountByOwner["device-b"],1);
 });
 
+
+test("serializes concurrent lease requests against each device's outstanding limit", async () => {
+ const {request}=setup();
+ await request("/epoch/start",{workId:WORK,endExclusive:4096});
+ const responses=await Promise.all(Array.from({length:12},(_,i)=>request("/lease",{
+  workId:WORK,generation:1,batchSize:128,owner:"contending-device",
+  clientRequestId:"concurrent-"+String(i).padStart(8,"0")
+ })));
+ assert.equal(responses.filter(response=>response.status===200).length,2);
+ assert.equal(responses.filter(response=>response.status===409).length,10);
+ const epoch=(await (await request("/status",null,"GET")).json()).epoch;
+ assert.equal(epoch.nextNonce,256);
+ assert.equal(epoch.activeLeaseCount,2);
+ assert.equal(epoch.activeLeaseCountByOwner["contending-device"],2);
+});
+
 test("releases a device outstanding-lease slot when an abandoned lease expires", async () => {
  const {storage,request}=setup();
  await request("/epoch/start",{workId:WORK,endExclusive:1024});
