@@ -110,7 +110,7 @@ async function authenticateDevice(request, env) {
     ? request.headers.get("authorization").slice(7) : "";
   if (!deviceId || deviceId.length > 128 || !token || token.length > 512) return null;
   const device = await env.DB.prepare(
-    "SELECT device_id, owner_id, credential_hash, status, max_batch_size, backend, hardware_concurrency, measured_hps, ema_hps, thermal_state FROM v3_devices WHERE device_id = ? LIMIT 1"
+    "SELECT device_id, owner_id, credential_hash, status, max_batch_size, backend, hardware_concurrency, measured_hps, ema_hps, thermal_state, last_seen_at FROM v3_devices WHERE device_id = ? LIMIT 1"
   ).bind(deviceId).first();
   if (!device || device.status !== "active") return null;
   const providedHash = await sha256(token);
@@ -118,8 +118,11 @@ async function authenticateDevice(request, env) {
   if (!/^[0-9a-f]{64}$/i.test(storedHex)) return null;
   const storedHash = Uint8Array.from(storedHex.match(/../g), pair => Number.parseInt(pair, 16));
   if (!safeEqual(providedHash, storedHash)) return null;
-  await env.DB.prepare("UPDATE v3_devices SET last_seen_at = ? WHERE device_id = ?")
-    .bind(Date.now(), deviceId).run();
+  const now = Date.now();
+  if (!Number.isFinite(device.last_seen_at) || now - device.last_seen_at >= 30000) {
+    await env.DB.prepare("UPDATE v3_devices SET last_seen_at = ? WHERE device_id = ?")
+      .bind(now, deviceId).run();
+  }
   return device;
 }
 function corsHeaders(request, env) {
