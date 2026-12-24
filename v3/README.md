@@ -32,7 +32,7 @@ This reduces the repeated per-nonce path from three SHA-256 compression calls to
 - Validate Bitcoin Core getblocktemplate metadata, compact target consistency, transaction IDs/dependencies, and assemble the canonical 76-byte header prefix once a coinbase Merkle root is available.
 - Maintain a canonical internal block-header representation.
 - Track clean-job invalidation and nonce/extranonce coverage.
-- Use monotonic nonce leases so multiple devices cannot overlap ranges within one immutable work epoch. The in-memory allocator is retained as a local reference. A separate Durable Object coordinator prototype now provides transactional, restart-persistent 65,536-nonce leases, per-device idempotency, epoch generations, and stale-epoch invalidation; it is not deployed or connected to V2.
+- Use monotonic nonce leases so multiple devices cannot overlap ranges within one immutable work epoch. A V3 adaptive scheduler now profiles each device independently, tracks measured and thermally adjusted throughput, tunes GPU dispatch size separately from lease size, and plans fleet shares proportional to measured sustainable hashrate. Device batch ceilings are local capabilities, not project-wide constants. The in-memory allocator is retained as a local reference. A separate Durable Object coordinator prototype now provides transactional, restart-persistent 65,536-nonce leases, per-device idempotency, epoch generations, and stale-epoch invalidation; it is not deployed or connected to V2.
 - A server-only Bitcoin Core JSON-RPC adapter now requests getblocktemplate and supports submitblock; live node credentials and a trusted node endpoint remain unconfigured.
 
 ### Stage 3 — Independent block candidate pipeline
