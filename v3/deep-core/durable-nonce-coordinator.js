@@ -56,8 +56,8 @@ export class DurableNonceCoordinator{
     activeLeaseCount++;
    }
    current.activeLeaseCount=activeLeaseCount;
-   current.completedLeaseCount=(current.completedLeaseCount||0)+completedLeaseCount+expiredLeaseCount;
-   current.expiredLeaseCount=(current.expiredLeaseCount||0)+expiredLeaseCount;
+   current.completedLeaseCount=completedLeaseCount+expiredLeaseCount;
+   current.expiredLeaseCount=expiredLeaseCount;
    await tx.put("epoch",current);
    return current;
   });
