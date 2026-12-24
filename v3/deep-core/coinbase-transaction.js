@@ -72,6 +72,7 @@ export async function buildCoinbaseTransaction(template,{
     if(commitment.length<38||prefix.some((v,i)=>commitment[i]!==v))throw new TypeError("default witness commitment has an invalid BIP141 commitment prefix");
     outputs.push({value:0n,script:commitment});
     witnessReserved=decodeHex(witnessReservedValueHex,"witness reserved value",32);
+    if(witnessReserved.some(byte=>byte!==0))throw new TypeError("Bitcoin Core default witness commitment requires the zeroed 32-byte reserved value");
   }
   const input=serializeInput(scriptSig);
   const stripped=serializeBase(version,input,outputs,0);
