@@ -113,3 +113,47 @@ test("invalidates a package created after stop occurs during asynchronous packag
   assert.equal(created[0].closed, true);
   assert.equal(manager.snapshot().workId, null);
 });
+
+test("rolls exhausted nonce space into a new coinbase extranonce and immutable workId", async () => {
+  let remaining = 0;
+  const created = [];
+  const manager = new BitcoinTemplateManager({
+    rpcClient: { getBlockTemplate: async () => ({ raw: {}, template: { workId: "template-a" } }) },
+    createWorkPackage: async (_template, options) => {
+      const id = options.extranonce2Hex || "initial";
+      const work = fakeWork(id);
+      work.snapshot = () => ({ remainingNonces: remaining });
+      created.push(work);
+      return work;
+    }
+  });
+  await manager.refresh();
+  const original = manager.currentWork;
+  await assert.rejects(manager.rollover(), /not exhausted/);
+  assert.equal(manager.currentWork, original);
+  const result = await manager.rollover();
+  assert.equal(result.changed, true);
+  assert.equal(result.previousWorkId, "initial");
+  assert.equal(result.workId, "00000001");
+  assert.equal(manager.coinbaseOptions.extranonce2Hex, "00000001");
+  assert.equal(original.closed, true);
+  remaining = 0;
+  const second = await manager.rollover();
+  assert.equal(second.workId, "00000002");
+});
+test("refuses a rollover that does not change the immutable header prefix", async () => {
+  const manager = new BitcoinTemplateManager({
+    rpcClient: { getBlockTemplate: async () => ({ raw: {}, template: { workId: "template-a" } }) },
+    createWorkPackage: async () => {
+      const work = fakeWork("unchanged");
+      work.snapshot = () => ({ remainingNonces: 0 });
+      return work;
+    },
+    nextCoinbaseOptions: async options => options
+  });
+  await manager.refresh();
+  const original = manager.currentWork;
+  await assert.rejects(manager.rollover(), /must change/);
+  assert.equal(original.closed, false);
+  assert.equal(manager.currentWork, original);
+});
