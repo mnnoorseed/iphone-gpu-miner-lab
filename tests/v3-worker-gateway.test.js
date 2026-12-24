@@ -19,6 +19,11 @@ class FakeD1 {
           const row = db.works.get(a[0]);
           return row && row.generation === a[1] && row.active === 1 ? { work_id: row.work_id, generation: row.generation } : null;
         }
+        if (sql.includes("FROM v3_nonce_leases WHERE device_id")) {
+          const row = [...db.leases.values()].find(item => item.device_id === a[0] && item.work_id === a[1] &&
+            item.generation === a[2] && item.client_request_id === a[3]);
+          return row ?? null;
+        }
         if (sql.includes("JOIN v3_nonce_leases")) {
           const [workId, generation, leaseId, deviceId] = a;
           const work = db.works.get(workId), lease = db.leases.get(leaseId);
@@ -54,8 +59,9 @@ class FakeD1 {
           return { meta: { changes: row ? 1 : 0 } };
         }
         if (sql.includes("INSERT INTO v3_nonce_leases")) {
-          db.leases.set(a[0], { lease_id: a[0], work_id: a[1], generation: a[2], device_id: a[3],
-            start_nonce: a[4], end_exclusive: a[5], batch_size: a[6], issued_at: a[7] });
+          db.leases.set(a[0], { lease_id: a[0], client_request_id: a[1], plan_json: a[2],
+            work_id: a[3], generation: a[4], device_id: a[5], start_nonce: a[6],
+            end_exclusive: a[7], batch_size: a[8], issued_at: a[9] });
           return { meta: { changes: 1 } };
         }
         if (sql.includes("UPDATE v3_work_templates SET active = 0")) {
@@ -161,6 +167,7 @@ test("device identity comes from authenticated credential, not a body-supplied o
   } });
   assert.equal(retry.status, 200);
   assert.equal((await retry.json()).lease.leaseId, payload.lease.leaseId);
+  assert.equal(coordinatorCalls.filter(call => call.path === "/lease").length, 1);
 });
 
 test("device profile ceiling and revoked credentials are enforced", async () => {
