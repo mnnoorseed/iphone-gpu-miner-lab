@@ -44,7 +44,7 @@ Do not reuse the V2 D1 database, V2 Worker secrets, V2 coordinator token, or V2 
 1. Create a new D1 database named `mini-miner-v3` and replace `database_id` in `wrangler.jsonc`.
 2. Set the secrets above using Wrangler secret commands. Confirm the Bitcoin Core endpoint is trusted and mainnet-only.
 3. Apply the V3 migration and deploy only from this directory/config after review.
-4. Provision a device with `POST /api/v3/admin/devices` and an admin bearer token, body `{"ownerId":"your-owner-id"}`. Save the returned device credential securely; it is displayed only once.
+4. Use `v3/admin/index.html` after the V3 static files are published, or call `POST /api/v3/admin/devices` with an admin bearer token and body `{"ownerId":"your-owner-id"}`. Save the returned device credential securely; it is displayed only once.
 5. Device sends its credential as `Authorization: Bearer ...` and its assigned ID in `X-Mini-Miner-Device`. Submit a capability profile before requesting leases.
 6. Start work with `POST /api/v3/admin/work/start`. This obtains a fresh GBT template, verifies the node is synced to mainnet, constructs the coinbase/header prefix and starts a durable nonce epoch.
 7. Submit a device profile to `POST /api/v3/device/profile`, for example:
