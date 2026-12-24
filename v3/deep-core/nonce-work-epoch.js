@@ -27,8 +27,32 @@ export class NonceWorkEpoch {
     this.leases.push(lease);
     return lease;
   }
+  adoptLease(lease){
+    if(this.closed)throw new NonceLeaseError("Work epoch is closed: "+this.closeReason);
+    if(!lease||typeof lease!=="object"||lease.workId!==this.workId)throw new NonceLeaseError("Remote lease belongs to another work epoch");
+    if((typeof lease.leaseId!=="string"&& !Number.isSafeInteger(lease.leaseId))||!lease.leaseId)throw new NonceLeaseError("Remote lease ID is invalid");
+    if(typeof lease.owner!=="string"||!lease.owner.trim())throw new NonceLeaseError("Remote lease owner is required");
+    const start=lease.startNonce,end=lease.endExclusive,count=lease.batchSize??lease.count;
+    if(!Number.isSafeInteger(start)||!Number.isSafeInteger(end)||!Number.isSafeInteger(count)||start<0||end<=start||end>this.endExclusive||end-start!==count)throw new NonceLeaseError("Remote lease range is invalid");
+    if(start<this.leases[0]?.startNonce??false)throw new NonceLeaseError("Remote lease starts before the epoch range");
+    const existing=this.leases.find(item=>item.leaseId===lease.leaseId);
+    if(existing){
+      if(existing.owner!==lease.owner||existing.startNonce!==start||existing.endExclusive!==end)throw new NonceLeaseError("Remote lease ID was reused with different range data");
+      return existing;
+    }
+    if(this.leases.some(item=>start<item.endExclusive&&end>item.startNonce))throw new NonceLeaseError("Remote lease overlaps an already registered nonce range");
+    const adopted=Object.freeze({...lease,count});
+    this.leases.push(adopted);
+    this.nextNonce=Math.max(this.nextNonce,end);
+    return adopted;
+  }
   isLeaseCurrent(lease){
-    return !this.closed&&!!lease&&lease.workId===this.workId&&this.leases.some(item=>item.leaseId===lease.leaseId);
+    if(this.closed||!lease||lease.workId!==this.workId)return false;
+    const item=this.leases.find(entry=>entry.leaseId===lease.leaseId);
+    if(!item)return false;
+    const count=lease.batchSize??lease.count;
+    const itemCount=item.batchSize??item.count;
+    return item.owner===lease.owner&&item.startNonce===lease.startNonce&&item.endExclusive===lease.endExclusive&&itemCount===count;
   }
   invalidate(reason="work changed"){
     if(this.closed)return false;
