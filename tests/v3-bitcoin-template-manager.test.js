@@ -115,7 +115,7 @@ test("invalidates a package created after stop occurs during asynchronous packag
 });
 
 test("rolls exhausted nonce space into a new coinbase extranonce and immutable workId", async () => {
-  let remaining = 0;
+  let remaining = 100;
   const created = [];
   const manager = new BitcoinTemplateManager({
     rpcClient: { getBlockTemplate: async () => ({ raw: {}, template: { workId: "template-a" } }) },
@@ -131,6 +131,7 @@ test("rolls exhausted nonce space into a new coinbase extranonce and immutable w
   const original = manager.currentWork;
   await assert.rejects(manager.rollover(), /not exhausted/);
   assert.equal(manager.currentWork, original);
+  remaining = 0;
   const result = await manager.rollover();
   assert.equal(result.changed, true);
   assert.equal(result.previousWorkId, "initial");
