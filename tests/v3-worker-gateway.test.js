@@ -204,13 +204,21 @@ test("device profile ceiling and revoked credentials are enforced", async () => 
   assert.equal(profile.status, 200);
   const workId = "b".repeat(64);
   DB.works.set(workId, { work_id: workId, generation: 2, active: 1 });
-  const tooLarge = await call(env, "/api/v3/device/lease", { method: "POST", token: credential, deviceId, body: {
+  const unbenchmarked = await call(env, "/api/v3/device/lease", { method: "POST", token: credential, deviceId, body: {
     workId, generation: 2, clientRequestId: "request-0000002"
   } });
-  assert.equal(tooLarge.status, 200);
-  const allocated = await tooLarge.json();
+  assert.equal(unbenchmarked.status, 409);
+  const benchmarkedProfile = await call(env, "/api/v3/device/profile", { method: "POST", token: credential, deviceId, body: {
+    maxBatchSize: 65536, backend: "webgl2", benchmark: { hashes: 10000, elapsedMs: 1000 }
+  } });
+  assert.equal(benchmarkedProfile.status, 200);
+  const allocatedResponse = await call(env, "/api/v3/device/lease", { method: "POST", token: credential, deviceId, body: {
+    workId, generation: 2, clientRequestId: "request-0000003"
+  } });
+  assert.equal(allocatedResponse.status, 200);
+  const allocated = await allocatedResponse.json();
+  assert.ok(allocated.plan.dispatchBatchSize > 0);
   assert.ok(allocated.plan.dispatchBatchSize <= 65536);
-  assert.equal(allocated.plan.dispatchBatchSize, 65536);
   const revoke = await call(env, "/api/v3/admin/devices/revoke", { method: "POST", token: ADMIN, body: { deviceId } });
   assert.equal(revoke.status, 200);
   const afterRevoke = await call(env, "/api/v3/device/profile", { method: "POST", token: credential, deviceId, body: {
