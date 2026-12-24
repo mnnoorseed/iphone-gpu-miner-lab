@@ -51,6 +51,7 @@ export class BitcoinBlockWorkPackage{
   if(!rpcClient||typeof rpcClient.submitBlock!=="function")throw new TypeError("A Bitcoin Core RPC client is required");
   const result=await this.buildCandidate(lease,nonce);
   if(!result.found)return Object.freeze({submitted:false,accepted:false,reason:"Candidate does not meet the Bitcoin network target",verification:result.verification});
+  this.invalidate("network block candidate found; submission pending");
   const submission=await rpcClient.submitBlock(result.candidate.blockHex,this.template.workid??null);
   return Object.freeze({submitted:true,accepted:submission.accepted,reason:submission.reason,blockHash:result.independent.blockHash,verification:result.independent});
  }
