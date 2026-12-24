@@ -22,7 +22,7 @@ export class BitcoinCoreRpcError extends Error{
  constructor(message,{code=null,data=null}={}){super(message);this.name="BitcoinCoreRpcError";this.code=code;this.data=data;}
 }
 export class BitcoinCoreRpcClient{
- constructor({url,username,password,fetchImpl=globalThis.fetch,timeoutMs=30000}={}){
+ constructor({url,username,password,fetchImpl=globalThis.fetch,timeoutMs=90000}={}){
   this.url=validateEndpoint(url);
   this.authorization=basicAuth(username,password);
   if(typeof fetchImpl!=="function")throw new TypeError("A Fetch-compatible implementation is required");
