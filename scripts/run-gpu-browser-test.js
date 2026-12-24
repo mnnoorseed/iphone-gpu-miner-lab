@@ -49,6 +49,73 @@ try {
   assert.deepEqual(v3Errors, [], "V3 GPU self-test page raised browser runtime errors");
   await v3Page.close(); // Release V3 context before existing GPU lab/console tests.
 
+  const devicePage = await browser.newPage();
+  const deviceErrors = [];
+  const deviceApiCalls = [];
+  devicePage.on("pageerror", error => deviceErrors.push(error.message));
+  await devicePage.route("https://mock-v3.invalid/**", async route => {
+    const request = route.request();
+    const url = new URL(request.url());
+    const origin = "http://127.0.0.1:" + address.port;
+    const headers = {
+      "access-control-allow-origin": origin,
+      "access-control-allow-methods": "GET, POST, OPTIONS",
+      "access-control-allow-headers": "authorization, content-type, x-mini-miner-device",
+      "content-type": "application/json"
+    };
+    if (request.method() === "OPTIONS") {
+      await route.fulfill({ status: 204, headers: { ...headers, "access-control-max-age": "600" } });
+      return;
+    }
+    const body = request.postDataJSON?.() ?? null;
+    deviceApiCalls.push({ method: request.method(), path: url.pathname, body, device: request.headers()["x-mini-miner-device"] });
+    let payload;
+    if (url.pathname === "/api/v3/device/work" && request.method() === "GET") {
+      payload = { ok: true, work: {
+        workId: "a".repeat(64), generation: 1, height: 1, bits: "1d00ffff",
+        target: "00000000ffff0000000000000000000000000000000000000000000000000000",
+        headerPrefix: "01000000" + "00".repeat(32) +
+          "3ba3edfd7a7b12b27ac72c3e67768f617fc81bc3888a51323a9fb8aa4b1e5e4a" +
+          "29ab5f49ffff001d",
+        remainingNonces: 100
+      } };
+    } else if (url.pathname === "/api/v3/device/profile") {
+      payload = { ok: true };
+    } else if (url.pathname === "/api/v3/device/lease") {
+      const nonce = 0x7c2bac1d;
+      payload = { ok: true, lease: {
+        leaseId: "browser-genesis-lease", workId: body.workId, generation: body.generation,
+        owner: "browser-device", startNonce: nonce, endExclusive: nonce + 1,
+        batchSize: 1, issuedAt: 1
+      }, plan: { dispatchBatchSize: 1 } };
+    } else if (url.pathname === "/api/v3/device/candidate") {
+      payload = { ok: true, submitted: true, accepted: true, blockHash: "000000000019d6689c085ae165831e934ff763ae46a2a6c172b3f1b60a8ce26f" };
+    } else {
+      payload = { ok: false, error: "unexpected device API route" };
+      await route.fulfill({ status: 404, headers, body: JSON.stringify(payload) });
+      return;
+    }
+    await route.fulfill({ status: 200, headers, body: JSON.stringify(payload) });
+  });
+  await devicePage.goto("http://127.0.0.1:" + address.port + "/v3/device/index.html");
+  await devicePage.locator("#api").fill("https://mock-v3.invalid");
+  await devicePage.locator("#device").fill("browser-device");
+  await devicePage.locator("#credential").fill("browser-device-secret");
+  await devicePage.click("#connect");
+  await devicePage.waitForFunction(() => document.getElementById("log")?.textContent.includes("GPU benchmark recorded"), null, { timeout: 30000 });
+  await devicePage.click("#start");
+  await devicePage.waitForFunction(() => document.getElementById("log")?.textContent.includes("Bitcoin Core accepted the candidate block"), null, { timeout: 30000 });
+  assert.ok(deviceApiCalls.some(call => call.path === "/api/v3/device/profile" && call.body?.benchmark?.hashes > 0),
+    "V3 device client did not upload a real GPU benchmark");
+  assert.ok(deviceApiCalls.some(call => call.path === "/api/v3/device/lease" && call.body?.owner === undefined),
+    "Device must not choose the nonce lease owner");
+  assert.ok(deviceApiCalls.some(call => call.path === "/api/v3/device/candidate" && call.body?.nonce === 0x7c2bac1d),
+    "V3 device client did not submit the independently CPU-verified Genesis nonce");
+  assert.ok(deviceApiCalls.every(call => call.device === "browser-device"), "Device ID header missing from an authenticated API request");
+  assert.deepEqual(deviceErrors, [], "V3 device client raised browser runtime errors");
+  console.log("V3 Safari device client mock-Worker end-to-end test: PASS (GPU benchmark → adaptive lease → GPU hit → CPU verification → candidate submit)");
+  await devicePage.close(); // Release the device client's WebGL context.
+
   const labPage = await browser.newPage();
   const labErrors = [];
   labPage.on("pageerror", error => labErrors.push(error.message));
