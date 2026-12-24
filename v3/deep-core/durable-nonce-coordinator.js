@@ -86,7 +86,7 @@ export class DurableNonceCoordinator{
     const oldRequests=await tx.list({prefix:oldPrefix});
     for(const key of oldRequests.keys())await tx.delete(key);
    }
-   const epoch={workId:requestedWorkId,generation:(previous?.generation||0)+1,startNonce,endExclusive,nextNonce:startNonce,leaseRequestCount:0,activeLeaseCount:0,activeLeaseCountByOwner:{},completedLeaseCount:0,expiredLeaseCount:0,lastLeaseSweepAt:0,active:true,createdAt:Date.now()};
+   const epoch={workId:requestedWorkId,generation:(previous?.generation||0)+1,startNonce,endExclusive,nextNonce:startNonce,leaseRequestCount:0,activeLeaseCount:0,activeLeaseCountByOwner:{},allocatedNoncesByOwner:{},completedLeaseCount:0,expiredLeaseCount:0,lastLeaseSweepAt:0,active:true,createdAt:Date.now()};
    await tx.put("epoch",epoch);
    return epoch;
   });
@@ -103,6 +103,20 @@ export class DurableNonceCoordinator{
   if(owner.length<1||owner.length>128)return bad("owner must be 1–128 characters");
   const clientRequestId=String(body.clientRequestId||"");
   if(!/^[a-zA-Z0-9_-]{8,128}$/.test(clientRequestId))return bad("clientRequestId must be 8–128 safe characters");
+  const suppliedFleet=Array.isArray(body.fleet)?body.fleet:[{owner,weight:1}];
+  if(suppliedFleet.length>100)return bad("fleet must contain no more than 100 active devices");
+  const fleetByOwner=new Map();
+  for(const entry of suppliedFleet){
+   const fleetOwner=String(entry?.owner||"");
+   const weight=entry?.weight;
+   if(fleetOwner.length<1||fleetOwner.length>128||!Number.isFinite(weight)||weight<=0||weight>1e12)
+    return bad("fleet entries require a valid owner and positive finite weight");
+   if(fleetByOwner.has(fleetOwner))return bad("fleet contains duplicate device owners");
+   fleetByOwner.set(fleetOwner,weight);
+  }
+  if(!fleetByOwner.has(owner))fleetByOwner.set(owner,1);
+  const fleet=[...fleetByOwner.entries()].map(([fleetOwner,weight])=>({owner:fleetOwner,weight}))
+   .sort((a,b)=>a.owner.localeCompare(b.owner));
   const result=await this.ctx.storage.transaction(async tx=>{
    const requestKey="request:"+workId+":"+generation+":"+encodeURIComponent(owner)+":"+clientRequestId;
    const prior=await tx.get(requestKey);
@@ -115,6 +129,14 @@ export class DurableNonceCoordinator{
    if((epoch.leaseRequestCount??0)>=MAX_LEASE_REQUESTS_PER_EPOCH)throw new Error("Lease request limit reached for this epoch; create a new workId before issuing more leases");
    epoch.activeLeaseCountByOwner ||= {};
    if((epoch.activeLeaseCountByOwner[owner]||0)>=MAX_ACTIVE_LEASES_PER_OWNER)throw Object.assign(new Error("Device has reached its outstanding lease limit; complete or allow an existing lease to expire before requesting more work"),{status:409});
+   epoch.allocatedNoncesByOwner ||= {};
+   const eligible=fleet.filter(entry=>(epoch.activeLeaseCountByOwner[entry.owner]||0)<MAX_ACTIVE_LEASES_PER_OWNER);
+   eligible.sort((a,b)=>{
+    const aProgress=(epoch.allocatedNoncesByOwner[a.owner]||0)/a.weight;
+    const bProgress=(epoch.allocatedNoncesByOwner[b.owner]||0)/b.weight;
+    return aProgress-bProgress||a.owner.localeCompare(b.owner);
+   });
+   if(eligible[0]?.owner!==owner)throw Object.assign(new Error("Waiting for the next weighted fleet lease turn; retry shortly"),{status:409});
    const endExclusive=epoch.nextNonce+batchSize;
    if(endExclusive>epoch.endExclusive)throw new Error("Nonce space exhausted for this work epoch");
    const lease={leaseId:crypto.randomUUID(),workId,generation,owner,startNonce:epoch.nextNonce,endExclusive,batchSize,issuedAt:Date.now()};
@@ -122,6 +144,7 @@ export class DurableNonceCoordinator{
    epoch.leaseRequestCount=(epoch.leaseRequestCount??0)+1;
    epoch.activeLeaseCount=(epoch.activeLeaseCount||0)+1;
    epoch.activeLeaseCountByOwner[owner]=(epoch.activeLeaseCountByOwner[owner]||0)+1;
+   epoch.allocatedNoncesByOwner[owner]=(epoch.allocatedNoncesByOwner[owner]||0)+batchSize;
    await tx.put("epoch",epoch);
    await tx.put(requestKey,{clientRequestId,workId,generation,batchSize,owner,lease,completedAt:null});
    return lease;
