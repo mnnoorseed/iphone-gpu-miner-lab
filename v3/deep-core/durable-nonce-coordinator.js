@@ -37,8 +37,12 @@ export class DurableNonceCoordinator{
   if(endExclusive<=startNonce)return bad("endExclusive must exceed startNonce");
   const result=await this.ctx.storage.transaction(async tx=>{
    const previous=await tx.get("epoch");
-   if(previous?.active&&previous.workId===body.workId.toLowerCase()&&previous.startNonce===startNonce&&previous.endExclusive===endExclusive&&previous.nextNonce<previous.endExclusive)return previous;
-   const epoch={workId:body.workId.toLowerCase(),generation:(previous?.generation||0)+1,startNonce,endExclusive,nextNonce:startNonce,active:true,createdAt:Date.now()};
+   const requestedWorkId=body.workId.toLowerCase();
+   if(previous?.workId===requestedWorkId){
+    if(previous.active&&previous.startNonce===startNonce&&previous.endExclusive===endExclusive)return previous;
+    throw new Error("A new nonce epoch requires a different workId; change the coinbase extranonce, valid block time, version, or template so the 76-byte header prefix changes");
+   }
+   const epoch={workId:requestedWorkId,generation:(previous?.generation||0)+1,startNonce,endExclusive,nextNonce:startNonce,active:true,createdAt:Date.now()};
    await tx.put("epoch",epoch);
    return epoch;
   });
