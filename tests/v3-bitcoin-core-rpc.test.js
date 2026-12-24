@@ -45,6 +45,26 @@ test("Bitcoin Core RPC surfaces node errors and rejects unsafe endpoints",async(
  assert.throws(()=>new BitcoinCoreRpcClient({url:"https://node.example.test",username:"u",password:""}),/required/);
 });
 
+
+test("HTTP RPC is accepted only for literal loopback addresses, not lookalike hostnames", async () => {
+  for (const url of [
+    "http://localhost:8332",
+    "http://127.0.0.1:8332",
+    "http://127.255.10.20:8332",
+    "http://[::1]:8332"
+  ]) {
+    assert.doesNotThrow(() => new BitcoinCoreRpcClient({ url, username: "u", password: "p" }), url);
+  }
+  for (const url of [
+    "http://127.evil.example:8332",
+    "http://127.0.0.1.evil.example:8332",
+    "http://127.999.0.1:8332",
+    "http://[::2]:8332"
+  ]) {
+    assert.throws(() => new BitcoinCoreRpcClient({ url, username: "u", password: "p" }), /HTTPS/);
+  }
+});
+
 test("uses a dedicated long timeout for Bitcoin Core long-poll template requests", async () => {
   const client = new BitcoinCoreRpcClient({
     url: "https://node.example.test",
