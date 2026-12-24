@@ -6,15 +6,21 @@ import {
 // Transport-independent Stratum V1 job state. A transport (WSS or trusted server relay)
 // feeds subscribe responses and notifications into this class.
 export class StratumPoolWorkManager {
-  constructor({ workerName, password = "x" } = {}) {
+  constructor({ workerName, password = "x", maxRetainedJobs = 64 } = {}) {
     if (typeof workerName !== "string" || !workerName.trim()) throw new TypeError("workerName is required");
+    if (!Number.isSafeInteger(maxRetainedJobs) || maxRetainedJobs < 1 || maxRetainedJobs > 1024) {
+      throw new RangeError("maxRetainedJobs must be an integer between 1 and 1024");
+    }
     this.workerName = workerName.trim();
     this.password = password;
+    this.maxRetainedJobs = maxRetainedJobs;
     this.extranonce1 = null;
     this.extranonce2Size = null;
+    this.extranonceGeneration = 0;
     this.shareDifficulty = null;
     this.shareTargetHex = null;
     this.job = null;
+    this.jobs = new Map();
     this.generation = 0;
     this.lastCleanJobAt = null;
   }
@@ -26,6 +32,9 @@ export class StratumPoolWorkManager {
     const extra = parseExtranonce([result[1], result[2]]);
     this.extranonce1 = extra.extranonce1;
     this.extranonce2Size = extra.extranonce2Size;
+    this.extranonceGeneration++;
+    this.jobs.clear();
+    this.job = null;
     return this.snapshot();
   }
 
@@ -39,7 +48,9 @@ export class StratumPoolWorkManager {
       const extra = parseExtranonce(params);
       this.extranonce1 = extra.extranonce1;
       this.extranonce2Size = extra.extranonce2Size;
+      this.extranonceGeneration++;
       this.generation++;
+      this.jobs.clear();
       this.job = null;
       return { type: "extranonce", generation: this.generation, workInvalidated: true };
     }
@@ -50,15 +61,26 @@ export class StratumPoolWorkManager {
       const next = parseNotify(params);
       const networkTargetHex = compactBitsToTargetHex(next.nbits);
       const previousJobId = this.job?.jobId ?? null;
-      if (next.cleanJobs || !this.job || next.jobId !== this.job.jobId) this.generation++;
-      this.job = { ...next, generation: this.generation };
-      if (next.cleanJobs) this.lastCleanJobAt = Date.now();
+      if (next.cleanJobs) {
+        this.jobs.clear();
+        this.lastCleanJobAt = Date.now();
+      }
+      this.generation++;
+      const job = { ...next, generation: this.generation, extranonceGeneration: this.extranonceGeneration };
+      this.jobs.set(job.jobId, job);
+      this.job = job;
+      // clean_jobs=false preserves prior jobs, but retention is deliberately bounded.
+      while (this.jobs.size > this.maxRetainedJobs) {
+        const oldestJobId = this.jobs.keys().next().value;
+        this.jobs.delete(oldestJobId);
+      }
       return {
         type: "job",
         jobId: next.jobId,
         previousJobId,
         generation: this.generation,
         cleanJobs: next.cleanJobs,
+        retainedJobs: this.jobs.size,
         networkTargetHex,
         shareTargetHex: this.shareTargetHex
       };
@@ -66,26 +88,34 @@ export class StratumPoolWorkManager {
     return { type: "ignored", method };
   }
 
-  async buildWork(extranonce2Counter = 0) {
-    if (!this.job) throw new StratumProtocolError("No active Stratum job");
+  async buildWork(extranonce2Counter = 0, jobId = this.job?.jobId) {
+    if (typeof jobId !== "string" || !this.jobs.has(jobId)) {
+      throw new StratumProtocolError("No active Stratum job");
+    }
     if (this.extranonce1 === null || this.extranonce2Size === null) throw new StratumProtocolError("Subscription is incomplete");
     if (this.shareTargetHex === null) throw new StratumProtocolError("Pool share difficulty has not been set");
     if (!Number.isSafeInteger(extranonce2Counter) || extranonce2Counter < 0) throw new RangeError("Invalid extranonce2 counter");
-    const limit = 1n << BigInt(this.extranonce2Size * 8);
+    const extraGeneration = this.extranonceGeneration;
+    const extranonce1 = this.extranonce1;
+    const extranonce2Size = this.extranonce2Size;
+    const limit = 1n << BigInt(extranonce2Size * 8);
     if (BigInt(extranonce2Counter) >= limit) throw new RangeError("Extranonce2 space exhausted");
-    const extranonce2 = BigInt(extranonce2Counter).toString(16).padStart(this.extranonce2Size * 2, "0");
-    decodeHex(extranonce2, "extranonce2", this.extranonce2Size);
-    const job = this.job;
-    const headerPrefix = await buildBitcoinHeaderPrefix(job, this.extranonce1, extranonce2);
-    // A new notification may arrive while the Merkle branch is being hashed.
-    if (!this.job || this.job.generation !== job.generation) throw new StratumProtocolError("Job became stale while assembling work");
+    const extranonce2 = BigInt(extranonce2Counter).toString(16).padStart(extranonce2Size * 2, "0");
+    decodeHex(extranonce2, "extranonce2", extranonce2Size);
+    const job = this.jobs.get(jobId);
+    const headerPrefix = await buildBitcoinHeaderPrefix(job, extranonce1, extranonce2);
+    // A clean job, extranonce change, or bounded-retention eviction invalidates this assembly.
+    if (this.jobs.get(job.jobId) !== job || this.extranonceGeneration !== extraGeneration ||
+        job.extranonceGeneration !== extraGeneration) {
+      throw new StratumProtocolError("Job became stale while assembling work");
+    }
     return Object.freeze({
       mode: "pool",
       workerName: this.workerName,
       jobId: job.jobId,
       generation: job.generation,
       cleanJobs: job.cleanJobs,
-      extranonce1: this.extranonce1,
+      extranonce1,
       extranonce2,
       headerPrefix,
       headerPrefixHex: Array.from(headerPrefix, b => b.toString(16).padStart(2, "0")).join(""),
@@ -107,7 +137,9 @@ export class StratumPoolWorkManager {
       shareDifficulty: this.shareDifficulty,
       shareTargetHex: this.shareTargetHex,
       jobId: this.job?.jobId ?? null,
-      generation: this.generation
+      generation: this.generation,
+      retainedJobs: this.jobs.size,
+      maxRetainedJobs: this.maxRetainedJobs
     });
   }
 }
