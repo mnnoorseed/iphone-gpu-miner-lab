@@ -135,10 +135,14 @@ function makeEnv(overrides = {}) {
         }
         if (path === "/lease/complete") return Response.json({ ok: true, completed: true, replayed: false, activeLeaseCount: 0 });
         if (path === "/lease/validate") return Response.json({ ok: true, valid: true, lease: { leaseId: body.leaseId } });
-        if (path === "/lease") return Response.json({ ok: true, lease: {
-          leaseId: "lease-device-0001", workId: body.workId, generation: body.generation,
-          owner: body.owner, startNonce: 100, endExclusive: 100 + body.batchSize, batchSize: body.batchSize, issuedAt: 123
-        } });
+        if (path === "/lease") {
+          const grantedBatchSize = Math.min(body.batchSize, overrides.COORDINATOR_LEASE_CAP ?? body.batchSize);
+          return Response.json({ ok: true, lease: {
+            leaseId: "lease-device-0001", workId: body.workId, generation: body.generation,
+            owner: body.owner, startNonce: 100, endExclusive: 100 + grantedBatchSize,
+            batchSize: grantedBatchSize, issuedAt: 123
+          } });
+        }
         if (path === "/epoch/invalidate") return Response.json({ ok: true, invalidated: true });
         if (path === "/epoch/start") return Response.json({ ok: true, epoch: {
           workId: body.workId, generation: 1, active: true
@@ -216,6 +220,32 @@ test("device identity comes from authenticated credential, not a body-supplied o
 });
 
 
+
+
+test("gateway reflects a coordinator-clamped batch in the device dispatch plan", async () => {
+  const { env, DB } = makeEnv({ COORDINATOR_LEASE_CAP: 12345 });
+  const created = await (await call(env, "/api/v3/admin/devices", {
+    method: "POST", token: ADMIN, body: { ownerId: "owner-clamped-plan" }
+  })).json();
+  const deviceId = created.device.deviceId;
+  const credential = created.credential;
+  await call(env, "/api/v3/device/profile", {
+    method: "POST", token: credential, deviceId,
+    body: { maxBatchSize: 65536, backend: "webgl2", benchmark: { hashes: 10000, elapsedMs: 1000 } }
+  });
+  const workId = "9".repeat(64);
+  DB.works.set(workId, { work_id: workId, generation: 7, active: 1 });
+  const response = await call(env, "/api/v3/device/lease", {
+    method: "POST", token: credential, deviceId,
+    body: { workId, generation: 7, clientRequestId: "clamped-plan-req1" }
+  });
+  assert.equal(response.status, 200);
+  const result = await response.json();
+  assert.equal(result.lease.batchSize, 12345);
+  assert.equal(result.plan.batchSize, 12345);
+  assert.ok(result.plan.dispatchBatchSize <= 12345);
+  assert.equal(DB.leases.get(result.lease.leaseId).batch_size, 12345);
+});
 
 test("sends only recently active benchmarked devices into the weighted fleet scheduler", async () => {
   const { env, DB, coordinatorCalls } = makeEnv();
