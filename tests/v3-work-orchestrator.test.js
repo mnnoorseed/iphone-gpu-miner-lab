@@ -111,3 +111,23 @@ test("invalidates the newly started durable epoch if a publication callback fail
   assert.equal(work.closed, true);
   assert.deepEqual(events.map(event => event[0]), ["startEpoch", "invalidateEpoch"]);
 });
+
+test("blocks a candidate if a new template arrives while the old epoch is being fenced", async () => {
+  let resolveInvalidation;
+  const { manager, orchestrator } = setup({ coordinator: {
+    invalidateEpoch: () => new Promise(resolve => { resolveInvalidation = resolve; })
+  } });
+  const oldWork = fakeWork("3".repeat(64));
+  await manager.onWork(oldWork, {}, null);
+  const lease = { leaseId: "lease-old", owner: "device-a", workId: oldWork.workId, startNonce: 0, endExclusive: 10, batchSize: 10 };
+  oldWork.adoptLease(lease);
+  let submitted = false;
+  const pending = orchestrator.submitCandidate(lease, 1, { async submitBlock() { submitted = true; return { accepted: true, reason: null }; } });
+  await Promise.resolve();
+  const newWork = fakeWork("4".repeat(64));
+  await manager.onWork(newWork, {}, oldWork);
+  resolveInvalidation(true);
+  await assert.rejects(pending, /Work changed while the fleet epoch was being fenced/);
+  assert.equal(submitted, false);
+  assert.equal(orchestrator.currentWork, newWork);
+});
