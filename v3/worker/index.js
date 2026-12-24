@@ -281,8 +281,8 @@ async function leaseForDevice(request, env, device) {
   const remainingNonces = epoch.endExclusive - epoch.nextNonce;
   if (!Number.isSafeInteger(remainingNonces) || remainingNonces < 0) throw new Error("Coordinator returned invalid remaining nonce capacity");
   const fleetResult = await env.DB.prepare(
-    "SELECT device_id, max_batch_size, backend, hardware_concurrency, ema_hps, thermal_state FROM v3_devices WHERE status = 'active' AND ema_hps > 0 AND last_seen_at >= ? ORDER BY device_id LIMIT 100"
-  ).bind(Date.now() - 90000).all();
+    "SELECT device_id, max_batch_size, backend, hardware_concurrency, ema_hps, thermal_state FROM v3_devices WHERE status = 'active' AND ema_hps > 0 AND last_seen_at >= ? ORDER BY CASE WHEN device_id = ? THEN 0 ELSE 1 END, device_id LIMIT 100"
+  ).bind(Date.now() - 90000, device.device_id).all();
   const fleetRows = Array.isArray(fleetResult.results) ? fleetResult.results.slice() : [];
   if (!fleetRows.some(row => row.device_id === device.device_id)) fleetRows.push(device);
   const scheduler = new AdaptiveDeviceScheduler({
