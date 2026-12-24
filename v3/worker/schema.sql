@@ -44,6 +44,7 @@ CREATE TABLE IF NOT EXISTS v3_nonce_leases (
   end_exclusive INTEGER NOT NULL,
   batch_size INTEGER NOT NULL,
   issued_at INTEGER NOT NULL,
+  completed_at INTEGER,
   CHECK (start_nonce >= 0 AND end_exclusive > start_nonce AND end_exclusive <= 4294967296),
   CHECK (batch_size = end_exclusive - start_nonce),
   UNIQUE(device_id, work_id, generation, client_request_id)
