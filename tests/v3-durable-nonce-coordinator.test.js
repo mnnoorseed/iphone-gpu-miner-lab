@@ -451,3 +451,48 @@ test("recovers active lease indexes after coordinator object reconstruction",asy
  assert.equal(status.activeLeaseCount,0);
  assert.equal(status.completedLeaseCount,1);
 });
+
+
+test("atomically allows only one verified lease to claim candidate submission",async()=>{
+ const {request}=setup();
+ await request("/epoch/start",{workId:WORK,endExclusive:1024});
+ const body={workId:WORK,generation:1,batchSize:128,owner:"candidate-device"};
+ const first=(await (await request("/lease",{...body,clientRequestId:"candidate-claim-01"})).json()).lease;
+ const second=(await (await request("/lease",{...body,clientRequestId:"candidate-claim-02"})).json()).lease;
+ const claims=await Promise.all([first,second].map(lease=>request("/lease/claim-candidate",{
+  workId:WORK,generation:1,owner:lease.owner,leaseId:lease.leaseId
+ })));
+ const results=await Promise.all(claims.map(response=>response.json()));
+ assert.equal(results.filter(result=>result.claimed===true).length,1);
+ assert.equal(results.filter(result=>result.stale===true).length,1);
+ const epoch=(await (await request("/status",null,"GET")).json()).epoch;
+ assert.equal(epoch.active,false);
+ assert.equal(epoch.activeLeaseCount,1);
+});
+
+test("atomic candidate claim rejects expired leases without fencing valid work",async()=>{
+ const {storage,request}=setup();
+ await request("/epoch/start",{workId:WORK,endExclusive:512});
+ const lease=(await (await request("/lease",{
+  workId:WORK,generation:1,batchSize:128,owner:"expired-candidate",
+  clientRequestId:"expired-candidate-01"
+ })).json()).lease;
+ const indexKey="lease:"+WORK+":1:"+lease.leaseId;
+ const index=await storage.get(indexKey);
+ const record=await storage.get(index.requestKey);
+ record.lease.issuedAt=Date.now()-6*60*1000;
+ index.issuedAt=record.lease.issuedAt;
+ const epoch=await storage.get("epoch");
+ epoch.activeLeases[lease.leaseId].issuedAt=record.lease.issuedAt;
+ await storage.put(indexKey,index);
+ await storage.put(index.requestKey,record);
+ await storage.put("epoch",epoch);
+ const response=await request("/lease/claim-candidate",{
+  workId:WORK,generation:1,owner:lease.owner,leaseId:lease.leaseId
+ });
+ assert.equal((await response.json()).expired,true);
+ const status=(await (await request("/status",null,"GET")).json()).epoch;
+ assert.equal(status.active,true);
+ assert.equal(status.activeLeaseCount,0);
+ assert.equal(status.expiredLeaseCount,1);
+});
