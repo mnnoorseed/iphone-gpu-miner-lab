@@ -590,3 +590,40 @@ test("late lease completion is recorded as expiry rather than normal completion"
  assert.equal(epoch.completedLeaseCount,0);
  assert.equal(epoch.activeLeaseCountByOwner[lease.owner],0);
 });
+
+
+test("atomically fences the maximum 200 outstanding leases across a 100-device fleet",async()=>{
+ const {storage,request}=setup();
+ await request("/epoch/start",{workId:WORK,endExclusive:200});
+ const fleet=Array.from({length:100},(_,i)=>({
+  owner:"claim-fleet-"+String(i).padStart(3,"0"),weight:1
+ }));
+ const leases=[];
+ for(let round=0;round<2;round++){
+  for(const entry of fleet){
+   const response=await request("/lease",{
+    workId:WORK,generation:1,batchSize:1,owner:entry.owner,
+    clientRequestId:"max-claim-"+round+"-"+entry.owner.padEnd(16,"x"),fleet
+   });
+   assert.equal(response.status,200);
+   leases.push((await response.json()).lease);
+  }
+ }
+ const before=(await (await request("/status",null,"GET")).json()).epoch;
+ assert.equal(before.activeLeaseCount,200);
+ const winner=leases[73];
+ const claim=await request("/lease/claim-candidate",{
+  workId:WORK,generation:1,owner:winner.owner,leaseId:winner.leaseId
+ });
+ assert.equal((await claim.json()).claimed,true);
+ const after=(await (await request("/status",null,"GET")).json()).epoch;
+ assert.equal(after.activeLeaseCount,0);
+ assert.equal(Object.keys(after.activeLeases).length,0);
+ assert.equal(after.completedLeaseCount,1);
+ assert.equal(after.invalidatedLeaseCount,199);
+ for(const lease of leases){
+  const index=await storage.get("lease:"+WORK+":1:"+lease.leaseId);
+  assert.equal(index.completed,true);
+  if(lease.leaseId!==winner.leaseId)assert.equal(index.invalidated,true);
+ }
+});
