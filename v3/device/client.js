@@ -43,14 +43,13 @@ async function api(path,{method="GET",body}={}){
  return payload;
 }
 function saveCredentials(){
- if($("remember").checked){
+ try{
   localStorage.setItem("mini-miner-v3-api",state.api);
   localStorage.setItem("mini-miner-v3-device",state.deviceId);
-  localStorage.setItem("mini-miner-v3-credential",state.credential);
- }else{
-  localStorage.removeItem("mini-miner-v3-credential");
-  localStorage.setItem("mini-miner-v3-api",state.api);
-  localStorage.setItem("mini-miner-v3-device",state.deviceId);
+  if($("remember").checked)localStorage.setItem("mini-miner-v3-credential",state.credential);
+  else localStorage.removeItem("mini-miner-v3-credential");
+ }catch{
+  log("Browser storage is unavailable; credentials will remain in memory for this page session.");
  }
 }
 async function probeGpu(){
