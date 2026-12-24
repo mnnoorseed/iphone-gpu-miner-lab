@@ -54,3 +54,11 @@ test("fleet plan weights work by measured throughput and keeps devices separate"
   assert.equal(plans[0].batchSize, 1000000);
   assert.equal(plans[1].batchSize, 9000000);
 });
+
+test("returns no work when the current nonce range is exhausted", () => {
+  const scheduler = new AdaptiveDeviceScheduler();
+  scheduler.registerDevice("device-a", { maxBatchSize: 65536 });
+  assert.equal(scheduler.planDispatch("device-a", 0).batchSize, 0);
+  assert.equal(scheduler.planLease("device-a", 0).batchSize, 0);
+  assert.deepEqual(scheduler.planFleet(0), []);
+});
