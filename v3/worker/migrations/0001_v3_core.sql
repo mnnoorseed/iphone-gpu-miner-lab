@@ -1,7 +1,5 @@
 -- Mini Miner V3 isolated persistence schema.
 -- Apply only to a new V3 D1 database; do not apply to V1 or V2 databases.
-PRAGMA foreign_keys = ON;
-
 CREATE TABLE IF NOT EXISTS v3_devices (
   device_id TEXT PRIMARY KEY,
   owner_id TEXT NOT NULL,
