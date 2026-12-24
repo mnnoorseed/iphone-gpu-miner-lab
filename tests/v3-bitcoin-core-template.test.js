@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {createHash} from "node:crypto";
-import {parseBitcoinCoreTemplate,computeTemplateMerkleRoot,buildHeaderPrefixFromTemplate,assembleBlockCandidate} from "../v3/deep-core/bitcoin-core-template.js";
+import {parseBitcoinCoreTemplate,computeTemplateMerkleRoot,buildHeaderPrefixFromTemplate,assembleBlockCandidate,verifyBlockCandidate} from "../v3/deep-core/bitcoin-core-template.js";
 import {digestHex,buildHeaderWithNonce,sha256dHeader} from "../v3/deep-core/sha256d-midstate.js";
 const GENESIS_COINBASE_TXID="4a5e1e4baab89f3a32518a88c31bc87f618f76673e2cc77ab2127b7afdeda33b";
 const GENESIS_MERKLE_INTERNAL="3ba3edfd7a7b12b27ac72c3e67768f617fc81bc3888a51323a9fb8aa4b1e5e4a";
@@ -64,4 +64,16 @@ test("V3 block Merkle construction uses SegWit txid, not witness-inclusive wtxid
  const candidate=await assembleBlockCandidate(t,{nonce:0x7c2bac1d});
  assert.equal(candidate.transactionCount,2);
  assert.ok(candidate.blockHex.endsWith("02"+GENESIS_COINBASE_RAW+rawHex));
+});
+
+test("V3 independently verifies the full block hash against the Bitcoin network target",async()=>{
+ const t={...parseBitcoinCoreTemplate({...template(),coinbasevalue:undefined,coinbasetxn:{data:GENESIS_COINBASE_RAW,txid:GENESIS_COINBASE_TXID}}),coinbasevalue:null};
+ const candidate=await assembleBlockCandidate(t,{nonce:0x7c2bac1d});
+ const verified=await verifyBlockCandidate(candidate);
+ assert.equal(verified.blockHash,"000000000019d6689c085ae165831e934ff763ae46a2a6c172b3f1b60a8ce26f");
+ assert.equal(verified.meetsNetworkTarget,true);
+ const exact={...candidate,target:verified.blockHash};
+ const oneBelow={...candidate,target:(BigInt("0x"+verified.blockHash)-1n).toString(16).padStart(64,"0")};
+ assert.equal((await verifyBlockCandidate(exact)).meetsNetworkTarget,true);
+ assert.equal((await verifyBlockCandidate(oneBelow)).meetsNetworkTarget,false);
 });
