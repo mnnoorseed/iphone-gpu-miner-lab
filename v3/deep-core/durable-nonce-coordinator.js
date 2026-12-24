@@ -41,6 +41,11 @@ export class DurableNonceCoordinator{
     if(previous.active&&previous.startNonce===startNonce&&previous.endExclusive===endExclusive&&previous.nextNonce<previous.endExclusive)return previous;
     throw new Error("A new nonce epoch requires a different workId; change the coinbase extranonce, valid block time, version, or template so the 76-byte header prefix changes");
    }
+   if(previous){
+    const oldPrefix="request:"+previous.workId+":"+previous.generation+":";
+    const oldRequests=await tx.list({prefix:oldPrefix});
+    for(const key of oldRequests.keys())await tx.delete(key);
+   }
    const epoch={workId:requestedWorkId,generation:(previous?.generation||0)+1,startNonce,endExclusive,nextNonce:startNonce,active:true,createdAt:Date.now()};
    await tx.put("epoch",epoch);
    return epoch;
@@ -59,7 +64,7 @@ export class DurableNonceCoordinator{
   const clientRequestId=String(body.clientRequestId||"");
   if(!/^[a-zA-Z0-9_-]{8,128}$/.test(clientRequestId))return bad("clientRequestId must be 8–128 safe characters");
   const result=await this.ctx.storage.transaction(async tx=>{
-   const requestKey="request:"+owner;
+   const requestKey="request:"+workId+":"+generation+":"+encodeURIComponent(owner)+":"+clientRequestId;
    const prior=await tx.get(requestKey);
    if(prior?.clientRequestId===clientRequestId){
     if(prior.workId!==workId||prior.generation!==generation||prior.batchSize!==batchSize)throw new Error("clientRequestId was already used for a different lease request");
