@@ -12,6 +12,16 @@ export class BitcoinTemplateManager {
     if (onError !== null && typeof onError !== "function") throw new TypeError("onError must be a function");
     this.rpcClient = rpcClient;
     this.coinbaseOptions = Object.freeze({ ...coinbaseOptions });
+    this.nextCoinbaseOptions = arguments[0]?.nextCoinbaseOptions ?? (options => {
+      const current = String(options.extranonce2Hex ?? "").toLowerCase();
+      if (current && (!/^(?:[0-9a-f]{2})+$/.test(current) || current.length > 64)) throw new TypeError("extranonce2Hex must be at most 32 bytes of hex");
+      const width = current.length || 8;
+      const value = BigInt("0x" + (current || "00000000")) + 1n;
+      const max = (1n << BigInt(width * 4)) - 1n;
+      if (value > max) throw new RangeError("Coinbase extranonce2 space exhausted; increase its configured width or change template");
+      return { ...options, extranonce2Hex: value.toString(16).padStart(width, "0") };
+    });
+    if (typeof this.nextCoinbaseOptions !== "function") throw new TypeError("nextCoinbaseOptions must be a function");
     this.onWork = onWork;
     this.onError = onError;
     this.retryMs = retryMs;
@@ -55,6 +65,28 @@ export class BitcoinTemplateManager {
     this.currentTemplate = response.template;
     if (this.onWork) await this.onWork(candidate, response.template, previousWork);
     return Object.freeze({ changed: true, workId: candidate.workId, template: response.template });
+  }
+
+  async rollover() {
+    if (!this.currentWork || !this.currentTemplate) throw new Error("No active Bitcoin Core template to roll over");
+    const snapshot = this.currentWork.snapshot?.();
+    if (!snapshot || snapshot.remainingNonces !== 0) throw new Error("Nonce range is not exhausted; refusing to create overlapping work");
+    const previousWork = this.currentWork;
+    const nextOptions = await this.nextCoinbaseOptions(this.coinbaseOptions, this.currentTemplate, previousWork);
+    if (!nextOptions || typeof nextOptions !== "object") throw new Error("nextCoinbaseOptions returned invalid options");
+    const candidate = await this.createWorkPackage(this.currentTemplate, nextOptions);
+    if (!candidate || typeof candidate.workId !== "string" || typeof candidate.invalidate !== "function") {
+      throw new Error("Work-package factory returned an invalid rollover package");
+    }
+    if (candidate.workId === previousWork.workId) {
+      candidate.invalidate("rollover did not change the immutable header prefix");
+      throw new Error("Coinbase rollover must change the 76-byte header prefix and workId");
+    }
+    previousWork.invalidate("nonce space exhausted; new coinbase extranonce epoch created");
+    this.coinbaseOptions = Object.freeze({ ...nextOptions });
+    this.currentWork = candidate;
+    if (this.onWork) await this.onWork(candidate, this.currentTemplate, previousWork);
+    return Object.freeze({ changed: true, workId: candidate.workId, previousWorkId: previousWork.workId, coinbaseOptions: this.coinbaseOptions });
   }
 
   async start() {
