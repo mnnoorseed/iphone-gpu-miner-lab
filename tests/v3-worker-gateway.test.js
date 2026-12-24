@@ -69,6 +69,11 @@ class FakeD1 {
           for (const row of db.works.values()) if (row.active === 1) { row.active = 0; row.invalidated_at = a[0]; }
           return { meta: { changes: 1 } };
         }
+        if (sql.includes("INSERT OR REPLACE INTO v3_work_templates")) {
+          db.works.set(a[0], { work_id: a[0], generation: a[1], template_json: a[2],
+            coinbase_options_json: a[3], active: 1, created_at: a[4], invalidated_at: null });
+          return { meta: { changes: 1 } };
+        }
         return { meta: { changes: 0 } };
       }
     };
@@ -303,6 +308,64 @@ test("server refuses a non-winning nonce without invalidating the epoch or calli
     assert.equal(rpcCalled, false);
     assert.equal(coordinatorCalls.some(item => item.path === "/epoch/invalidate"), false);
     assert.equal(DB.works.get(work.workId).active, 1);
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("admin starts only synced mainnet work and persists the reconstructed template", async () => {
+  const { env, DB, coordinatorCalls } = makeEnv({
+    BITCOIN_RPC_URL: "https://node.example.test/rpc",
+    BITCOIN_RPC_USERNAME: "test-user",
+    BITCOIN_RPC_PASSWORD: "test-password",
+    V3_PAYOUT_ADDRESS: "1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa"
+  });
+  const rawTemplate = { ...GENESIS_TEMPLATE };
+  delete rawTemplate.coinbasevalue;
+  const originalFetch = globalThis.fetch;
+  const methods = [];
+  globalThis.fetch = async (_url, init) => {
+    const request = JSON.parse(init.body);
+    methods.push(request.method);
+    const result = request.method === "getblockchaininfo"
+      ? { chain: "main", initialblockdownload: false }
+      : rawTemplate;
+    return Response.json({ jsonrpc: "1.0", id: request.id, result, error: null });
+  };
+  try {
+    const response = await call(env, "/api/v3/admin/work/start", { method: "POST", token: ADMIN });
+    assert.equal(response.status, 200);
+    const payload = await response.json();
+    assert.equal(payload.ok, true);
+    assert.equal(payload.work.height, 1);
+    assert.equal(payload.work.active, true);
+    assert.equal(DB.works.get(payload.work.workId).active, 1);
+    assert.deepEqual(methods, ["getblockchaininfo", "getblocktemplate"]);
+    assert.ok(coordinatorCalls.some(item => item.path === "/epoch/start" && item.body.workId === payload.work.workId));
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test("admin refuses to create work from a non-mainnet Bitcoin Core node", async () => {
+  const { env } = makeEnv({
+    BITCOIN_RPC_URL: "https://node.example.test/rpc",
+    BITCOIN_RPC_USERNAME: "test-user",
+    BITCOIN_RPC_PASSWORD: "test-password",
+    V3_PAYOUT_ADDRESS: "1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa"
+  });
+  const originalFetch = globalThis.fetch;
+  const methods = [];
+  globalThis.fetch = async (_url, init) => {
+    const request = JSON.parse(init.body);
+    methods.push(request.method);
+    return Response.json({ jsonrpc: "1.0", id: request.id,
+      result: { chain: "test", initialblockdownload: false }, error: null });
+  };
+  try {
+    const response = await call(env, "/api/v3/admin/work/start", { method: "POST", token: ADMIN });
+    assert.equal(response.status, 409);
+    assert.deepEqual(methods, ["getblockchaininfo"]);
   } finally {
     globalThis.fetch = originalFetch;
   }
