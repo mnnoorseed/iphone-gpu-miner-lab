@@ -89,7 +89,7 @@ static void state_to_bytes(uint8_t out[32],const uint32_t state[8]){
 // prefix76 is the serialized first 76 bytes of an 80-byte Bitcoin block header.
 // nonce is inserted little-endian, exactly as in the wire-format header.
 int mini_miner_sha256d_header(const uint8_t prefix76[76],uint32_t nonce,uint8_t out32[32]){
- if(prefix76==NULL||out32==NULL)return -1;
+ if(prefix76==NULL||out32==NULL){return -1;}
  uint32_t state[8];for(unsigned i=0;i<8;i++)state[i]=SHA256_IV[i];
  sha256_compress(state,prefix76);
  uint8_t block[64]={0};
