@@ -333,7 +333,7 @@ test("server refuses a non-winning nonce without invalidating the epoch or calli
 });
 
 test("admin starts only synced mainnet work and persists the reconstructed template", async () => {
-  const { env, DB, coordinatorCalls } = makeEnv({
+  const { env, DB, coordinatorCalls, templateServiceCalls } = makeEnv({
     BITCOIN_RPC_URL: "https://node.example.test/rpc",
     BITCOIN_RPC_USERNAME: "test-user",
     BITCOIN_RPC_PASSWORD: "test-password",
