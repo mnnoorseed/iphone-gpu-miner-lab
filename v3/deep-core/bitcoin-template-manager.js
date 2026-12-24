@@ -29,6 +29,7 @@ export class BitcoinTemplateManager {
       rules: ["segwit"],
       ...(this.longpollid ? { longpollid: this.longpollid } : {})
     });
+    if (this.running && this.stopped) return Object.freeze({ changed: false, stopped: true, workId: null });
     if (!response || !response.template || typeof response.template !== "object") {
       throw new Error("Bitcoin Core returned no validated block template");
     }
