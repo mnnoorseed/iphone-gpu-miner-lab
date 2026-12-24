@@ -119,3 +119,16 @@ test("preserves idempotency for delayed retries after later leases by the same d
  const status=(await (await request("/status",null,"GET")).json()).epoch;
  assert.equal(status.nextNonce,512);
 });
+
+test("bounds idempotency storage growth within one epoch", async () => {
+ const {storage,request}=setup();
+ await request("/epoch/start",{workId:WORK});
+ const epoch=await storage.get("epoch");
+ epoch.leaseRequestCount=10000;
+ await storage.put("epoch",epoch);
+ const denied=await request("/lease",{workId:WORK,generation:1,batchSize:1,owner:"device-a",clientRequestId:"limit-request-1"});
+ assert.equal(denied.status,400);
+ assert.match((await denied.json()).error,/request limit reached/);
+ const status=(await (await request("/status",null,"GET")).json()).epoch;
+ assert.equal(status.nextNonce,0);
+});
