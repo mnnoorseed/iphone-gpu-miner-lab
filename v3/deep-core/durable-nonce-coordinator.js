@@ -38,6 +38,7 @@ export class DurableNonceCoordinator{
    if(path==="/lease")return await this.allocateLease(body);
    if(path==="/lease/complete")return await this.completeLease(body);
    if(path==="/lease/validate")return await this.validateLease(body);
+   if(path==="/lease/claim-candidate")return await this.claimCandidate(body);
    if(path==="/epoch/invalidate")return await this.invalidateEpoch(body);
    return bad("Not found",404);
   }catch(error){return bad(error?.message||"Invalid request",Number.isInteger(error?.status)?error.status:400);}
@@ -252,6 +253,60 @@ export class DurableNonceCoordinator{
    epoch.completedLeaseCount=(epoch.completedLeaseCount||0)+1;
    await tx.put("epoch",epoch);
    return {completed:true,replayed:false,activeLeaseCount:epoch.activeLeaseCount};
+  });
+  return json({ok:true,...result});
+ }
+ async claimCandidate(body){
+  if(!body||typeof body!=="object")return bad("Candidate claim is required");
+  const workId=String(body.workId||"").toLowerCase();
+  if(!hex64.test(workId))return bad("workId must be 32-byte hex");
+  const generation=uint(body.generation,"generation",Number.MAX_SAFE_INTEGER);
+  const owner=String(body.owner||"");
+  if(owner.length<1||owner.length>128)return bad("owner must be 1–128 characters");
+  const leaseId=String(body.leaseId||"");
+  if(leaseId.length<8||leaseId.length>128)return bad("leaseId must be 8–128 characters");
+  const result=await this.ctx.storage.transaction(async tx=>{
+   const epoch=await tx.get("epoch");
+   if(!epoch||epoch.active!==true||epoch.workId!==workId||epoch.generation!==generation)return {claimed:false,stale:true};
+   const indexKey=leaseIndexKey(workId,generation,leaseId);
+   const index=await tx.get(indexKey);
+   if(!index||index.owner!==owner)return {claimed:false,notFound:true};
+   if(index.expired)return {claimed:false,expired:true};
+   if(index.completed)return {claimed:false,completed:true};
+   const record=await tx.get(index.requestKey);
+   if(!record||record.completedAt)return {claimed:false,completed:true};
+   const now=Date.now();
+   if(now-(record.lease?.issuedAt||now)>MAX_LEASE_AGE_MS){
+    record.completedAt=now;record.expiredAt=now;
+    await tx.put(index.requestKey,record);
+    await tx.put(indexKey,{...index,completed:true,expired:true});
+    epoch.activeLeaseCountByOwner ||= {};
+    epoch.activeLeaseCountByOwner[owner]=Math.max(0,(epoch.activeLeaseCountByOwner[owner]||0)-1);
+    epoch.activeLeases ||= {};
+    delete epoch.activeLeases[leaseId];
+    epoch.activeLeaseCount=Math.max(0,(epoch.activeLeaseCount||0)-1);
+    epoch.completedLeaseCount=(epoch.completedLeaseCount||0)+1;
+    epoch.expiredLeaseCount=(epoch.expiredLeaseCount||0)+1;
+    await tx.put("epoch",epoch);
+    return {claimed:false,expired:true};
+   }
+   // Candidate selection and fleet-wide fencing are one atomic operation:
+   // only one active lease can win, and expired/completed leases cannot submit.
+   epoch.active=false;
+   epoch.invalidatedAt=now;
+   epoch.candidateLeaseId=leaseId;
+   epoch.candidateOwner=owner;
+   record.completedAt=now;
+   await tx.put(index.requestKey,record);
+   await tx.put(indexKey,{...index,completed:true,expired:false,candidateClaimed:true});
+   epoch.activeLeaseCountByOwner ||= {};
+   epoch.activeLeaseCountByOwner[owner]=Math.max(0,(epoch.activeLeaseCountByOwner[owner]||0)-1);
+   epoch.activeLeases ||= {};
+   delete epoch.activeLeases[leaseId];
+   epoch.activeLeaseCount=Math.max(0,(epoch.activeLeaseCount||0)-1);
+   epoch.completedLeaseCount=(epoch.completedLeaseCount||0)+1;
+   await tx.put("epoch",epoch);
+   return {claimed:true,claimedAt:now,leaseId,owner};
   });
   return json({ok:true,...result});
  }
