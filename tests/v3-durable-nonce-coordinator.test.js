@@ -337,6 +337,9 @@ test("releases a device outstanding-lease slot when an abandoned lease expires",
  const entries=await storage.list({prefix:"request:"+WORK+":1:"});
  const [key,record]=[...entries.entries()][0];
  record.lease.issuedAt=Date.now()-6*60*1000;
+ const epoch=await storage.get("epoch");
+ epoch.activeLeases[record.lease.leaseId].issuedAt=record.lease.issuedAt;
+ await storage.put("epoch",epoch);
  await storage.put(key,record);
  const epoch=(await (await request("/status",null,"GET")).json()).epoch;
  assert.equal(epoch.activeLeaseCountByOwner["device-expire"],0);
@@ -352,6 +355,9 @@ test("expires abandoned leases after the safety window", async () => {
  const entries=await storage.list({prefix:"request:"+WORK+":1:"});
  const [key,record]=[...entries.entries()][0];
  record.lease.issuedAt=Date.now()-6*60*1000;
+ const epoch=await storage.get("epoch");
+ epoch.activeLeases[record.lease.leaseId].issuedAt=record.lease.issuedAt;
+ await storage.put("epoch",epoch);
  await storage.put(key,record);
  const epoch=(await (await request("/status",null,"GET")).json()).epoch;
  assert.equal(epoch.activeLeaseCount,0);
