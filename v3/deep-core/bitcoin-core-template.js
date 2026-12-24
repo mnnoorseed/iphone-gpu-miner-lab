@@ -116,14 +116,24 @@ export async function assembleBlockCandidate(template,{
   coinbaseRaw=decodeHex(coinbase.rawHex,"constructed coinbase transaction");
   coinbaseTxid=coinbase.txid;
  }
- const transactionBytes=[],transactionTxids=[];
+ const transactionBytes=[],transactionTxids=[],transactionWtxids=[];let hasWitnessTransactions=false;
  for(let i=0;i<template.transactions.length;i++){
   const tx=template.transactions[i];
   const raw=decodeHex(tx.data,"template transaction "+i);
   const ids=await getTransactionIdentifiers(raw);
   if(ids.txid!==tx.txid)throw new Error("Template transaction "+i+" txid does not match its serialized bytes");
   if(tx.wtxid&&ids.wtxid!==tx.wtxid)throw new Error("Template transaction "+i+" wtxid does not match its serialized bytes");
-  transactionBytes.push(raw);transactionTxids.push(tx.txid);
+  transactionBytes.push(raw);transactionTxids.push(tx.txid);transactionWtxids.push(ids.wtxid);hasWitnessTransactions=hasWitnessTransactions||ids.hasWitness;
+ }
+ if(template.defaultWitnessCommitment!==null){
+  const commitmentScript=decodeHex(template.defaultWitnessCommitment,"default witness commitment");
+  const prefix=Uint8Array.of(0x6a,0x24,0xaa,0x21,0xa9,0xed);
+  if(commitmentScript.length<38||prefix.some((v,i)=>commitmentScript[i]!==v))throw new TypeError("Default witness commitment script has an invalid BIP141 prefix");
+  const witnessRoot=await computeTemplateMerkleRoot(["00".repeat(32),...transactionWtxids]);
+  const expectedCommitment=await sha256dBytes(concatBytes(witnessRoot,new Uint8Array(32)));
+  if(expectedCommitment.some((v,i)=>v!==commitmentScript[6+i]))throw new Error("Default witness commitment does not match the template transaction witness Merkle root");
+ }else if(hasWitnessTransactions){
+  throw new Error("Template contains SegWit transactions but no default witness commitment");
  }
  const merkleRoot=await computeTemplateMerkleRoot([coinbaseTxid,...transactionTxids]);
  const prefix=buildHeaderPrefixFromTemplate(template,merkleRoot);
