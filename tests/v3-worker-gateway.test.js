@@ -73,8 +73,8 @@ class FakeD1 {
           return { meta: { changes: 1 } };
         }
         if (sql.includes("INSERT OR REPLACE INTO v3_work_templates")) {
-          db.works.set(a[0], { work_id: a[0], generation: a[1], template_json: a[2],
-            coinbase_options_json: a[3], active: 1, created_at: a[4], invalidated_at: null });
+          db.works.set(a[0], { work_id: a[0], generation: a[1], fingerprint: a[2], longpollid: a[3],
+            template_json: a[4], coinbase_options_json: a[5], active: 1, created_at: a[6], invalidated_at: null });
           return { meta: { changes: 1 } };
         }
         return { meta: { changes: 0 } };
@@ -85,6 +85,21 @@ class FakeD1 {
 function makeEnv(overrides = {}) {
   const DB = new FakeD1();
   const coordinatorCalls = [];
+  const templateServiceCalls = [];
+  const TEMPLATE_SERVICE = {
+    idFromName: name => name,
+    get: () => ({
+      fetch: async (url, init) => {
+        const path = new URL(url).pathname;
+        const body = init.body ? JSON.parse(init.body) : null;
+        templateServiceCalls.push({ path, body, authorization: init.headers.authorization });
+        if (path === "/watch") return Response.json({ ok: true, running: true, workId: body.workId, generation: body.generation });
+        if (path === "/stop") return Response.json({ ok: true, running: false });
+        if (path === "/status") return Response.json({ ok: true, state: { running: true } });
+        return Response.json({ ok: false, error: "not found" }, { status: 404 });
+      }
+    })
+  };
   const NONCE_COORDINATOR = {
     idFromName: name => name,
     get: () => ({
@@ -112,9 +127,9 @@ function makeEnv(overrides = {}) {
     })
   };
   return {
-    env: { DB, NONCE_COORDINATOR, COORDINATOR_TOKEN: "coordinator-token-0123456789abcdef",
+    env: { DB, NONCE_COORDINATOR, TEMPLATE_SERVICE, COORDINATOR_TOKEN: "coordinator-token-0123456789abcdef",
       V3_ADMIN_TOKEN: ADMIN, V3_ALLOWED_ORIGIN: ORIGIN, ...overrides },
-    DB, coordinatorCalls
+    DB, coordinatorCalls, templateServiceCalls
   };
 }
 async function call(env, path, { method = "GET", body, token, deviceId, origin = ORIGIN } = {}) {
@@ -346,6 +361,8 @@ test("admin starts only synced mainnet work and persists the reconstructed templ
     assert.equal(DB.works.get(payload.work.workId).active, 1);
     assert.deepEqual(methods, ["getblockchaininfo", "getblocktemplate"]);
     assert.ok(coordinatorCalls.some(item => item.path === "/epoch/start" && item.body.workId === payload.work.workId));
+    assert.equal(payload.templateWatcher.running, true);
+    assert.ok(templateServiceCalls.some(item => item.path === "/watch" && item.body.workId === payload.work.workId));
   } finally {
     globalThis.fetch = originalFetch;
   }
