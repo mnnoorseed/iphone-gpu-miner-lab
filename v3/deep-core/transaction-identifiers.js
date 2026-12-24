@@ -50,22 +50,26 @@ export function stripWitnessTransaction(raw){
   const script=readVarBytes(raw,offset,"output "+i+" scriptPubKey");offset=script.next;
  }
  const outputsEnd=offset;
- let witnessItems=0;
+ let witnessItems=0;const witnessStacks=[];
  if(hasWitness){
   for(let i=0;i<inputCount.value;i++){
    const stack=readCompactSize(raw,offset,"input "+i+" witness item count");offset=stack.next;
    if(stack.value>100000)throw new RangeError("Witness stack item count is outside supported bounds");
    if(stack.value>0)witnessItems++;
+   const items=[];
    for(let j=0;j<stack.value;j++){
-    const item=readVarBytes(raw,offset,"input "+i+" witness item "+j);offset=item.next;
+    const item=readCompactSize(raw,offset,"input "+i+" witness item "+j);
+    requireRange(raw,item.next,item.value,"input "+i+" witness item "+j);
+    items.push(raw.slice(item.next,item.next+item.value));offset=item.next+item.value;
    }
+   witnessStacks.push(Object.freeze(items));
   }
   if(witnessItems===0)throw new TypeError("Witness marker/flag present but every input witness is empty");
  }
  const lockTimeStart=offset;requireRange(raw,offset,4,"locktime");offset+=4;
  if(offset!==raw.length)throw new TypeError("Raw transaction has trailing bytes");
  const stripped=hasWitness?concatBytes(raw.subarray(0,4),raw.subarray(inputCountStart,outputsEnd),raw.subarray(lockTimeStart,lockTimeStart+4)):raw.slice();
- return Object.freeze({strippedBytes:stripped,hasWitness,txid:null,wtxid:null});
+ return Object.freeze({strippedBytes:stripped,hasWitness,witnessStacks:Object.freeze(witnessStacks)});
 }
 export async function getTransactionIdentifiers(raw){
  const parsed=stripWitnessTransaction(raw);
