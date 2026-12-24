@@ -62,6 +62,6 @@ export class NonceWorkEpoch {
     return true;
   }
   snapshot(){
-    return Object.freeze({workId:this.workId,closed:this.closed,closeReason:this.closeReason,nextNonce:this.nextNonce,endExclusive:this.endExclusive,leasedNonces:this.nextNonce-(this.leases[0]?.startNonce??this.nextNonce),leaseCount:this.leases.length,remainingNonces:this.endExclusive-this.nextNonce});
+    return Object.freeze({workId:this.workId,closed:this.closed,closeReason:this.closeReason,nextNonce:this.nextNonce,endExclusive:this.endExclusive,leasedNonces:this.leases.reduce((sum,lease)=>sum+(lease.count??lease.batchSize??0),0),leaseCount:this.leases.length,remainingNonces:this.endExclusive-this.nextNonce});
   }
 }
