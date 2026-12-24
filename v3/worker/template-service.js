@@ -166,6 +166,14 @@ export class V3TemplateService {
   }
 
   async alarm() {
+    const run = () => this.runAlarm();
+    if (typeof this.ctx.blockConcurrencyWhile === "function") {
+      return this.ctx.blockConcurrencyWhile(run);
+    }
+    return run();
+  }
+
+  async runAlarm() {
     const state = await this.ctx.storage.get("poller");
     if (!state?.running) return;
     try {
