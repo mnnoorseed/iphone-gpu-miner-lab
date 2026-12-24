@@ -504,3 +504,56 @@ test("atomic candidate claim rejects expired leases without fencing valid work",
  assert.equal(status.activeLeaseCount,0);
  assert.equal(status.expiredLeaseCount,1);
 });
+
+
+test("concurrent completion and candidate claim preserve a single terminal lease state",async()=>{
+ const {request}=setup();
+ await request("/epoch/start",{workId:WORK,endExclusive:512});
+ const lease=(await (await request("/lease",{
+  workId:WORK,generation:1,batchSize:128,owner:"terminal-race-device",
+  clientRequestId:"terminal-race-0001"
+ })).json()).lease;
+ const [completion,claim]=await Promise.all([
+  request("/lease/complete",{
+   workId:WORK,generation:1,owner:lease.owner,leaseId:lease.leaseId
+  }),
+  request("/lease/claim-candidate",{
+   workId:WORK,generation:1,owner:lease.owner,leaseId:lease.leaseId
+  })
+ ]);
+ const completed=await completion.json();
+ const claimed=await claim.json();
+ assert.equal(completed.completed,true);
+ assert.equal(claimed.claimed===true||claimed.completed===true,true);
+ const epoch=(await (await request("/status",null,"GET")).json()).epoch;
+ assert.equal(epoch.activeLeaseCount,0);
+ assert.equal(Object.keys(epoch.activeLeases).length,0);
+ assert.equal(epoch.activeLeaseCountByOwner[lease.owner]||0,0);
+ assert.equal(epoch.completedLeaseCount,1);
+ if(claimed.claimed){
+  assert.equal(epoch.active,false);
+  assert.equal(epoch.candidateLeaseId,lease.leaseId);
+ }else{
+  assert.equal(epoch.active,true);
+  assert.equal(epoch.candidateLeaseId,undefined);
+ }
+});
+
+test("idempotent allocation replay after completion never resurrects an active lease",async()=>{
+ const {request}=setup();
+ await request("/epoch/start",{workId:WORK,endExclusive:512});
+ const body={
+  workId:WORK,generation:1,batchSize:128,owner:"completed-replay-device",
+  clientRequestId:"completed-replay-01"
+ };
+ const original=(await (await request("/lease",body)).json()).lease;
+ await request("/lease/complete",{
+  workId:WORK,generation:1,owner:body.owner,leaseId:original.leaseId
+ });
+ const replay=(await (await request("/lease",body)).json()).lease;
+ assert.deepEqual(replay,original);
+ const epoch=(await (await request("/status",null,"GET")).json()).epoch;
+ assert.equal(epoch.nextNonce,128);
+ assert.equal(epoch.activeLeaseCount,0);
+ assert.equal(epoch.activeLeaseCountByOwner[body.owner],0);
+});
