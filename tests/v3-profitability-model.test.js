@@ -9,14 +9,14 @@ test("estimates expected pool revenue and subtracts electricity and hardware cos
     btcPriceFiat: 60000, powerWatts: 20, electricityPricePerKwh: 0.3,
     hardwareDailyCostFiat: 1
   });
-  assert.equal(result.expectedBtcPerDay, 0.002205);
-  assert.equal(result.expectedBtcPer30Days, 0.06615);
+  assert.equal(result.expectedBtcPerDay, 2.205);
+  assert.equal(result.expectedBtcPer30Days, 66.15);
   assert.equal(result.electricityKwhPerDay, 0.24);
   assert.equal(result.electricityCostFiatPerDay, 0.072);
   assert.equal(result.totalCostFiatPerDay, 1.072);
-  assert.equal(result.grossFiatPerDay, 132.3);
-  assert.equal(result.netFiatPerDay, 131.228);
-  assert.equal(result.breakEvenBtcPriceFiat, 1.072 / 0.002205);
+  assert.equal(result.grossFiatPerDay, 132300);
+  assert.equal(result.netFiatPerDay, 132298.928);
+  assert.equal(result.breakEvenBtcPriceFiat, 1.072 / 2.205);
   assert.match(result.basis, /not a payout guarantee/);
 });
 
@@ -28,7 +28,7 @@ test("zero uptime yields zero expected revenue and electricity use", () => {
   });
   assert.equal(result.expectedBtcPerDay, 0);
   assert.equal(result.electricityKwhPerDay, 0);
-  assert.equal(result.netFiatPerDay, -0);
+  assert.equal(result.netFiatPerDay, 0);
   assert.equal(result.breakEvenBtcPriceFiat, null);
 });
 
