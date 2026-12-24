@@ -176,6 +176,48 @@ test("tracks outstanding leases and idempotently completes them", async () => {
  assert.equal((await wrongOwner.json()).notFound,true);
 });
 
+
+test("bounds outstanding leases per device without reserving unused fleet quotas", async () => {
+ const {request}=setup();
+ await request("/epoch/start",{workId:WORK,endExclusive:2048});
+ const leaseBody={workId:WORK,generation:1,batchSize:256,owner:"device-a"};
+ const first=(await (await request("/lease",{...leaseBody,clientRequestId:"device-a-lease-01"})).json()).lease;
+ const second=(await (await request("/lease",{...leaseBody,clientRequestId:"device-a-lease-02"})).json()).lease;
+ assert.equal(first.startNonce,0);
+ assert.equal(second.startNonce,256);
+ const blocked=await request("/lease",{...leaseBody,clientRequestId:"device-a-lease-03"});
+ assert.equal(blocked.status,409);
+ const other=(await (await request("/lease",{
+  workId:WORK,generation:1,batchSize:256,owner:"device-b",clientRequestId:"device-b-lease-01"
+ })).json()).lease;
+ assert.equal(other.startNonce,512);
+ const completed=await request("/lease/complete",{
+  workId:WORK,generation:1,owner:"device-a",leaseId:first.leaseId
+ });
+ assert.equal((await completed.json()).completed,true);
+ const third=(await (await request("/lease",{...leaseBody,clientRequestId:"device-a-lease-03"})).json()).lease;
+ assert.equal(third.startNonce,768);
+ const epoch=(await (await request("/status",null,"GET")).json()).epoch;
+ assert.equal(epoch.activeLeaseCountByOwner["device-a"],2);
+ assert.equal(epoch.activeLeaseCountByOwner["device-b"],1);
+});
+
+test("releases a device outstanding-lease slot when an abandoned lease expires", async () => {
+ const {storage,request}=setup();
+ await request("/epoch/start",{workId:WORK,endExclusive:1024});
+ const body={workId:WORK,generation:1,batchSize:256,owner:"device-expire",clientRequestId:"expire-slot-req1"};
+ const lease=(await (await request("/lease",body)).json()).lease;
+ const entries=await storage.list({prefix:"request:"+WORK+":1:"});
+ const [key,record]=[...entries.entries()][0];
+ record.lease.issuedAt=Date.now()-6*60*1000;
+ await storage.put(key,record);
+ const epoch=(await (await request("/status",null,"GET")).json()).epoch;
+ assert.equal(epoch.activeLeaseCountByOwner["device-expire"],0);
+ const replacement=await request("/lease",{...body,clientRequestId:"expire-slot-req2"});
+ assert.equal(replacement.status,200);
+ assert.equal((await replacement.json()).lease.startNonce,256);
+});
+
 test("expires abandoned leases after the safety window", async () => {
  const {storage,request}=setup();
  await request("/epoch/start",{workId:WORK,endExclusive:1024});
