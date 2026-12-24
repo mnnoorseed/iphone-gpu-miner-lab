@@ -1,0 +1,86 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {DurableNonceCoordinator} from "../v3/deep-core/durable-nonce-coordinator.js";
+class MemoryStorage{
+ constructor(){this.values=new Map();this.tail=Promise.resolve();}
+ async get(key){return this.values.get(key);}
+ async put(key,value){this.values.set(key,structuredClone(value));}
+ async transaction(fn){
+  let release;const previous=this.tail;this.tail=new Promise(resolve=>{release=resolve;});
+  await previous;
+  const tx={get:async key=>structuredClone(this.values.get(key)),put:async(key,value)=>this.put(key,value)};
+  try{return await fn(tx);}finally{release();}
+ }
+}
+function setup(storage=new MemoryStorage()){
+ const ctx={storage};
+ const env={COORDINATOR_TOKEN:"test-secret"};
+ const coordinator=new DurableNonceCoordinator(ctx,env);
+ const request=async(path,body,method="POST",token="test-secret")=>coordinator.fetch(new Request("https://coordinator.invalid"+path,{
+  method,headers:{"authorization":"Bearer "+token,"content-type":"application/json"},body:method==="POST"?JSON.stringify(body):undefined
+ }));
+ return {storage,coordinator,request};
+}
+const WORK="a".repeat(64);
+test("rejects unauthenticated access and malformed epoch input",async()=>{
+ const {request}=setup();
+ const denied=await request("/status",null,"GET","wrong");
+ assert.equal(denied.status,401);
+ const invalid=await request("/epoch/start",{workId:"bad"});
+ assert.equal(invalid.status,400);
+});
+test("allocates 100 persistent non-overlapping 65,536-nonce leases",async()=>{
+ const {storage,request}=setup();
+ const started=await request("/epoch/start",{workId:WORK});
+ const {epoch}=await started.json();
+ assert.equal(epoch.generation,1);
+ const responses=await Promise.all(Array.from({length:100},(_,i)=>request("/lease",{
+  workId:WORK,generation:1,batchSize:65536,owner:"device-"+i,clientRequestId:"request-"+String(i).padStart(8,"0")
+ })));
+ const leases=await Promise.all(responses.map(async response=>{assert.equal(response.status,200);return (await response.json()).lease;}));
+ const ordered=leases.slice().sort((a,b)=>a.startNonce-b.startNonce);
+ for(let i=0;i<ordered.length;i++){
+  assert.equal(ordered[i].startNonce,i*65536);
+  assert.equal(ordered[i].endExclusive,(i+1)*65536);
+  if(i)assert.ok(ordered[i-1].endExclusive<=ordered[i].startNonce);
+ }
+ const restarted=setup(storage);
+ const next=await restarted.request("/lease",{workId:WORK,generation:1,batchSize:65536,owner:"device-100",clientRequestId:"request-00000100"});
+ const lease=(await next.json()).lease;
+ assert.equal(lease.startNonce,100*65536);
+});
+test("makes a retried request idempotent and rejects conflicting reuse",async()=>{
+ const {request}=setup();
+ await request("/epoch/start",{workId:WORK});
+ const body={workId:WORK,generation:1,batchSize:1024,owner:"iphone-11-pro",clientRequestId:"retry-key-0001"};
+ const first=await request("/lease",body);const a=(await first.json()).lease;
+ const retry=await request("/lease",body);const b=(await retry.json()).lease;
+ assert.deepEqual(b,a);
+ const conflict=await request("/lease",{...body,batchSize:2048});
+ assert.equal(conflict.status,400);
+ const status=await request("/status",null,"GET");
+ assert.equal((await status.json()).epoch.nextNonce,1024);
+});
+test("invalidates stale epochs and never reuses their nonce range",async()=>{
+ const {request}=setup();
+ await request("/epoch/start",{workId:WORK});
+ const lease=(await (await request("/lease",{workId:WORK,generation:1,batchSize:256,owner:"device-a",clientRequestId:"epoch-one-req"})).json()).lease;
+ const invalidated=await request("/epoch/invalidate",{workId:WORK,generation:1});
+ assert.equal((await invalidated.json()).invalidated,true);
+ const stale=await request("/lease",{workId:WORK,generation:1,batchSize:256,owner:"device-b",clientRequestId:"epoch-one-next"});
+ assert.equal(stale.status,400);
+ const newWork="b".repeat(64);
+ const next=await request("/epoch/start",{workId:newWork});
+ assert.equal((await next.json()).epoch.generation,2);
+ const newLease=(await (await request("/lease",{workId:newWork,generation:2,batchSize:256,owner:"device-a",clientRequestId:"epoch-two-req"})).json()).lease;
+ assert.equal(newLease.startNonce,0);
+ assert.notEqual(newLease.leaseId,lease.leaseId);
+});
+test("rejects nonce-space overflow and oversized batches",async()=>{
+ const {request}=setup();
+ await request("/epoch/start",{workId:WORK,startNonce:0xfffffff0,endExclusive:0x100000000});
+ const tooLarge=await request("/lease",{workId:WORK,generation:1,batchSize:65537,owner:"device-a",clientRequestId:"overflow-req-1"});
+ assert.equal(tooLarge.status,400);
+ const overflow=await request("/lease",{workId:WORK,generation:1,batchSize:32,owner:"device-a",clientRequestId:"overflow-req-2"});
+ assert.equal(overflow.status,400);
+});
