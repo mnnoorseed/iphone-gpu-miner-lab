@@ -69,7 +69,7 @@ async function readJson(request) {
   return body;
 }
 function validText(value, label, max = 128) {
-  if (typeof value !== "string" || !value.trim() || value.length > max) throw new TypeError(label + " is required and must be at most " + max + " characters");
+  if (typeof value !== "string" || !value.trim() || value.length > max) throw Object.assign(new TypeError(label + " is required and must be at most " + max + " characters"), { status: 400 });
   return value.trim();
 }
 function rpcClient(env) {
@@ -157,7 +157,11 @@ async function adminDevices(request, env, path) {
 async function startWork(request, env) {
   if (!await secretMatches(request, env.V3_ADMIN_TOKEN)) return fail("Unauthorized", 401);
   if (!env.V3_PAYOUT_ADDRESS) return fail("V3_PAYOUT_ADDRESS must be configured before creating block work", 503);
-  const { template } = await rpcClient(env).getBlockTemplate({ rules: ["segwit"] });
+  const rpc = rpcClient(env);
+  const chainInfo = await rpc.call("getblockchaininfo");
+  if (chainInfo?.chain !== "main") return fail("Configured Bitcoin Core node is not on Bitcoin mainnet", 409);
+  if (chainInfo.initialblockdownload === true) return fail("Bitcoin Core is still in initial block download; refusing to start work", 503);
+  const { template } = await rpc.getBlockTemplate({ rules: ["segwit"] });
   const coinbaseOptions = { payoutAddress: env.V3_PAYOUT_ADDRESS };
   const work = await BitcoinBlockWorkPackage.create(template, coinbaseOptions);
   const started = await coordinatorRequest(env, "/epoch/start", { workId: work.workId });
