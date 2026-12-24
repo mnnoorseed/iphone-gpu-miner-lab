@@ -87,3 +87,29 @@ test("does not publish a template returned after the manager is stopped", async 
   assert.equal(created.length, 0);
   assert.equal(manager.snapshot().workId, null);
 });
+
+test("invalidates a package created after stop occurs during asynchronous package construction", async () => {
+  let resolvePackage;
+  let resolveTemplate;
+  const created = [];
+  const manager = new BitcoinTemplateManager({
+    rpcClient: { getBlockTemplate: () => new Promise(resolve => { resolveTemplate = resolve; }) },
+    createWorkPackage: template => new Promise(resolve => {
+      resolvePackage = () => {
+        const work = fakeWork(template.workId);
+        created.push(work);
+        resolve(work);
+      };
+    })
+  });
+  const refresh = manager.refresh();
+  resolveTemplate({ raw: {}, template: { workId: "late-package" } });
+  await Promise.resolve();
+  manager.stop("stop during package construction");
+  resolvePackage();
+  const result = await refresh;
+  assert.equal(result.stopped, true);
+  assert.equal(created.length, 1);
+  assert.equal(created[0].closed, true);
+  assert.equal(manager.snapshot().workId, null);
+});
