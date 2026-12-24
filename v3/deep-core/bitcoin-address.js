@@ -69,6 +69,8 @@ function decodeBech32(address){
 }
 export async function decodeBitcoinAddress(address){
  if(typeof address!=="string"||address.length<14||address.length>90||address.trim()!==address)throw new TypeError("Bitcoin address must be a non-empty unpadded string");
- const result=address.toLowerCase().startsWith("bc1")?decodeBech32(address):await decodeBase58Check(address);
+ const normalized=address.toLowerCase();
+ if(normalized.startsWith("tb1")||normalized.startsWith("bcrt1"))throw new TypeError("Only Bitcoin mainnet addresses are supported");
+ const result=normalized.startsWith("bc1")?decodeBech32(address):await decodeBase58Check(address);
  return Object.freeze({address,network:"mainnet",type:result.type,scriptPubKeyHex:result.scriptPubKeyHex});
 }
