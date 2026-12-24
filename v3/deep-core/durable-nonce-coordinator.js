@@ -39,7 +39,7 @@ export class DurableNonceCoordinator{
    const previous=await tx.get("epoch");
    const requestedWorkId=body.workId.toLowerCase();
    if(previous?.workId===requestedWorkId){
-    if(previous.active&&previous.startNonce===startNonce&&previous.endExclusive===endExclusive)return previous;
+    if(previous.active&&previous.startNonce===startNonce&&previous.endExclusive===endExclusive&&previous.nextNonce<previous.endExclusive)return previous;
     throw new Error("A new nonce epoch requires a different workId; change the coinbase extranonce, valid block time, version, or template so the 76-byte header prefix changes");
    }
    const epoch={workId:requestedWorkId,generation:(previous?.generation||0)+1,startNonce,endExclusive,nextNonce:startNonce,active:true,createdAt:Date.now()};
