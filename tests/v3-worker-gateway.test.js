@@ -405,3 +405,15 @@ test("authenticated device retrieves only the active coordinator-backed work hea
   assert.equal(payload.work.target, GENESIS_TEMPLATE.target);
   assert.equal(payload.work.remainingNonces, 0x100000000);
 });
+
+test("admin can inspect and stop the durable template watcher", async () => {
+  const { env, templateServiceCalls } = makeEnv();
+  const status = await call(env, "/api/v3/admin/work/status", { method: "GET", token: ADMIN });
+  assert.equal(status.status, 200);
+  assert.equal((await status.json()).state.running, true);
+  const stop = await call(env, "/api/v3/admin/work/stop", { method: "POST", token: ADMIN });
+  assert.equal(stop.status, 200);
+  assert.equal((await stop.json()).running, false);
+  assert.ok(templateServiceCalls.some(item => item.path === "/status"));
+  assert.ok(templateServiceCalls.some(item => item.path === "/stop"));
+});
