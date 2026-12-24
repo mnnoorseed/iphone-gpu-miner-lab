@@ -3,6 +3,7 @@
 import { DurableNonceCoordinator } from "../deep-core/durable-nonce-coordinator.js";
 import { BitcoinCoreRpcClient } from "../deep-core/bitcoin-core-rpc.js";
 import { BitcoinBlockWorkPackage } from "../deep-core/bitcoin-block-work-package.js";
+import { AdaptiveDeviceScheduler } from "../deep-core/adaptive-device-scheduler.js";
 
 const MAX_NONCE_SPACE = 0x100000000;
 const WORK_ID = /^[0-9a-f]{64}$/i;
@@ -109,7 +110,7 @@ async function authenticateDevice(request, env) {
     ? request.headers.get("authorization").slice(7) : "";
   if (!deviceId || deviceId.length > 128 || !token || token.length > 512) return null;
   const device = await env.DB.prepare(
-    "SELECT device_id, owner_id, credential_hash, status, max_batch_size FROM v3_devices WHERE device_id = ? LIMIT 1"
+    "SELECT device_id, owner_id, credential_hash, status, max_batch_size, backend, hardware_concurrency, measured_hps, ema_hps, thermal_state FROM v3_devices WHERE device_id = ? LIMIT 1"
   ).bind(deviceId).first();
   if (!device || device.status !== "active") return null;
   const providedHash = await sha256(token);
@@ -197,40 +198,78 @@ async function updateDeviceProfile(request, env, device) {
   if (!["webgl2", "native-arm64", "cpu"].includes(backend)) return fail("Unsupported device backend");
   if (!["unknown", "nominal", "fair", "serious", "critical"].includes(thermalState)) return fail("Invalid thermalState");
   if (hardwareConcurrency !== null && (!Number.isSafeInteger(hardwareConcurrency) || hardwareConcurrency < 1 || hardwareConcurrency > 1024)) return fail("Invalid hardwareConcurrency");
+  let measuredHps = null, emaHps = null;
+  if (body.benchmark !== undefined) {
+    const hashes = body.benchmark?.hashes, elapsedMs = body.benchmark?.elapsedMs;
+    if (!Number.isSafeInteger(hashes) || hashes < 1 || !Number.isFinite(elapsedMs) || elapsedMs < 100 || elapsedMs > 120000) {
+      return fail("benchmark requires positive safe-integer hashes and elapsedMs between 100 and 120000");
+    }
+    measuredHps = hashes * 1000 / elapsedMs;
+    if (!Number.isFinite(measuredHps) || measuredHps <= 0 || measuredHps > 1e12) return fail("Benchmark throughput is outside the supported range");
+    const previous = Number(device.ema_hps);
+    emaHps = Number.isFinite(previous) && previous > 0 ? 0.25 * measuredHps + 0.75 * previous : measuredHps;
+  }
   await env.DB.prepare(
-    "UPDATE v3_devices SET max_batch_size = ?, backend = ?, thermal_state = ?, hardware_concurrency = ? WHERE device_id = ?"
-  ).bind(maxBatchSize, backend, thermalState, hardwareConcurrency, device.device_id).run();
-  return json({ ok: true, deviceId: device.device_id, maxBatchSize, backend, thermalState });
+    "UPDATE v3_devices SET max_batch_size = ?, backend = ?, thermal_state = ?, hardware_concurrency = ?, measured_hps = COALESCE(?, measured_hps), ema_hps = COALESCE(?, ema_hps) WHERE device_id = ?"
+  ).bind(maxBatchSize, backend, thermalState, hardwareConcurrency, measuredHps, emaHps, device.device_id).run();
+  return json({ ok: true, deviceId: device.device_id, maxBatchSize, backend, thermalState, measuredHps, emaHps });
 }
 async function leaseForDevice(request, env, device) {
   const body = await readJson(request);
   const workId = String(body.workId || "").toLowerCase();
   const generation = body.generation;
-  const batchSize = body.batchSize;
   const clientRequestId = body.clientRequestId;
   if (!WORK_ID.test(workId)) return fail("workId must be 32-byte hex");
   if (!Number.isSafeInteger(generation) || generation < 1) return fail("generation must be a positive safe integer");
-  if (!Number.isSafeInteger(batchSize) || batchSize < 1 || batchSize > MAX_NONCE_SPACE) return fail("batchSize must be a positive uint32 nonce-space count");
   if (!REQUEST_ID.test(clientRequestId || "")) return fail("clientRequestId must be 8–128 safe characters");
   if (!Number.isSafeInteger(device.max_batch_size) || device.max_batch_size < 1) return fail("Device capability profile must be submitted before requesting work", 409);
-  if (batchSize > device.max_batch_size) return fail("Requested batch exceeds this device's registered capability ceiling", 413);
   const work = await env.DB.prepare(
     "SELECT work_id, generation FROM v3_work_templates WHERE work_id = ? AND generation = ? AND active = 1 LIMIT 1"
   ).bind(workId, generation).first();
   if (!work) return fail("Work epoch is not active", 409);
+  const coordinatorStatus = await coordinatorRequest(env, "/status", null, "GET");
+  const epoch = coordinatorStatus.epoch;
+  if (!epoch || epoch.active !== true || epoch.workId !== workId || epoch.generation !== generation) {
+    return fail("Durable coordinator work epoch is not active", 409);
+  }
+  const remainingNonces = epoch.endExclusive - epoch.nextNonce;
+  if (!Number.isSafeInteger(remainingNonces) || remainingNonces < 0) throw new Error("Coordinator returned invalid remaining nonce capacity");
+  const scheduler = new AdaptiveDeviceScheduler({
+    targetDispatchMs: 180,
+    minDispatchNonces: 256,
+    maxDispatchNonces: device.max_batch_size,
+    targetLeaseSeconds: 20,
+    minLeaseNonces: Math.min(4096, Math.max(1, remainingNonces)),
+    maxLeaseNonces: MAX_NONCE_SPACE
+  });
+  scheduler.registerDevice(device.device_id, {
+    backend: device.backend || "webgl2",
+    maxBatchSize: device.max_batch_size,
+    hardwareConcurrency: device.hardware_concurrency || undefined
+  });
+  if (Number.isFinite(device.ema_hps) && device.ema_hps > 0) {
+    scheduler.recordBenchmark(device.device_id, {
+      hashes: Math.max(1, Math.round(device.ema_hps)),
+      elapsedMs: 1000,
+      thermalState: device.thermal_state || "unknown"
+    });
+  }
+  const plan = scheduler.planLease(device.device_id, remainingNonces);
+  if (!plan || plan.batchSize < 1) return fail("No nonce capacity remains in this work epoch", 409);
   const result = await coordinatorRequest(env, "/lease", {
-    workId, generation, batchSize, owner: device.device_id, clientRequestId
+    workId, generation, batchSize: plan.batchSize,
+    owner: device.device_id, clientRequestId
   });
   const lease = result.lease;
   if (!lease || lease.owner !== device.device_id || lease.workId !== workId || lease.generation !== generation ||
       !Number.isSafeInteger(lease.startNonce) || !Number.isSafeInteger(lease.endExclusive) ||
-      lease.endExclusive - lease.startNonce !== batchSize) {
+      lease.endExclusive - lease.startNonce !== plan.batchSize) {
     throw new Error("Coordinator returned a malformed or mismatched nonce lease");
   }
   await env.DB.prepare(
     "INSERT INTO v3_nonce_leases (lease_id, work_id, generation, device_id, start_nonce, end_exclusive, batch_size, issued_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
-  ).bind(lease.leaseId, workId, generation, device.device_id, lease.startNonce, lease.endExclusive, batchSize, lease.issuedAt).run();
-  return json({ ok: true, lease });
+  ).bind(lease.leaseId, workId, generation, device.device_id, lease.startNonce, lease.endExclusive, plan.batchSize, lease.issuedAt).run();
+  return json({ ok: true, lease, plan });
 }
 async function submitCandidate(request, env, device) {
   const body = await readJson(request);
