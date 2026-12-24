@@ -2,6 +2,7 @@
 // This builds a coinbase only from a validated template with coinbasevalue; it never
 // imports a pool-supplied coinbasetxn or handles private keys.
 import {decodeHex,concatBytes,sha256dBytes} from "../../stratum-core.js";
+import {decodeBitcoinAddress} from "./bitcoin-address.js";
 
 function compactSize(n){
   if(!Number.isSafeInteger(n)||n<0)throw new RangeError("CompactSize value must be a non-negative safe integer");
@@ -44,13 +45,14 @@ function serializeBase(version,input,outputs,lockTime){
 }
 
 export async function buildCoinbaseTransaction(template,{
-  payoutScriptHex,extranonce1Hex="",extranonce2Hex="",witnessReservedValueHex="00".repeat(32),version=2
+  payoutScriptHex=null,payoutAddress=null,extranonce1Hex="",extranonce2Hex="",witnessReservedValueHex="00".repeat(32),version=2
 }={}){
   if(!template||typeof template!=="object"||!Number.isSafeInteger(template.height)||template.height<0)throw new TypeError("A validated Bitcoin Core template is required");
   if(template.coinbasevalue===null||template.coinbasevalue===undefined)throw new TypeError("Custom coinbase construction requires template.coinbasevalue");
   if(template.coinbasetxn)throw new TypeError("Template supplied coinbasetxn; custom coinbase construction is not applicable");
   if(!Number.isInteger(version)||version<1||version>0xffffffff)throw new RangeError("Coinbase transaction version must be uint32");
-  const payoutScript=requireHexBytes(payoutScriptHex,"payout scriptPubKey");
+  if((payoutScriptHex===null)===(payoutAddress===null))throw new TypeError("Provide exactly one of payoutScriptHex or payoutAddress");
+  const payoutScript=payoutAddress!==null?decodeHex((await decodeBitcoinAddress(payoutAddress)).scriptPubKeyHex,"decoded payout scriptPubKey"):requireHexBytes(payoutScriptHex,"payout scriptPubKey");
   if(!payoutScript.length)throw new TypeError("Payout scriptPubKey cannot be empty");
   const extranonce1=requireHexBytes(extranonce1Hex,"extranonce1",32);
   const extranonce2=requireHexBytes(extranonce2Hex,"extranonce2",32);
