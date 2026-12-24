@@ -16,6 +16,7 @@ This Worker is isolated from the V1 and V2 deployments. It is not deployed by th
 ## Files
 
 - `index.js`: authenticated Worker gateway and exported Durable Object class.
+- `../device/index.html` and `../device/client.js`: standalone Safari/WebGL2 device client. The credential is kept in page memory by default; optional browser storage is explicitly user-controlled.
 - `schema.sql`: readable schema source.
 - `migrations/0001_v3_core.sql`: D1 migration.
 - `wrangler.jsonc`: isolated Worker configuration. Its D1 ID is deliberately a placeholder; create a new V3 D1 database and replace it before deployment.
