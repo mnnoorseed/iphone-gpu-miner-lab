@@ -64,7 +64,8 @@ test("V3 block Merkle construction uses SegWit txid, not witness-inclusive wtxid
  });
  const candidate=await assembleBlockCandidate(t,{nonce:0x7c2bac1d,payoutScriptHex:"51",extranonce1Hex:"00"});
  assert.equal(candidate.transactionCount,2);
- assert.ok(candidate.blockHex.endsWith("02"+rawHex));
+ assert.equal(candidate.blockHex.slice(160,162),"02");
+ assert.ok(candidate.blockHex.endsWith(rawHex));
  await assert.rejects(()=>assembleBlockCandidate(parseBitcoinCoreTemplate({...template(),
   transactions:[{data:rawHex,txid,hash:wtxid,depends:[]}]}),{nonce:0x7c2bac1d,payoutScriptHex:"51",extranonce1Hex:"00"}),/no default witness commitment/);
  await assert.rejects(()=>assembleBlockCandidate(parseBitcoinCoreTemplate({...template(),default_witness_commitment:"6a24aa21a9ed"+"00".repeat(32),
