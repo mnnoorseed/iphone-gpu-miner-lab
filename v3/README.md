@@ -46,6 +46,12 @@ This reduces the repeated per-nonce path from three SHA-256 compression calls to
 ### Stage 4 — Native execution research
 Safari WebGL2 runs GPU shaders; it does not expose native GPU machine code, arbitrary instruction-set control, or direct ASIC control. V3 can optimize GLSL/WebGL execution in Safari. A separate native C backend now exposes reusable SHA-256 midstate and an ARMv8 SHA-2 intrinsic path, with a portable reference fallback. It cross-compiles to SHA256H/H2/SU0/SU1 instructions, but has not yet been executed on iPhone hardware. Metal or ASIC-specific tuning remains separate work.
 
+## Separate V3 pool-work path (protocol layer)
+
+An isolated, transport-independent Stratum V1 work manager now exists under `v3/pool/`. It accepts the result of `mining.subscribe` and the `mining.set_difficulty`, `mining.set_extranonce`, and `mining.notify` notifications. It assembles the canonical 76-byte header prefix for a pool job and tracks clean-job/extranonce generations so work assembled against a superseded job is rejected.
+
+Pool share target and Bitcoin network target are carried as separate fields. A share meeting the pool target is a pool submission candidate; it is not evidence of a network-valid block. The manager is transport-independent and is not yet wired to the device UI, Worker relay, or a production pool endpoint. Standard Stratum TCP endpoints cannot be opened directly by Safari WebSocket; a compatible WSS endpoint or authenticated server-side TCP relay is required. No live pool connection or accepted V3 share has been verified.
+
 ## Commercial feasibility and payout truth
 
 V3 currently builds Bitcoin Core block-template work and submits a network-target candidate to a trusted node. This is not the same as pool mining: a valid pool share is not a block, and a pool share target must never be confused with Bitcoin's network target. The existing operational PPLNS path remains V2; V3 does not yet provide a production PPLNS Stratum client or verified pool payout path.
