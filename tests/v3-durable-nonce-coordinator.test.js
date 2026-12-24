@@ -360,3 +360,33 @@ test("expires abandoned leases after the safety window", async () => {
  const invalid=await request("/lease/validate",{workId:WORK,generation:1,owner:"device-abandoned",leaseId:record.lease.leaseId});
  assert.equal((await invalid.json()).expired,true);
 });
+
+
+test("expires a full 100-device fleet using the bounded active-lease index", async () => {
+ const {storage,request}=setup();
+ await request("/epoch/start",{workId:WORK,endExclusive:1000});
+ const fleet=Array.from({length:100},(_,i)=>({owner:"fleet-"+String(i).padStart(3,"0"),weight:1}));
+ for(let round=0;round<2;round++){
+  for(const entry of fleet){
+   const response=await request("/lease",{
+    workId:WORK,generation:1,batchSize:1,owner:entry.owner,
+    clientRequestId:"expiry-"+round+"-"+entry.owner.padEnd(16,"x"),fleet
+   });
+   assert.equal(response.status,200);
+  }
+ }
+ const before=await storage.get("epoch");
+ assert.equal(Object.keys(before.activeLeases).length,200);
+ for(const [leaseId,active] of Object.entries(before.activeLeases)){
+  active.issuedAt=Date.now()-6*60*1000;
+  before.activeLeases[leaseId]=active;
+  const record=await storage.get(active.requestKey);
+  record.lease.issuedAt=active.issuedAt;
+  await storage.put(active.requestKey,record);
+ }
+ await storage.put("epoch",before);
+ const status=(await (await request("/status",null,"GET")).json()).epoch;
+ assert.equal(status.activeLeaseCount,0);
+ assert.equal(status.expiredLeaseCount,200);
+ assert.equal(Object.keys(status.activeLeases).length,0);
+});
