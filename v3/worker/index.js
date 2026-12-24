@@ -1,0 +1,292 @@
+// Mini Miner V3 server boundary.
+// Device credentials, coordinator bearer token, and Bitcoin Core RPC credentials stay server-side.
+import { DurableNonceCoordinator } from "../deep-core/durable-nonce-coordinator.js";
+import { BitcoinCoreRpcClient } from "../deep-core/bitcoin-core-rpc.js";
+import { BitcoinBlockWorkPackage } from "../deep-core/bitcoin-block-work-package.js";
+
+const MAX_NONCE_SPACE = 0x100000000;
+const WORK_ID = /^[0-9a-f]{64}$/i;
+const REQUEST_ID = /^[a-zA-Z0-9_-]{8,128}$/;
+const encoder = new TextEncoder();
+
+function json(data, status = 200, headers = {}) {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store", ...headers }
+  });
+}
+function fail(message, status = 400) { return json({ ok: false, error: message }, status); }
+function safeEqual(a, b) {
+  if (!(a instanceof Uint8Array) || !(b instanceof Uint8Array) || a.length !== b.length) return false;
+  let difference = 0;
+  for (let i = 0; i < a.length; i++) difference |= a[i] ^ b[i];
+  return difference === 0;
+}
+async function sha256(value) {
+  return new Uint8Array(await crypto.subtle.digest("SHA-256", typeof value === "string" ? encoder.encode(value) : value));
+}
+function toHex(bytes) { return Array.from(bytes, byte => byte.toString(16).padStart(2, "0")).join(""); }
+function randomHex(bytes = 32) {
+  const value = new Uint8Array(bytes);
+  crypto.getRandomValues(value);
+  return toHex(value);
+}
+async function secretMatches(request, expected) {
+  const header = request.headers.get("authorization") || "";
+  if (typeof expected !== "string" || expected.length < 32 || !header.startsWith("Bearer ")) return false;
+  const supplied = header.slice(7);
+  const [actual, wanted] = await Promise.all([sha256(supplied), sha256(expected)]);
+  return safeEqual(actual, wanted) && supplied.length === expected.length;
+}
+async function readJson(request) {
+  const length = Number(request.headers.get("content-length") || 0);
+  if (length > 65536) throw new Error("Request body exceeds 64 KiB");
+  const body = await request.json();
+  if (!body || typeof body !== "object" || Array.isArray(body)) throw new Error("JSON body must be an object");
+  return body;
+}
+function validText(value, label, max = 128) {
+  if (typeof value !== "string" || !value.trim() || value.length > max) throw new TypeError(label + " is required and must be at most " + max + " characters");
+  return value.trim();
+}
+function rpcClient(env) {
+  return new BitcoinCoreRpcClient({
+    url: env.BITCOIN_RPC_URL,
+    username: env.BITCOIN_RPC_USERNAME,
+    password: env.BITCOIN_RPC_PASSWORD
+  });
+}
+function coordinatorStub(env) {
+  if (!env.NONCE_COORDINATOR || !env.COORDINATOR_TOKEN) throw new Error("V3 nonce coordinator binding or secret is not configured");
+  const id = env.NONCE_COORDINATOR.idFromName("mini-miner-v3-global");
+  return env.NONCE_COORDINATOR.get(id);
+}
+async function coordinatorRequest(env, path, body, method = "POST") {
+  const response = await coordinatorStub(env).fetch("https://v3-coordinator.internal" + path, {
+    method,
+    headers: {
+      authorization: "Bearer " + env.COORDINATOR_TOKEN,
+      ...(method === "POST" ? { "content-type": "application/json" } : {})
+    },
+    ...(method === "POST" ? { body: JSON.stringify(body ?? {}) } : {})
+  });
+  let payload;
+  try { payload = await response.json(); }
+  catch { throw new Error("Nonce coordinator returned invalid JSON"); }
+  if (!response.ok || !payload?.ok) {
+    const error = new Error(payload?.error || "Nonce coordinator request failed");
+    error.status = response.status;
+    throw error;
+  }
+  return payload;
+}
+async function authenticateDevice(request, env) {
+  const deviceId = request.headers.get("x-mini-miner-device");
+  const token = (request.headers.get("authorization") || "").startsWith("Bearer ")
+    ? request.headers.get("authorization").slice(7) : "";
+  if (!deviceId || deviceId.length > 128 || !token || token.length > 512) return null;
+  const device = await env.DB.prepare(
+    "SELECT device_id, owner_id, credential_hash, status, max_batch_size FROM v3_devices WHERE device_id = ? LIMIT 1"
+  ).bind(deviceId).first();
+  if (!device || device.status !== "active") return null;
+  const [providedHash, storedHash] = await Promise.all([
+    sha256(token), sha256(String(device.credential_hash || ""))
+  ]);
+  if (!safeEqual(providedHash, storedHash)) return null;
+  await env.DB.prepare("UPDATE v3_devices SET last_seen_at = ? WHERE device_id = ?")
+    .bind(Date.now(), deviceId).run();
+  return device;
+}
+function corsHeaders(request, env) {
+  const origin = request.headers.get("origin");
+  if (!origin) return {};
+  if (!env.V3_ALLOWED_ORIGIN || origin !== env.V3_ALLOWED_ORIGIN) throw Object.assign(new Error("Origin is not allowed"), { status: 403 });
+  return {
+    "access-control-allow-origin": origin,
+    "access-control-allow-methods": "GET, POST, OPTIONS",
+    "access-control-allow-headers": "authorization, content-type, x-mini-miner-device",
+    "access-control-max-age": "600",
+    "vary": "Origin"
+  };
+}
+async function adminDevices(request, env, path) {
+  if (!await secretMatches(request, env.V3_ADMIN_TOKEN)) return fail("Unauthorized", 401);
+  const body = await readJson(request);
+  if (path === "/api/v3/admin/devices") {
+    const ownerId = validText(body.ownerId, "ownerId", 128);
+    const deviceId = crypto.randomUUID();
+    const credential = randomHex(32);
+    const credentialHash = toHex(await sha256(credential));
+    await env.DB.prepare(
+      "INSERT INTO v3_devices (device_id, owner_id, credential_hash, status, created_at) VALUES (?, ?, ?, 'active', ?)"
+    ).bind(deviceId, ownerId, credentialHash, Date.now()).run();
+    return json({ ok: true, device: { deviceId, ownerId, status: "active" }, credential });
+  }
+  if (path === "/api/v3/admin/devices/revoke") {
+    const deviceId = validText(body.deviceId, "deviceId", 128);
+    const result = await env.DB.prepare("UPDATE v3_devices SET status = 'revoked' WHERE device_id = ?")
+      .bind(deviceId).run();
+    return json({ ok: true, revoked: Number(result.meta?.changes || 0) === 1 });
+  }
+  return fail("Not found", 404);
+}
+async function startWork(request, env) {
+  if (!await secretMatches(request, env.V3_ADMIN_TOKEN)) return fail("Unauthorized", 401);
+  if (!env.V3_PAYOUT_ADDRESS) return fail("V3_PAYOUT_ADDRESS must be configured before creating block work", 503);
+  const { template } = await rpcClient(env).getBlockTemplate({ rules: ["segwit"] });
+  const coinbaseOptions = { payoutAddress: env.V3_PAYOUT_ADDRESS };
+  const work = await BitcoinBlockWorkPackage.create(template, coinbaseOptions);
+  const started = await coordinatorRequest(env, "/epoch/start", { workId: work.workId });
+  const epoch = started.epoch;
+  if (!epoch || epoch.workId !== work.workId || epoch.active !== true || !Number.isSafeInteger(epoch.generation)) {
+    throw new Error("Coordinator returned an invalid work epoch");
+  }
+  await env.DB.prepare("UPDATE v3_work_templates SET active = 0, invalidated_at = ? WHERE active = 1")
+    .bind(Date.now()).run();
+  await env.DB.prepare(
+    "INSERT OR REPLACE INTO v3_work_templates (work_id, generation, template_json, coinbase_options_json, active, created_at, invalidated_at) VALUES (?, ?, ?, ?, 1, ?, NULL)"
+  ).bind(work.workId, epoch.generation, JSON.stringify(template), JSON.stringify(coinbaseOptions), Date.now()).run();
+  return json({
+    ok: true,
+    work: {
+      workId: work.workId,
+      generation: epoch.generation,
+      height: template.height,
+      bits: template.bits,
+      target: template.target,
+      headerPrefix: work.headerPrefixHex,
+      active: true
+    }
+  });
+}
+async function updateDeviceProfile(request, env, device) {
+  const body = await readJson(request);
+  const maxBatchSize = body.maxBatchSize;
+  const backend = body.backend ?? "webgl2";
+  const thermalState = body.thermalState ?? "unknown";
+  const hardwareConcurrency = body.hardwareConcurrency ?? null;
+  if (!Number.isSafeInteger(maxBatchSize) || maxBatchSize < 1 || maxBatchSize > MAX_NONCE_SPACE) return fail("maxBatchSize must be a positive integer within the uint32 nonce space");
+  if (!["webgl2", "native-arm64", "cpu"].includes(backend)) return fail("Unsupported device backend");
+  if (!["unknown", "nominal", "fair", "serious", "critical"].includes(thermalState)) return fail("Invalid thermalState");
+  if (hardwareConcurrency !== null && (!Number.isSafeInteger(hardwareConcurrency) || hardwareConcurrency < 1 || hardwareConcurrency > 1024)) return fail("Invalid hardwareConcurrency");
+  await env.DB.prepare(
+    "UPDATE v3_devices SET max_batch_size = ?, backend = ?, thermal_state = ?, hardware_concurrency = ? WHERE device_id = ?"
+  ).bind(maxBatchSize, backend, thermalState, hardwareConcurrency, device.device_id).run();
+  return json({ ok: true, deviceId: device.device_id, maxBatchSize, backend, thermalState });
+}
+async function leaseForDevice(request, env, device) {
+  const body = await readJson(request);
+  const workId = String(body.workId || "").toLowerCase();
+  const generation = body.generation;
+  const batchSize = body.batchSize;
+  const clientRequestId = body.clientRequestId;
+  if (!WORK_ID.test(workId)) return fail("workId must be 32-byte hex");
+  if (!Number.isSafeInteger(generation) || generation < 1) return fail("generation must be a positive safe integer");
+  if (!Number.isSafeInteger(batchSize) || batchSize < 1 || batchSize > MAX_NONCE_SPACE) return fail("batchSize must be a positive uint32 nonce-space count");
+  if (!REQUEST_ID.test(clientRequestId || "")) return fail("clientRequestId must be 8–128 safe characters");
+  if (!Number.isSafeInteger(device.max_batch_size) || device.max_batch_size < 1) return fail("Device capability profile must be submitted before requesting work", 409);
+  if (batchSize > device.max_batch_size) return fail("Requested batch exceeds this device's registered capability ceiling", 413);
+  const work = await env.DB.prepare(
+    "SELECT work_id, generation FROM v3_work_templates WHERE work_id = ? AND generation = ? AND active = 1 LIMIT 1"
+  ).bind(workId, generation).first();
+  if (!work) return fail("Work epoch is not active", 409);
+  const result = await coordinatorRequest(env, "/lease", {
+    workId, generation, batchSize, owner: device.device_id, clientRequestId
+  });
+  const lease = result.lease;
+  if (!lease || lease.owner !== device.device_id || lease.workId !== workId || lease.generation !== generation ||
+      !Number.isSafeInteger(lease.startNonce) || !Number.isSafeInteger(lease.endExclusive) ||
+      lease.endExclusive - lease.startNonce !== batchSize) {
+    throw new Error("Coordinator returned a malformed or mismatched nonce lease");
+  }
+  await env.DB.prepare(
+    "INSERT INTO v3_nonce_leases (lease_id, work_id, generation, device_id, start_nonce, end_exclusive, batch_size, issued_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)"
+  ).bind(lease.leaseId, workId, generation, device.device_id, lease.startNonce, lease.endExclusive, batchSize, lease.issuedAt).run();
+  return json({ ok: true, lease });
+}
+async function submitCandidate(request, env, device) {
+  const body = await readJson(request);
+  const workId = String(body.workId || "").toLowerCase();
+  const generation = body.generation;
+  const leaseId = validText(body.leaseId, "leaseId", 128);
+  const nonce = body.nonce;
+  if (!WORK_ID.test(workId)) return fail("workId must be 32-byte hex");
+  if (!Number.isSafeInteger(generation) || generation < 1) return fail("generation must be a positive safe integer");
+  if (!Number.isSafeInteger(nonce) || nonce < 0 || nonce > 0xffffffff) return fail("nonce must be uint32");
+  const row = await env.DB.prepare(
+    "SELECT w.template_json, w.coinbase_options_json, l.lease_id, l.work_id, l.generation, l.device_id, l.start_nonce, l.end_exclusive, l.batch_size, l.issued_at FROM v3_work_templates w JOIN v3_nonce_leases l ON l.work_id = w.work_id AND l.generation = w.generation WHERE w.work_id = ? AND w.generation = ? AND w.active = 1 AND l.lease_id = ? AND l.device_id = ? LIMIT 1"
+  ).bind(workId, generation, leaseId, device.device_id).first();
+  if (!row) return fail("Active work or device-owned nonce lease not found", 404);
+  const template = JSON.parse(row.template_json);
+  const coinbaseOptions = JSON.parse(row.coinbase_options_json);
+  const work = await BitcoinBlockWorkPackage.create(template, coinbaseOptions);
+  if (work.workId !== workId) throw new Error("Stored template no longer reconstructs the registered workId");
+  const lease = {
+    leaseId: row.lease_id, workId: row.work_id, generation: row.generation,
+    owner: row.device_id, startNonce: row.start_nonce, endExclusive: row.end_exclusive,
+    batchSize: row.batch_size, issuedAt: row.issued_at
+  };
+  work.adoptLease(lease);
+  const candidate = await work.buildCandidate(lease, nonce);
+  if (!candidate.found) return fail("Nonce does not meet the Bitcoin network target", 422);
+  const fenced = await coordinatorRequest(env, "/epoch/invalidate", { workId, generation });
+  if (!fenced.invalidated) return fail("Work epoch changed before submission; candidate was not submitted", 409);
+  work.invalidate("candidate independently verified; fleet nonce leases fenced before submitblock");
+  await env.DB.prepare("UPDATE v3_work_templates SET active = 0, invalidated_at = ? WHERE work_id = ? AND generation = ? AND active = 1")
+    .bind(Date.now(), workId, generation).run();
+  const submission = await rpcClient(env).submitBlock(candidate.candidate.blockHex, template.workid ?? null);
+  return json({
+    ok: true,
+    submitted: true,
+    accepted: submission.accepted,
+    reason: submission.reason,
+    blockHash: candidate.independent.blockHash,
+    verification: candidate.independent
+  });
+}
+
+async function handle(request, env) {
+  const url = new URL(request.url);
+  if (url.pathname === "/healthz" && request.method === "GET") return json({ ok: true, service: "mini-miner-v3-worker" });
+  if (request.method === "OPTIONS") {
+    const headers = corsHeaders(request, env);
+    return new Response(null, { status: 204, headers });
+  }
+  if (url.pathname === "/api/v3/admin/work/start" && request.method === "POST") return startWork(request, env);
+  if (url.pathname.startsWith("/api/v3/admin/devices/") || url.pathname === "/api/v3/admin/devices") {
+    if (request.method !== "POST") return fail("Method not allowed", 405);
+    return adminDevices(request, env, url.pathname);
+  }
+  if (url.pathname.startsWith("/api/v3/device/")) {
+    if (request.method !== "POST") return fail("Method not allowed", 405);
+    const device = await authenticateDevice(request, env);
+    if (!device) return fail("Invalid or revoked device credential", 401);
+    if (url.pathname === "/api/v3/device/profile") return updateDeviceProfile(request, env, device);
+    if (url.pathname === "/api/v3/device/lease") return leaseForDevice(request, env, device);
+    if (url.pathname === "/api/v3/device/candidate") return submitCandidate(request, env, device);
+  }
+  return fail("Not found", 404);
+}
+
+export { DurableNonceCoordinator };
+export default {
+  async fetch(request, env) {
+    try {
+      const headers = corsHeaders(request, env);
+      const response = await handle(request, env);
+      if (!Object.keys(headers).length) return response;
+      const merged = new Headers(response.headers);
+      for (const [key, value] of Object.entries(headers)) merged.set(key, value);
+      return new Response(response.body, { status: response.status, statusText: response.statusText, headers: merged });
+    } catch (error) {
+      const status = Number.isInteger(error?.status) ? error.status : 500;
+      console.error(JSON.stringify({
+        message: "Mini Miner V3 request failed",
+        path: new URL(request.url).pathname,
+        status,
+        error: error instanceof Error ? error.message : String(error)
+      }));
+      return fail(status >= 500 ? "Internal server error" : (error.message || "Request failed"), status);
+    }
+  }
+};
