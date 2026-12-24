@@ -1,4 +1,4 @@
-#include "../native/sha256d-arm64.h"
+#include "../../native/sha256d-arm64.h"
 #include <stdio.h>
 #include <string.h>
 int main(void){
