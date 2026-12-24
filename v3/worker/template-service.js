@@ -129,40 +129,50 @@ export class V3TemplateService {
     if (request.method !== (url.pathname === "/status" ? "GET" : "POST")) return json({ ok: false, error: "Method not allowed" }, 405);
     if (!await authorized(request, this.env.V3_ADMIN_TOKEN)) return json({ ok: false, error: "Unauthorized" }, 401);
 
-    if (url.pathname === "/start") {
-      if (!this.env.V3_PAYOUT_ADDRESS) return json({ ok: false, error: "V3_PAYOUT_ADDRESS is not configured" }, 503);
-      const rpc = rpcClient(this.env);
-      const chain = await rpc.call("getblockchaininfo");
-      if (chain?.chain !== "main") return json({ ok: false, error: "Configured Bitcoin Core node is not on Bitcoin mainnet" }, 409);
-      if (chain.initialblockdownload === true) return json({ ok: false, error: "Bitcoin Core is still in initial block download" }, 503);
-      const { raw, template } = await rpc.getBlockTemplate({ rules: ["segwit"] });
-      const published = await publishV3Template(this.env, template, raw.longpollid ?? null);
-      const state = {
-        running: true, workId: published.workId, generation: published.generation,
-        fingerprint: published.fingerprint, longpollid: published.longpollid,
-        startedAt: Date.now(), lastPollAt: null, lastError: null
-      };
-      await this.ctx.storage.put("poller", state);
-      await this.ctx.storage.setAlarm(Date.now() + 1000);
-      return json({ ok: true, work: published, templateWatcher: { running: true } });
-    }
-
-    if (url.pathname === "/stop") {
-      const state = await this.ctx.storage.get("poller") || { running: false };
-      if (state.workId && Number.isSafeInteger(state.generation)) {
-        await coordinatorRequest(this.env, "/epoch/invalidate", { workId: state.workId, generation: state.generation });
-        await this.env.DB.prepare(
-          "UPDATE v3_work_templates SET active = 0, invalidated_at = ? WHERE work_id = ? AND generation = ? AND active = 1"
-        ).bind(Date.now(), state.workId, state.generation).run();
+    const operation = async () => {
+      if (url.pathname === "/start") {
+        if (!this.env.V3_PAYOUT_ADDRESS) return json({ ok: false, error: "V3_PAYOUT_ADDRESS is not configured" }, 503);
+        const rpc = rpcClient(this.env);
+        const chain = await rpc.call("getblockchaininfo");
+        if (chain?.chain !== "main") return json({ ok: false, error: "Configured Bitcoin Core node is not on Bitcoin mainnet" }, 409);
+        if (chain.initialblockdownload === true) return json({ ok: false, error: "Bitcoin Core is still in initial block download" }, 503);
+        const { raw, template } = await rpc.getBlockTemplate({ rules: ["segwit"] });
+        const published = await publishV3Template(this.env, template, raw.longpollid ?? null);
+        const state = {
+          running: true, workId: published.workId, generation: published.generation,
+          fingerprint: published.fingerprint, longpollid: published.longpollid,
+          startedAt: Date.now(), lastPollAt: null, lastError: null
+        };
+        await this.ctx.storage.put("poller", state);
+        await this.ctx.storage.setAlarm(Date.now() + 1000);
+        return json({ ok: true, work: published, templateWatcher: { running: true } });
       }
-      state.running = false;
-      state.stoppedAt = Date.now();
-      await this.ctx.storage.put("poller", state);
-      await this.ctx.storage.deleteAlarm();
-      return json({ ok: true, running: false, activeWorkInvalidated: true });
-    }
 
-    return json({ ok: true, state: await this.ctx.storage.get("poller") || { running: false } });
+      if (url.pathname === "/stop") {
+        const state = await this.ctx.storage.get("poller") || { running: false };
+        if (state.workId && Number.isSafeInteger(state.generation)) {
+          await coordinatorRequest(this.env, "/epoch/invalidate", { workId: state.workId, generation: state.generation });
+          await this.env.DB.prepare(
+            "UPDATE v3_work_templates SET active = 0, invalidated_at = ? WHERE work_id = ? AND generation = ? AND active = 1"
+          ).bind(Date.now(), state.workId, state.generation).run();
+        }
+        state.running = false;
+        state.stoppedAt = Date.now();
+        await this.ctx.storage.put("poller", state);
+        await this.ctx.storage.deleteAlarm();
+        return json({ ok: true, running: false, activeWorkInvalidated: true });
+      }
+
+      return json({ ok: true, state: await this.ctx.storage.get("poller") || { running: false } });
+    };
+
+    // Start/stop and alarm callbacks share one serialization gate. Without it, a
+    // delayed getblocktemplate response can republish work after an admin stop.
+    if ((url.pathname === "/start" || url.pathname === "/stop") &&
+        typeof this.ctx.blockConcurrencyWhile === "function") {
+      return this.ctx.blockConcurrencyWhile(operation);
+    }
+    return operation();
   }
 
   async alarm() {
