@@ -132,3 +132,20 @@ test("bounds idempotency storage growth within one epoch", async () => {
  const status=(await (await request("/status",null,"GET")).json()).epoch;
  assert.equal(status.nextNonce,0);
 });
+
+test("fails closed for missing or weak coordinator secrets and malformed authorization", async () => {
+ const storage=new MemoryStorage();
+ for (const token of [undefined,"too-short"]) {
+  const coordinator=new DurableNonceCoordinator({storage},{COORDINATOR_TOKEN:token});
+  const response=await coordinator.fetch(new Request("https://coordinator.invalid/status"));
+  assert.equal(response.status,401);
+ }
+ const coordinator=new DurableNonceCoordinator({storage},{COORDINATOR_TOKEN:"test-secret-0123456789"});
+ for (const authorization of [null,"Basic dGVzdA==","Bearer wrong","Bearer "]) {
+  const headers=authorization?{authorization}:{};
+  const response=await coordinator.fetch(new Request("https://coordinator.invalid/status",{headers}));
+  assert.equal(response.status,401);
+ }
+ const authorized=await coordinator.fetch(new Request("https://coordinator.invalid/status",{headers:{authorization:"Bearer test-secret-0123456789"}}));
+ assert.equal(authorized.status,200);
+});
