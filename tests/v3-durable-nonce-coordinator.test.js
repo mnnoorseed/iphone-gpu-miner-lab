@@ -16,9 +16,9 @@ class MemoryStorage{
 }
 function setup(storage=new MemoryStorage()){
  const ctx={storage};
- const env={COORDINATOR_TOKEN:"test-secret"};
+ const env={COORDINATOR_TOKEN:"test-secret-0123456789"};
  const coordinator=new DurableNonceCoordinator(ctx,env);
- const request=async(path,body,method="POST",token="test-secret")=>coordinator.fetch(new Request("https://coordinator.invalid"+path,{
+ const request=async(path,body,method="POST",token="test-secret-0123456789")=>coordinator.fetch(new Request("https://coordinator.invalid"+path,{
   method,headers:{"authorization":"Bearer "+token,"content-type":"application/json"},body:method==="POST"?JSON.stringify(body):undefined
  }));
  return {storage,coordinator,request};
