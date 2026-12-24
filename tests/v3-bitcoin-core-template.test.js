@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {parseBitcoinCoreTemplate,computeTemplateMerkleRoot,buildHeaderPrefixFromTemplate} from "../v3/deep-core/bitcoin-core-template.js";
+import {parseBitcoinCoreTemplate,computeTemplateMerkleRoot,buildHeaderPrefixFromTemplate,assembleBlockCandidate} from "../v3/deep-core/bitcoin-core-template.js";
 import {digestHex,buildHeaderWithNonce,sha256dHeader} from "../v3/deep-core/sha256d-midstate.js";
 const GENESIS_COINBASE_TXID="4a5e1e4baab89f3a32518a88c31bc87f618f76673e2cc77ab2127b7afdeda33b";
 const GENESIS_MERKLE_INTERNAL="3ba3edfd7a7b12b27ac72c3e67768f617fc81bc3888a51323a9fb8aa4b1e5e4a";
@@ -30,4 +30,20 @@ test("GBT header-prefix builder reproduces the first 76 bytes of Bitcoin genesis
 });
 test("GBT dependency indexes are range checked",()=>{
  const t=template();t.transactions=[{data:"00",txid:"11".repeat(32),depends:[2]}];assert.throws(()=>parseBitcoinCoreTemplate(t),/invalid depends/);
+});
+
+const GENESIS_COINBASE_RAW="0100000001"+"00".repeat(32)+"ffffffff4d"+
+"04ffff001d0104455468652054696d65732030332f4a616e2f32303039204368616e63656c6c6f72206f6e206272696e6b206f66207365636f6e64206261696c6f757420666f722062616e6b73"+
+"ffffffff01"+"00f2052a01000000"+"43"+
+"4104678afdb0fe5548271967f1a67130b7105cd6a828e03909a67962e0ea1f61deb649f6bc3f4cef38c4f35504e51ec112de5c384df7ba0b8d578a4c702b6bf11d5fac"+
+"00000000";
+test("V3 complete block serializer reconstructs the canonical Bitcoin genesis block",async()=>{
+ const t={...parseBitcoinCoreTemplate({...template(),coinbasevalue:undefined,coinbasetxn:{data:GENESIS_COINBASE_RAW,txid:GENESIS_COINBASE_TXID}}),coinbasevalue:null};
+ const candidate=await assembleBlockCandidate(t,{nonce:0x7c2bac1d});
+ const expectedHeader="01000000"+"00".repeat(32)+GENESIS_MERKLE_INTERNAL+"29ab5f49ffff001d1dac2b7c";
+ assert.equal(candidate.headerHex,expectedHeader);
+ assert.equal(candidate.coinbaseTxid,GENESIS_COINBASE_TXID);
+ assert.equal(candidate.transactionCount,1);
+ assert.equal(candidate.blockHex,expectedHeader+"01"+GENESIS_COINBASE_RAW);
+ assert.equal(candidate.blockBytes,candidate.blockHex.length/2);
 });
