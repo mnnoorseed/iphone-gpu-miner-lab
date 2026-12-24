@@ -56,9 +56,10 @@ function targetToWords(targetHex) {
 function bytesToHex(bytes) { return Array.from(bytes,b=>b.toString(16).padStart(2,"0")).join(""); }
 
 export class GpuSha256dEngine {
-  constructor({width=64,height=64,canvas=null}={}) {
-    this.width=width;this.height=height;this.count=width*height;
-    if(!Number.isInteger(width)||!Number.isInteger(height)||width<1||height<1||this.count>65536)throw new RangeError("Invalid GPU batch dimensions (maximum 65,536 nonces)");
+  constructor({width=64,height=64,canvas=null,memoryBudgetBytes=128*1024*1024}={}) {
+    this.width=width;this.height=height;this.count=width*height;this.memoryBudgetBytes=memoryBudgetBytes;
+    if(!Number.isInteger(width)||!Number.isInteger(height)||width<1||height<1||!Number.isSafeInteger(this.count)||this.count>0x100000000)throw new RangeError("Invalid GPU batch dimensions for uint32 nonce space");
+    if(!Number.isSafeInteger(memoryBudgetBytes)||memoryBudgetBytes<96*this.count)throw new RangeError("GPU batch exceeds the configured memory budget (96 bytes per nonce including GPU attachments and CPU readback buffers)");
     this.canvas=canvas||document.createElement("canvas");
     this.gl=this.canvas.getContext("webgl2",{antialias:false,alpha:false,depth:false,stencil:false});
     if(!this.gl)throw new Error("WebGL2 unavailable");
