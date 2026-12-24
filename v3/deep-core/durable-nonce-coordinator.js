@@ -56,11 +56,10 @@ export class DurableNonceCoordinator{
   const clientRequestId=String(body.clientRequestId||"");
   if(!/^[a-zA-Z0-9_-]{8,128}$/.test(clientRequestId))return bad("clientRequestId must be 8–128 safe characters");
   const result=await this.ctx.storage.transaction(async tx=>{
-   const requestKey="request:"+clientRequestId;
+   const requestKey="request:"+owner;
    const prior=await tx.get(requestKey);
-   const identity={workId,generation,batchSize,owner};
-   if(prior){
-    if(prior.workId!==workId||prior.generation!==generation||prior.batchSize!==batchSize||prior.owner!==owner)throw new Error("clientRequestId was already used for a different lease request");
+   if(prior?.clientRequestId===clientRequestId){
+    if(prior.workId!==workId||prior.generation!==generation||prior.batchSize!==batchSize)throw new Error("clientRequestId was already used for a different lease request");
     return prior.lease;
    }
    const epoch=await tx.get("epoch");
@@ -70,8 +69,7 @@ export class DurableNonceCoordinator{
    const lease={leaseId:crypto.randomUUID(),workId,generation,owner,startNonce:epoch.nextNonce,endExclusive,batchSize,issuedAt:Date.now()};
    epoch.nextNonce=endExclusive;
    await tx.put("epoch",epoch);
-   await tx.put("lease:"+lease.leaseId,lease);
-   await tx.put(requestKey,{...identity,lease});
+   await tx.put(requestKey,{clientRequestId,workId,generation,batchSize,owner,lease});
    return lease;
   });
   return json({ok:true,lease:result});
