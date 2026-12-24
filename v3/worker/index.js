@@ -7,6 +7,8 @@ import { AdaptiveDeviceScheduler } from "../deep-core/adaptive-device-scheduler.
 import { V3TemplateService } from "./template-service.js";
 
 const MAX_NONCE_SPACE = 0x100000000;
+// A client-reported benchmark is not trusted as proof of throughput. Bound each lease server-side.
+const MAX_DEVICE_LEASE_NONCES = 100_000_000;
 const WORK_ID = /^[0-9a-f]{64}$/i;
 const REQUEST_ID = /^[a-zA-Z0-9_-]{8,128}$/;
 const encoder = new TextEncoder();
@@ -284,7 +286,7 @@ async function leaseForDevice(request, env, device) {
     maxDispatchNonces: device.max_batch_size,
     targetLeaseSeconds: 20,
     minLeaseNonces: Math.min(4096, Math.max(1, remainingNonces)),
-    maxLeaseNonces: MAX_NONCE_SPACE
+    maxLeaseNonces: MAX_DEVICE_LEASE_NONCES
   });
   scheduler.registerDevice(device.device_id, {
     backend: device.backend || "webgl2",
