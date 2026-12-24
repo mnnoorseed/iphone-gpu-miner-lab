@@ -396,3 +396,35 @@ test("expires a full 100-device fleet using the bounded active-lease index", asy
  assert.equal(status.expiredLeaseCount,200);
  assert.equal(Object.keys(status.activeLeases).length,0);
 });
+
+
+test("validates and completes leases by direct index without scanning request history",async()=>{
+ const {storage,request}=setup();
+ await request("/epoch/start",{workId:WORK,endExclusive:1024});
+ const leases=[];
+ for(let i=0;i<20;i++){
+  const response=await request("/lease",{
+   workId:WORK,generation:1,batchSize:16,owner:"indexed-device-"+i,
+   clientRequestId:"indexed-req-"+String(i).padStart(8,"0")
+  });
+  assert.equal(response.status,200);
+  leases.push((await response.json()).lease);
+ }
+ let listCalls=0;
+ const originalList=storage.list.bind(storage);
+ storage.list=async options=>{listCalls++;return originalList(options);};
+ const target=leases[7];
+ const valid=await request("/lease/validate",{
+  workId:WORK,generation:1,owner:target.owner,leaseId:target.leaseId
+ });
+ assert.equal((await valid.json()).valid,true);
+ const completed=await request("/lease/complete",{
+  workId:WORK,generation:1,owner:target.owner,leaseId:target.leaseId
+ });
+ assert.equal((await completed.json()).replayed,false);
+ const replay=await request("/lease/complete",{
+  workId:WORK,generation:1,owner:target.owner,leaseId:target.leaseId
+ });
+ assert.equal((await replay.json()).replayed,true);
+ assert.equal(listCalls,0);
+});
