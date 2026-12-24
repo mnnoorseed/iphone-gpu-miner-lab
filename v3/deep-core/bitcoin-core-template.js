@@ -99,7 +99,7 @@ function reverseBytes(bytes){return Uint8Array.from(bytes).reverse();}
 // Assemble a complete serialized block candidate. Bitcoin Core's submitblock
 // remains the final consensus validator; this function does not claim consensus validation.
 export async function assembleBlockCandidate(template,{
- payoutScriptHex,extranonce1Hex="",extranonce2Hex="",witnessReservedValueHex="00".repeat(32),coinbaseVersion=2,nonce=0
+ payoutScriptHex=null,payoutAddress=null,extranonce1Hex="",extranonce2Hex="",witnessReservedValueHex="00".repeat(32),coinbaseVersion=2,nonce=0
 }={}){
  if(!template||typeof template!=="object"||!Array.isArray(template.transactions))throw new TypeError("Validated block template is required");
  if(!Number.isInteger(nonce)||nonce<0||nonce>0xffffffff)throw new RangeError("Block nonce must be uint32");
@@ -112,7 +112,7 @@ export async function assembleBlockCandidate(template,{
   if(coinbaseTxid!==template.coinbasetxn.txid)throw new Error("Supplied coinbasetxn txid does not match its serialized bytes");
   if(template.coinbasetxn.wtxid&&coinbaseIds.wtxid!==template.coinbasetxn.wtxid)throw new Error("Supplied coinbasetxn wtxid does not match its serialized bytes");
  }else{
-  const coinbase=await buildCoinbaseTransaction(template,{payoutScriptHex,extranonce1Hex,extranonce2Hex,witnessReservedValueHex,version:coinbaseVersion});
+  const coinbase=await buildCoinbaseTransaction(template,{payoutScriptHex,payoutAddress,extranonce1Hex,extranonce2Hex,witnessReservedValueHex,version:coinbaseVersion});
   coinbaseRaw=decodeHex(coinbase.rawHex,"constructed coinbase transaction");
   coinbaseTxid=coinbase.txid;
  }
