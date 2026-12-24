@@ -46,6 +46,20 @@ This reduces the repeated per-nonce path from three SHA-256 compression calls to
 ### Stage 4 — Native execution research
 Safari WebGL2 runs GPU shaders; it does not expose native GPU machine code, arbitrary instruction-set control, or direct ASIC control. V3 can optimize GLSL/WebGL execution in Safari. A separate native C backend now exposes reusable SHA-256 midstate and an ARMv8 SHA-2 intrinsic path, with a portable reference fallback. It cross-compiles to SHA256H/H2/SU0/SU1 instructions, but has not yet been executed on iPhone hardware. Metal or ASIC-specific tuning remains separate work.
 
+## Commercial feasibility and payout truth
+
+V3 currently builds Bitcoin Core block-template work and submits a network-target candidate to a trusted node. This is not the same as pool mining: a valid pool share is not a block, and a pool share target must never be confused with Bitcoin's network target. The existing operational PPLNS path remains V2; V3 does not yet provide a production PPLNS Stratum client or verified pool payout path.
+
+A transparent expected-value estimator is available in `deep-core/profitability-model.js`. It accepts measured device hashrate, network hashrate, block reward, expected blocks per day, pool fee, uptime, BTC/fiat price, device power, electricity tariff, and daily hardware depreciation. It reports expected BTC and fiat revenue, operating costs, net expected fiat value, and break-even BTC price.
+
+The estimator is deliberately input-driven: it does not fetch or invent current network hashrate, BTC price, power draw, uptime, pool fee, or block reward. Its result is an expectation, not a payout guarantee. It does not model PPLNS variance, pool luck, stale/rejected shares, payout thresholds, payout delays, taxes, device replacement risk, or other operating costs. Production profitability reporting must reconcile estimates against actual accepted shares and settled pool payouts over a sustained observation window.
+
+A commercially credible release therefore needs two separate proofs:
+- **Technical proof:** real node or pool connection, accepted work/results, stale-work behavior, device stability, and security under real deployment conditions.
+- **Economic proof:** measured sustainable fleet hashrate and uptime, observed accepted/rejected shares and settled payouts, full operating costs, and positive net results over a representative period.
+
+Do not infer profitability from GPU hashrate, a simulated candidate, a theoretical network-share ratio, or CI success.
+
 ## Non-negotiable correctness rules
 - Never count a GPU hit as a valid share until CPU verification reproduces the digest and target comparison.
 - Keep pool share target and Bitcoin network target distinct.
