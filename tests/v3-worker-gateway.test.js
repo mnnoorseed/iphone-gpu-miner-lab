@@ -93,7 +93,7 @@ function makeEnv(overrides = {}) {
         const path = new URL(url).pathname;
         const body = init.body ? JSON.parse(init.body) : null;
         templateServiceCalls.push({ path, body, authorization: init.headers.authorization });
-        if (path === "/watch") return Response.json({ ok: true, running: true, workId: body.workId, generation: body.generation });
+        if (path === "/start") return Response.json({ ok: true, work: { workId: "a".repeat(64), generation: 1 }, templateWatcher: { running: true } });
         if (path === "/stop") return Response.json({ ok: true, running: false });
         if (path === "/status") return Response.json({ ok: true, state: { running: true } });
         return Response.json({ ok: false, error: "not found" }, { status: 404 });
@@ -332,64 +332,15 @@ test("server refuses a non-winning nonce without invalidating the epoch or calli
   }
 });
 
-test("admin starts only synced mainnet work and persists the reconstructed template", async () => {
-  const { env, DB, coordinatorCalls, templateServiceCalls } = makeEnv({
-    BITCOIN_RPC_URL: "https://node.example.test/rpc",
-    BITCOIN_RPC_USERNAME: "test-user",
-    BITCOIN_RPC_PASSWORD: "test-password",
-    V3_PAYOUT_ADDRESS: "1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa"
-  });
-  const rawTemplate = { ...GENESIS_TEMPLATE };
-  delete rawTemplate.coinbasevalue;
-  const originalFetch = globalThis.fetch;
-  const methods = [];
-  globalThis.fetch = async (_url, init) => {
-    const request = JSON.parse(init.body);
-    methods.push(request.method);
-    const result = request.method === "getblockchaininfo"
-      ? { chain: "main", initialblockdownload: false }
-      : rawTemplate;
-    return Response.json({ jsonrpc: "1.0", id: request.id, result, error: null });
-  };
-  try {
-    const response = await call(env, "/api/v3/admin/work/start", { method: "POST", token: ADMIN });
-    assert.equal(response.status, 200);
-    const payload = await response.json();
-    assert.equal(payload.ok, true);
-    assert.equal(payload.work.height, 1);
-    assert.equal(payload.work.active, true);
-    assert.equal(DB.works.get(payload.work.workId).active, 1);
-    assert.deepEqual(methods, ["getblockchaininfo", "getblocktemplate"]);
-    assert.ok(coordinatorCalls.some(item => item.path === "/epoch/start" && item.body.workId === payload.work.workId));
-    assert.equal(payload.templateWatcher.running, true);
-    assert.ok(templateServiceCalls.some(item => item.path === "/watch" && item.body.workId === payload.work.workId));
-  } finally {
-    globalThis.fetch = originalFetch;
-  }
-});
-
-test("admin refuses to create work from a non-mainnet Bitcoin Core node", async () => {
-  const { env } = makeEnv({
-    BITCOIN_RPC_URL: "https://node.example.test/rpc",
-    BITCOIN_RPC_USERNAME: "test-user",
-    BITCOIN_RPC_PASSWORD: "test-password",
-    V3_PAYOUT_ADDRESS: "1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa"
-  });
-  const originalFetch = globalThis.fetch;
-  const methods = [];
-  globalThis.fetch = async (_url, init) => {
-    const request = JSON.parse(init.body);
-    methods.push(request.method);
-    return Response.json({ jsonrpc: "1.0", id: request.id,
-      result: { chain: "test", initialblockdownload: false }, error: null });
-  };
-  try {
-    const response = await call(env, "/api/v3/admin/work/start", { method: "POST", token: ADMIN });
-    assert.equal(response.status, 409);
-    assert.deepEqual(methods, ["getblockchaininfo"]);
-  } finally {
-    globalThis.fetch = originalFetch;
-  }
+test("admin work-start delegates to the isolated durable template service", async () => {
+  const { env, templateServiceCalls } = makeEnv();
+  const response = await call(env, "/api/v3/admin/work/start", { method: "POST", token: ADMIN });
+  assert.equal(response.status, 200);
+  const payload = await response.json();
+  assert.equal(payload.ok, true);
+  assert.equal(payload.templateWatcher.running, true);
+  assert.ok(templateServiceCalls.some(item => item.path === "/start"));
+  assert.equal(templateServiceCalls[0].authorization, "Bearer " + ADMIN);
 });
 
 test("ambiguous submitblock transport failure is reported as unknown and is never retried", async () => {
