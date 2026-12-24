@@ -85,6 +85,10 @@ class FakeD1 {
           const row = db.devices.get(a[1]); if (row) row.last_seen_at = a[0];
           return { meta: { changes: row ? 1 : 0 } };
         }
+        if (sql.includes("UPDATE v3_devices SET last_lease_at")) {
+          const row = db.devices.get(a[1]); if (row) row.last_lease_at = a[0];
+          return { meta: { changes: row ? 1 : 0 } };
+        }
         if (sql.includes("UPDATE v3_devices SET max_batch_size")) {
           const row = db.devices.get(a[6]); if (row) Object.assign(row, {
             max_batch_size: a[0], backend: a[1], thermal_state: a[2], hardware_concurrency: a[3],
