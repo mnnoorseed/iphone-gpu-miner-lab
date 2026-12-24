@@ -318,15 +318,22 @@ async function leaseForDevice(request, env, device) {
     owner: device.device_id, clientRequestId, fleet
   });
   const lease = result.lease;
+  const grantedBatchSize = Number.isSafeInteger(lease?.startNonce) && Number.isSafeInteger(lease?.endExclusive)
+    ? lease.endExclusive - lease.startNonce : 0;
   if (!lease || lease.owner !== device.device_id || lease.workId !== workId || lease.generation !== generation ||
-      !Number.isSafeInteger(lease.startNonce) || !Number.isSafeInteger(lease.endExclusive) ||
-      lease.endExclusive - lease.startNonce !== plan.batchSize) {
+      grantedBatchSize < 1 || grantedBatchSize > plan.batchSize || lease.batchSize !== grantedBatchSize) {
     throw new Error("Coordinator returned a malformed or mismatched nonce lease");
   }
+  const grantedPlan = Object.freeze({
+    ...plan,
+    batchSize: grantedBatchSize,
+    dispatchBatchSize: Math.min(plan.dispatchBatchSize, grantedBatchSize),
+    estimatedLeaseSeconds: plan.sustainableHps ? grantedBatchSize / plan.sustainableHps : null
+  });
   await env.DB.prepare(
     "INSERT OR IGNORE INTO v3_nonce_leases (lease_id, client_request_id, plan_json, work_id, generation, device_id, start_nonce, end_exclusive, batch_size, issued_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
-  ).bind(lease.leaseId, clientRequestId, JSON.stringify(plan), workId, generation, device.device_id, lease.startNonce, lease.endExclusive, plan.batchSize, lease.issuedAt).run();
-  return json({ ok: true, lease, plan });
+  ).bind(lease.leaseId, clientRequestId, JSON.stringify(grantedPlan), workId, generation, device.device_id, lease.startNonce, lease.endExclusive, grantedBatchSize, lease.issuedAt).run();
+  return json({ ok: true, lease, plan: grantedPlan });
 }
 async function completeLeaseForDevice(request, env, device) {
   const body = await readJson(request);
