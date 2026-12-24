@@ -86,19 +86,29 @@ static void state_to_bytes(uint8_t out[32],const uint32_t state[8]){
  for(unsigned i=0;i<8;i++)store_be32(out+4*i,state[i]);
 }
 
-// prefix76 is the serialized first 76 bytes of an 80-byte Bitcoin block header.
-// nonce is inserted little-endian, exactly as in the wire-format header.
-int mini_miner_sha256d_header(const uint8_t prefix76[76],uint32_t nonce,uint8_t out32[32]){
- if(prefix76==NULL||out32==NULL){return -1;}
- uint32_t state[8];for(unsigned i=0;i<8;i++)state[i]=SHA256_IV[i];
- sha256_compress(state,prefix76);
+// Compute once per immutable 80-byte header prefix; the returned state is eight host-endian words.
+int mini_miner_sha256d_midstate(const uint8_t prefix64[64],uint32_t midstate8[8]){
+ if(prefix64==NULL||midstate8==NULL){return -1;}
+ uint32_t state[8];
+ for(unsigned i=0;i<8;i++)state[i]=SHA256_IV[i];
+ sha256_compress(state,prefix64);
+ for(unsigned i=0;i<8;i++)midstate8[i]=state[i];
+ return 0;
+}
+
+// Hash one nonce using a precomputed first-block midstate and the fixed 12-byte header tail.
+int mini_miner_sha256d_header_with_midstate(const uint32_t midstate8[8],const uint8_t tail12[12],uint32_t nonce,uint8_t out32[32]){
+ if(midstate8==NULL||tail12==NULL||out32==NULL){return -1;}
+ uint32_t state[8];
+ for(unsigned i=0;i<8;i++)state[i]=midstate8[i];
  uint8_t block[64]={0};
- for(unsigned i=0;i<12;i++)block[i]=prefix76[64+i];
+ for(unsigned i=0;i<12;i++)block[i]=tail12[i];
  block[12]=(uint8_t)nonce;block[13]=(uint8_t)(nonce>>8);
  block[14]=(uint8_t)(nonce>>16);block[15]=(uint8_t)(nonce>>24);
  block[16]=0x80;block[62]=0x02;block[63]=0x80; // 80-byte header = 640 bits.
  sha256_compress(state,block);
- uint8_t firstDigest[32];state_to_bytes(firstDigest,state);
+ uint8_t firstDigest[32];
+ state_to_bytes(firstDigest,state);
  for(unsigned i=0;i<8;i++)state[i]=SHA256_IV[i];
  for(unsigned i=0;i<32;i++)block[i]=firstDigest[i];
  for(unsigned i=32;i<64;i++)block[i]=0;
@@ -106,6 +116,14 @@ int mini_miner_sha256d_header(const uint8_t prefix76[76],uint32_t nonce,uint8_t 
  sha256_compress(state,block);
  state_to_bytes(out32,state);
  return 0;
+}
+
+// Convenience/reference API; production nonce loops should reuse mini_miner_sha256d_midstate().
+int mini_miner_sha256d_header(const uint8_t prefix76[76],uint32_t nonce,uint8_t out32[32]){
+ if(prefix76==NULL||out32==NULL){return -1;}
+ uint32_t midstate[8];
+ if(mini_miner_sha256d_midstate(prefix76,midstate)!=0)return -1;
+ return mini_miner_sha256d_header_with_midstate(midstate,prefix76+64,nonce,out32);
 }
 int mini_miner_sha256d_uses_arm_sha2(void){
 #if defined(__aarch64__) && defined(__ARM_FEATURE_SHA2)
