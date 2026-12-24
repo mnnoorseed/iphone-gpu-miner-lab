@@ -35,6 +35,7 @@ export class DurableNonceCoordinator{
    if(path==="/epoch/start")return await this.startEpoch(body);
    if(path==="/lease")return await this.allocateLease(body);
    if(path==="/lease/complete")return await this.completeLease(body);
+   if(path==="/lease/validate")return await this.validateLease(body);
    if(path==="/epoch/invalidate")return await this.invalidateEpoch(body);
    return bad("Not found",404);
   }catch(error){return bad(error?.message||"Invalid request",400);}
@@ -120,6 +121,39 @@ export class DurableNonceCoordinator{
    return lease;
   });
   return json({ok:true,lease:result});
+ }
+ async validateLease(body){
+  if(!body||typeof body!=="object")return bad("Lease validation is required");
+  const workId=String(body.workId||"").toLowerCase();
+  if(!hex64.test(workId))return bad("workId must be 32-byte hex");
+  const generation=uint(body.generation,"generation",Number.MAX_SAFE_INTEGER);
+  const owner=String(body.owner||"");
+  if(owner.length<1||owner.length>128)return bad("owner must be 1–128 characters");
+  const leaseId=String(body.leaseId||"");
+  if(leaseId.length<8||leaseId.length>128)return bad("leaseId must be 8–128 characters");
+  const result=await this.ctx.storage.transaction(async tx=>{
+   const epoch=await tx.get("epoch");
+   if(!epoch||epoch.active!==true||epoch.workId!==workId||epoch.generation!==generation)return {valid:false,stale:true};
+   const prefix="request:"+workId+":"+generation+":"+encodeURIComponent(owner)+":";
+   const requests=await tx.list({prefix});
+   for(const [key,record] of requests){
+    if(record.lease?.leaseId!==leaseId)continue;
+    if(record.completedAt)return {valid:false,completed:true};
+    const now=Date.now();
+    if(now-(record.lease?.issuedAt||now)>MAX_LEASE_AGE_MS){
+     record.completedAt=now;record.expiredAt=now;
+     await tx.put(key,record);
+     epoch.activeLeaseCount=Math.max(0,(epoch.activeLeaseCount||0)-1);
+     epoch.completedLeaseCount=(epoch.completedLeaseCount||0)+1;
+     epoch.expiredLeaseCount=(epoch.expiredLeaseCount||0)+1;
+     await tx.put("epoch",epoch);
+     return {valid:false,expired:true};
+    }
+    return {valid:true,lease:record.lease};
+   }
+   return {valid:false,notFound:true};
+  });
+  return json({ok:true,...result});
  }
  async completeLease(body){
   if(!body||typeof body!=="object")return bad("Lease completion is required");
