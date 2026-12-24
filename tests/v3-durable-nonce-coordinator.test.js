@@ -85,13 +85,19 @@ test("rejects nonce-space overflow and oversized batches",async()=>{
  assert.equal(overflow.status,400);
 });
 
-test("starts a new generation after an epoch exhausts its nonce space",async()=>{
+test("never reopens an exhausted nonce range for an identical header workId",async()=>{
  const {request}=setup();
  const first=await request("/epoch/start",{workId:WORK,endExclusive:256});
  assert.equal((await first.json()).epoch.generation,1);
  await request("/lease",{workId:WORK,generation:1,batchSize:256,owner:"device-a",clientRequestId:"exhausted-epoch-1"});
  const restarted=await request("/epoch/start",{workId:WORK,endExclusive:256});
- const epoch=(await restarted.json()).epoch;
- assert.equal(epoch.generation,2);
- assert.equal(epoch.nextNonce,0);
+ assert.equal(restarted.status,400);
+ const epoch=(await (await request("/status",null,"GET")).json()).epoch;
+ assert.equal(epoch.generation,1);
+ assert.equal(epoch.nextNonce,256);
+ const newWork="c".repeat(64);
+ const next=await request("/epoch/start",{workId:newWork,endExclusive:256});
+ const nextEpoch=(await next.json()).epoch;
+ assert.equal(nextEpoch.generation,2);
+ assert.equal(nextEpoch.nextNonce,0);
 });
