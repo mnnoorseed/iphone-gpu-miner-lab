@@ -59,7 +59,7 @@ class FakeD1 {
           });
           return { meta: { changes: row ? 1 : 0 } };
         }
-        if (sql.includes("INSERT INTO v3_nonce_leases")) {
+        if (sql.includes("INTO v3_nonce_leases")) {
           db.leases.set(a[0], { lease_id: a[0], client_request_id: a[1], plan_json: a[2],
             work_id: a[3], generation: a[4], device_id: a[5], start_nonce: a[6],
             end_exclusive: a[7], batch_size: a[8], issued_at: a[9] });
