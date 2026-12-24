@@ -6,6 +6,10 @@ const state = { connected:false, running:false, api:"", deviceId:"", credential:
 const memoryBudget = () => Number($("memory").value);
 const hexToBytes = value => Uint8Array.from(value.match(/../g) || [], pair => Number.parseInt(pair,16));
 const bytesToHex = value => Array.from(value,byte=>byte.toString(16).padStart(2,"0")).join("");
+function meetsNetworkTarget(rawDigest,targetHex){
+ const displayedHash=bytesToHex(Uint8Array.from(rawDigest).reverse());
+ return BigInt("0x"+displayedHash)<=BigInt("0x"+targetHex);
+}
 function log(message){
  const lines=($("log").textContent+"\n"+new Date().toLocaleTimeString()+"  "+message).split("\n").slice(-70);
  $("log").textContent=lines.join("\n");
@@ -59,6 +63,7 @@ async function probeGpu(){
  state.renderer=gl.getParameter(gl.RENDERER);
  const budget=memoryBudget();
  state.maxBatchSize=Math.min(MAX_NONCE_SPACE,Math.floor(budget/96),state.maxTexture*state.maxTexture);
+ gl.getExtension("WEBGL_lose_context")?.loseContext();
  if(state.maxBatchSize<256)throw new Error("GPU memory/texture limits are too small for a safe V3 batch");
  return {renderer:state.renderer,maxTexture:state.maxTexture,maxBatchSize:state.maxBatchSize,memoryBudgetBytes:budget};
 }
