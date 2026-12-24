@@ -76,8 +76,8 @@ export async function buildCoinbaseTransaction(template,{
   let full=stripped;
   if(witnessReserved){
     // Insert marker/flag after version, then serialize the single input witness stack.
-    const witness=concatBytes(Uint8Array.of(0x00,0x01),compactSize(1),compactSize(1),compactSize(32),witnessReserved);
-    full=concatBytes(stripped.subarray(0,4),witness, stripped.subarray(4, stripped.length-4),stripped.subarray(stripped.length-4));
+    const witness=concatBytes(compactSize(1),compactSize(32),witnessReserved);
+    full=concatBytes(stripped.subarray(0,4),Uint8Array.of(0x00,0x01),compactSize(1),input,serializeOutputs(outputs),witness,u32le(0));
   }
   const txid=hex(reverse(await sha256dBytes(stripped)));
   const wtxid=witnessReserved?hex(reverse(await sha256dBytes(full))):txid;
