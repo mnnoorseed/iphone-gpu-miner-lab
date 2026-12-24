@@ -41,7 +41,9 @@ export class BitcoinBlockWorkPackage{
   const local=this.verifyNonce(lease,nonce);
   if(!local.meetsNetworkTarget)return Object.freeze({found:false,verification:local,candidate:null});
   const candidate=await assembleBlockCandidate(this.template,{...this.coinbaseOptions,nonce});
+  if(!this.epoch.isLeaseCurrent(lease))throw new Error("Nonce lease became stale during block assembly");
   const independent=await verifyBlockCandidate(candidate);
+  if(!this.epoch.isLeaseCurrent(lease))throw new Error("Nonce lease became stale during independent verification");
   if(!independent.meetsNetworkTarget||independent.blockHash!==bytesHex(Uint8Array.from(decodeHex(local.digestHex,"local digest")).reverse())){
    throw new Error("Independent block candidate verification disagrees with the CPU midstate reference");
   }
@@ -51,6 +53,7 @@ export class BitcoinBlockWorkPackage{
   if(!rpcClient||typeof rpcClient.submitBlock!=="function")throw new TypeError("A Bitcoin Core RPC client is required");
   const result=await this.buildCandidate(lease,nonce);
   if(!result.found)return Object.freeze({submitted:false,accepted:false,reason:"Candidate does not meet the Bitcoin network target",verification:result.verification});
+  if(!this.epoch.isLeaseCurrent(lease))throw new Error("Nonce lease became stale before block submission");
   this.invalidate("network block candidate found; submission pending");
   const submission=await rpcClient.submitBlock(result.candidate.blockHex,this.template.workid??null);
   return Object.freeze({submitted:true,accepted:submission.accepted,reason:submission.reason,blockHash:result.independent.blockHash,verification:result.independent});
