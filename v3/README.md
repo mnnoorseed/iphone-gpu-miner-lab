@@ -64,5 +64,5 @@ Safari WebGL2 runs GPU shaders; it does not expose native GPU machine code, arbi
 - A strict getblocktemplate result parser, transaction Merkle-root calculator, and 76-byte header-prefix builder are implemented and tested against the Genesis header.
 - Deterministic custom coinbase construction is implemented for templates that provide `coinbasevalue`, including BIP34 height encoding, BIP141 witness commitment output/witness serialization, and scriptPubKey derivation from supported mainnet payout addresses.
 - Complete block-candidate serialization is implemented: verify every template transaction txid/wtxid against raw bytes, construct/verify coinbase, independently recompute the BIP141 witness commitment, calculate the txid Merkle root, assemble the 80-byte header, and serialize the full block. Genesis reconstruction and SegWit commitment tests cover these paths.
-- Live template acquisition, full consensus validation, and `submitblock` RPC integration are not yet implemented.
+- A BitcoinBlockWorkPackage now joins template construction, nonce leasing, CPU target verification, full candidate serialization, and guarded submitblock calls. The server-only RPC adapter supports getblocktemplate and submitblock; live node integration and actual block submission remain untested.
 - No V3 deployment is made to V1 or V2.
