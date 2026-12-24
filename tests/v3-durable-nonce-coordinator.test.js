@@ -5,10 +5,12 @@ class MemoryStorage{
  constructor(){this.values=new Map();this.tail=Promise.resolve();}
  async get(key){return this.values.get(key);}
  async put(key,value){this.values.set(key,structuredClone(value));}
+ async list({prefix=""}={}){return new Map([...this.values.entries()].filter(([key])=>key.startsWith(prefix)).map(([key,value])=>[key,structuredClone(value)]));}
+ async delete(key){this.values.delete(key);}
  async transaction(fn){
   let release;const previous=this.tail;this.tail=new Promise(resolve=>{release=resolve;});
   await previous;
-  const tx={get:async key=>structuredClone(this.values.get(key)),put:async(key,value)=>this.put(key,value)};
+  const tx={get:async key=>structuredClone(this.values.get(key)),put:async(key,value)=>this.put(key,value),list:async options=>this.list(options),delete:async key=>this.delete(key)};
   try{return await fn(tx);}finally{release();}
  }
 }
@@ -103,4 +105,17 @@ test("never reopens an exhausted nonce range for an identical header workId",asy
  const nextEpoch=(await next.json()).epoch;
  assert.equal(nextEpoch.generation,2);
  assert.equal(nextEpoch.nextNonce,0);
+});
+
+test("preserves idempotency for delayed retries after later leases by the same device", async () => {
+ const {request}=setup();
+ await request("/epoch/start",{workId:WORK});
+ const firstBody={workId:WORK,generation:1,batchSize:256,owner:"device-a",clientRequestId:"delayed-request-1"};
+ const first=(await (await request("/lease",firstBody)).json()).lease;
+ const second=(await (await request("/lease",{...firstBody,clientRequestId:"later-request-02"})).json()).lease;
+ assert.notEqual(first.leaseId,second.leaseId);
+ const delayed=(await (await request("/lease",firstBody)).json()).lease;
+ assert.deepEqual(delayed,first);
+ const status=(await (await request("/status",null,"GET")).json()).epoch;
+ assert.equal(status.nextNonce,512);
 });
