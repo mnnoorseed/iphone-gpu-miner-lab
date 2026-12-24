@@ -3,6 +3,7 @@
 // Coinbase transaction construction and consensus validation are separate later stages.
 import {compactBitsToTargetHex,decodeHex,sha256dBytes,concatBytes} from "../../stratum-core.js";
 import {buildCoinbaseTransaction} from "./coinbase-transaction.js";
+import {getTransactionIdentifiers} from "./transaction-identifiers.js";
 
 const HEX=/^[0-9a-f]+$/i;
 function requireHex(value,bytes,label){if(typeof value!=="string"||value.length!==bytes*2||!HEX.test(value))throw new TypeError(label+" must be "+bytes+" bytes of hex");return value.toLowerCase();}
@@ -28,11 +29,12 @@ export function parseBitcoinCoreTemplate(input){
   const data=String(tx.data??"").toLowerCase();
   if(!data.length||data.length%2||!HEX.test(data))throw new TypeError("transaction "+index+" data must be non-empty hex");
   const txid=requireHex(tx.txid,32,"transaction "+index+" txid");
+  const wtxid=tx.hash===undefined?null:requireHex(tx.hash,32,"transaction "+index+" wtxid");
   const depends=tx.depends??[];
   if(!Array.isArray(depends)||depends.some((n,i)=>!Number.isInteger(n)||n<1||n>index||(i>0&&n<=depends[i-1])))throw new TypeError("transaction "+index+" has invalid depends indexes (must reference earlier transactions in ascending order)");
   const fee=tx.fee===undefined?null:requireUInt(tx.fee,"transaction "+index+" fee",Number.MAX_SAFE_INTEGER);
   const weight=tx.weight===undefined?null:requireUInt(tx.weight,"transaction "+index+" weight",Number.MAX_SAFE_INTEGER);
-  return Object.freeze({data,txid,depends:Object.freeze([...depends]),fee,weight});
+  return Object.freeze({data,txid,wtxid,depends:Object.freeze([...depends]),fee,weight});
  });
  if(!Array.isArray(input.rules)||input.rules.some(rule=>typeof rule!=="string"))throw new TypeError("rules must be an array of strings");
  const coinbasevalue=input.coinbasevalue===undefined?null:requireUInt(input.coinbasevalue,"coinbasevalue",Number.MAX_SAFE_INTEGER);
@@ -40,7 +42,7 @@ export function parseBitcoinCoreTemplate(input){
  if(input.coinbasetxn!==undefined){
   const tx=input.coinbasetxn;
   if(!tx||typeof tx!=="object"||Array.isArray(tx))throw new TypeError("coinbasetxn must be an object");
-  coinbasetxn=Object.freeze({data:String(tx.data??"").toLowerCase(),txid:requireHex(tx.txid,32,"coinbasetxn txid")});
+  coinbasetxn=Object.freeze({data:String(tx.data??"").toLowerCase(),txid:requireHex(tx.txid,32,"coinbasetxn txid"),wtxid:tx.hash===undefined?null:requireHex(tx.hash,32,"coinbasetxn wtxid")});
   if(!coinbasetxn.data.length||coinbasetxn.data.length%2||!HEX.test(coinbasetxn.data))throw new TypeError("coinbasetxn data must be non-empty hex");
  }
  if(coinbasevalue===null&&coinbasetxn===null)throw new TypeError("Template must provide coinbasevalue or coinbasetxn");
@@ -105,8 +107,10 @@ export async function assembleBlockCandidate(template,{
  if(template.coinbasetxn){
   if(template.coinbasevalue!==null)throw new TypeError("Template must not contain both coinbasevalue and coinbasetxn");
   coinbaseRaw=decodeHex(template.coinbasetxn.data,"coinbase transaction");
-  coinbaseTxid=bytesHex(reverseBytes(await sha256dBytes(coinbaseRaw)));
+  const coinbaseIds=await getTransactionIdentifiers(coinbaseRaw);
+  coinbaseTxid=coinbaseIds.txid;
   if(coinbaseTxid!==template.coinbasetxn.txid)throw new Error("Supplied coinbasetxn txid does not match its serialized bytes");
+  if(template.coinbasetxn.wtxid&&coinbaseIds.wtxid!==template.coinbasetxn.wtxid)throw new Error("Supplied coinbasetxn wtxid does not match its serialized bytes");
  }else{
   const coinbase=await buildCoinbaseTransaction(template,{payoutScriptHex,extranonce1Hex,extranonce2Hex,witnessReservedValueHex,version:coinbaseVersion});
   coinbaseRaw=decodeHex(coinbase.rawHex,"constructed coinbase transaction");
@@ -116,8 +120,9 @@ export async function assembleBlockCandidate(template,{
  for(let i=0;i<template.transactions.length;i++){
   const tx=template.transactions[i];
   const raw=decodeHex(tx.data,"template transaction "+i);
-  const actualTxid=bytesHex(reverseBytes(await sha256dBytes(raw)));
-  if(actualTxid!==tx.txid)throw new Error("Template transaction "+i+" txid does not match its serialized bytes");
+  const ids=await getTransactionIdentifiers(raw);
+  if(ids.txid!==tx.txid)throw new Error("Template transaction "+i+" txid does not match its serialized bytes");
+  if(tx.wtxid&&ids.wtxid!==tx.wtxid)throw new Error("Template transaction "+i+" wtxid does not match its serialized bytes");
   transactionBytes.push(raw);transactionTxids.push(tx.txid);
  }
  const merkleRoot=await computeTemplateMerkleRoot([coinbaseTxid,...transactionTxids]);
