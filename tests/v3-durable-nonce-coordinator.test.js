@@ -149,3 +149,39 @@ test("fails closed for missing or weak coordinator secrets and malformed authori
  const authorized=await coordinator.fetch(new Request("https://coordinator.invalid/status",{headers:{authorization:"Bearer test-secret-0123456789"}}));
  assert.equal(authorized.status,200);
 });
+
+test("tracks outstanding leases and idempotently completes them", async () => {
+ const {request}=setup();
+ await request("/epoch/start",{workId:WORK,endExclusive:1024});
+ const body={workId:WORK,generation:1,batchSize:256,owner:"device-complete",clientRequestId:"complete-request-1"};
+ const lease=(await (await request("/lease",body)).json()).lease;
+ let epoch=(await (await request("/status",null,"GET")).json()).epoch;
+ assert.equal(epoch.activeLeaseCount,1);
+ const completed=await request("/lease/complete",{workId:WORK,generation:1,owner:"device-complete",leaseId:lease.leaseId});
+ assert.equal(completed.status,200);
+ const result=await completed.json();
+ assert.equal(result.completed,true);
+ assert.equal(result.replayed,false);
+ assert.equal(result.activeLeaseCount,0);
+ const replay=await request("/lease/complete",{workId:WORK,generation:1,owner:"device-complete",leaseId:lease.leaseId});
+ assert.equal((await replay.json()).replayed,true);
+ epoch=(await (await request("/status",null,"GET")).json()).epoch;
+ assert.equal(epoch.activeLeaseCount,0);
+ assert.equal(epoch.completedLeaseCount,1);
+ const wrongOwner=await request("/lease/complete",{workId:WORK,generation:1,owner:"other-device",leaseId:lease.leaseId});
+ assert.equal((await wrongOwner.json()).notFound,true);
+});
+
+test("expires abandoned leases after the safety window", async () => {
+ const {storage,request}=setup();
+ await request("/epoch/start",{workId:WORK,endExclusive:1024});
+ await request("/lease",{workId:WORK,generation:1,batchSize:256,owner:"device-abandoned",clientRequestId:"abandoned-req1"});
+ const entries=await storage.list({prefix:"request:"+WORK+":1:"});
+ const [key,record]=[...entries.entries()][0];
+ record.lease.issuedAt=Date.now()-6*60*1000;
+ await storage.put(key,record);
+ const epoch=(await (await request("/status",null,"GET")).json()).epoch;
+ assert.equal(epoch.activeLeaseCount,0);
+ assert.equal(epoch.completedLeaseCount,1);
+ assert.equal(epoch.expiredLeaseCount,1);
+});
