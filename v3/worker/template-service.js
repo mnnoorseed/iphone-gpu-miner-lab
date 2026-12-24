@@ -202,7 +202,13 @@ export class V3TemplateService {
         state.generation = published.generation;
         state.fingerprint = published.fingerprint;
       }
-      state.longpollid = raw.longpollid ?? state.longpollid ?? null;
+      const nextLongpollId = raw.longpollid ?? state.longpollid ?? null;
+      if (!published && nextLongpollId !== state.longpollid) {
+        await this.env.DB.prepare(
+          "UPDATE v3_work_templates SET longpollid = ? WHERE work_id = ? AND generation = ? AND active = 1"
+        ).bind(nextLongpollId, state.workId, state.generation).run();
+      }
+      state.longpollid = nextLongpollId;
       state.lastPollAt = Date.now();
       state.lastError = null;
       state.lastWorkChangeAt = published ? Date.now() : state.lastWorkChangeAt ?? null;
