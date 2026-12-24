@@ -315,6 +315,26 @@ async function leaseForDevice(request, env, device) {
   ).bind(lease.leaseId, clientRequestId, JSON.stringify(plan), workId, generation, device.device_id, lease.startNonce, lease.endExclusive, plan.batchSize, lease.issuedAt).run();
   return json({ ok: true, lease, plan });
 }
+async function completeLeaseForDevice(request, env, device) {
+  const body = await readJson(request);
+  const workId = String(body.workId || "").toLowerCase();
+  const generation = body.generation;
+  const leaseId = validText(body.leaseId, "leaseId", 128);
+  if (!WORK_ID.test(workId)) return fail("workId must be 32-byte hex");
+  if (!Number.isSafeInteger(generation) || generation < 1) return fail("generation must be a positive safe integer");
+  const row = await env.DB.prepare(
+    "SELECT lease_id FROM v3_nonce_leases WHERE lease_id = ? AND work_id = ? AND generation = ? AND device_id = ? LIMIT 1"
+  ).bind(leaseId, workId, generation, device.device_id).first();
+  if (!row) return fail("Device-owned nonce lease not found", 404);
+  const result = await coordinatorRequest(env, "/lease/complete", {
+    workId, generation, owner: device.device_id, leaseId
+  });
+  if (result.completed !== true) return fail("Nonce lease is stale or already unavailable", 409);
+  await env.DB.prepare(
+    "UPDATE v3_nonce_leases SET completed_at = ? WHERE lease_id = ? AND device_id = ? AND completed_at IS NULL"
+  ).bind(Date.now(), leaseId, device.device_id).run();
+  return json({ ok: true, completed: true, replayed: result.replayed === true, activeLeaseCount: result.activeLeaseCount });
+}
 async function submitCandidate(request, env, device) {
   const body = await readJson(request);
   const workId = String(body.workId || "").toLowerCase();
@@ -395,6 +415,7 @@ async function handle(request, env) {
     if (request.method !== "POST") return fail("Method not allowed", 405);
     if (url.pathname === "/api/v3/device/profile") return updateDeviceProfile(request, env, device);
     if (url.pathname === "/api/v3/device/lease") return leaseForDevice(request, env, device);
+    if (url.pathname === "/api/v3/device/lease/complete") return completeLeaseForDevice(request, env, device);
     if (url.pathname === "/api/v3/device/candidate") return submitCandidate(request, env, device);
   }
   return fail("Not found", 404);
