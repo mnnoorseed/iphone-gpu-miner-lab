@@ -41,7 +41,7 @@ test("clean jobs and extranonce changes invalidate prior work generations", asyn
   pool.acceptNotification("mining.set_extranonce", ["ccdd", 4]);
   assert.equal(pool.snapshot().jobId, null);
   assert.equal(pool.snapshot().extranonce1, "ccdd");
-  assert.throws(() => pool.buildWork(0), /No active Stratum job/);
+  await assert.rejects(pool.buildWork(0), /No active Stratum job/);
 });
 
 test("rejects work before subscription, difficulty, or valid extranonce allocation", async () => {
