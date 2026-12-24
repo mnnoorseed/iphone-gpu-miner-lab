@@ -175,3 +175,22 @@ test("expands extranonce2 by one byte when its current counter width is exhauste
   assert.equal(result.coinbaseOptions.extranonce2Hex, "0000000001");
   assert.equal(result.workId, "0000000001");
 });
+
+test("aborts an in-flight Bitcoin Core long poll when stopped", async () => {
+  let capturedSignal;
+  const manager = new BitcoinTemplateManager({
+    rpcClient: {
+      getBlockTemplate: ({ signal }) => new Promise((_resolve, reject) => {
+        capturedSignal = signal;
+        signal.addEventListener("abort", () => reject(signal.reason), { once: true });
+      })
+    }
+  });
+  const running = manager.start();
+  assert.ok(capturedSignal);
+  manager.stop("operator shutdown");
+  await running;
+  assert.equal(capturedSignal.aborted, true);
+  assert.equal(manager.snapshot().running, false);
+  assert.equal(manager.snapshot().workId, null);
+});
