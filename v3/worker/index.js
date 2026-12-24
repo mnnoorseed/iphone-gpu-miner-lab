@@ -197,6 +197,30 @@ async function startWork(request, env) {
     }
   });
 }
+async function getWorkForDevice(env) {
+  const row = await env.DB.prepare(
+    "SELECT work_id, generation, template_json, coinbase_options_json FROM v3_work_templates WHERE active = 1 ORDER BY created_at DESC LIMIT 1"
+  ).first();
+  if (!row) return json({ ok: true, work: null });
+  const status = await coordinatorRequest(env, "/status", null, "GET");
+  const epoch = status.epoch;
+  if (!epoch || epoch.active !== true || epoch.workId !== row.work_id || epoch.generation !== row.generation) {
+    return json({ ok: true, work: null });
+  }
+  const template = JSON.parse(row.template_json);
+  const coinbaseOptions = JSON.parse(row.coinbase_options_json);
+  const work = await BitcoinBlockWorkPackage.create(template, coinbaseOptions);
+  if (work.workId !== row.work_id) throw new Error("Stored active template does not reconstruct its registered workId");
+  return json({ ok: true, work: {
+    workId: row.work_id,
+    generation: row.generation,
+    height: template.height,
+    bits: template.bits,
+    target: template.target,
+    headerPrefix: work.headerPrefixHex,
+    remainingNonces: epoch.endExclusive - epoch.nextNonce
+  } });
+}
 async function updateDeviceProfile(request, env, device) {
   const body = await readJson(request);
   const maxBatchSize = body.maxBatchSize;
@@ -362,9 +386,10 @@ async function handle(request, env) {
     return adminDevices(request, env, url.pathname);
   }
   if (url.pathname.startsWith("/api/v3/device/")) {
-    if (request.method !== "POST") return fail("Method not allowed", 405);
     const device = await authenticateDevice(request, env);
     if (!device) return fail("Invalid or revoked device credential", 401);
+    if (url.pathname === "/api/v3/device/work" && request.method === "GET") return getWorkForDevice(env);
+    if (request.method !== "POST") return fail("Method not allowed", 405);
     if (url.pathname === "/api/v3/device/profile") return updateDeviceProfile(request, env, device);
     if (url.pathname === "/api/v3/device/lease") return leaseForDevice(request, env, device);
     if (url.pathname === "/api/v3/device/candidate") return submitCandidate(request, env, device);
