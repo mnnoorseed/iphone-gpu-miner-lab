@@ -64,7 +64,7 @@ Do not reuse the V2 D1 database, V2 Worker secrets, V2 coordinator token, or V2 
 8. Request a lease with `POST /api/v3/device/lease` and body `{"workId":"<64-hex>","generation":1,"clientRequestId":"unique-request-key"}`. The server selects lease size from the device profile and remaining nonce budget; the client cannot choose another owner. Repeating the same request ID returns the same persisted lease.
 9. In parallel, the durable template watcher long-polls Bitcoin Core, detects changed transaction/block templates, invalidates stale nonce epochs, and publishes fresh work. Check its state from the owner console; stopping it also invalidates the active work epoch.
 10. When a device finishes its full lease without finding a candidate, it reports completion with `POST /api/v3/device/lease/complete` and the work ID, generation, and lease ID. Abandoned leases expire after five minutes. The template watcher does not roll an exhausted nonce range while any lease remains active.
-11. Submit a candidate with `POST /api/v3/device/candidate` and body `{"workId":"<64-hex>","generation":1,"leaseId":"<lease-id>","nonce":123}`. The Worker reconstructs and independently verifies the complete block before it can call `submitblock`.
+11. Submit a candidate with `POST /api/v3/device/candidate` and body `{"workId":"<64-hex>","generation":1,"leaseId":"<lease-id>","nonce":123}`. The Worker first confirms the lease is still active in the coordinator, then reconstructs and independently verifies the complete block before it can call `submitblock`.
 
 ## Important limits / next work
 
