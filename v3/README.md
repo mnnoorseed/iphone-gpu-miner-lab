@@ -62,7 +62,7 @@ Safari WebGL2 runs GPU shaders; it does not expose native GPU machine code, arbi
 - V2-versus-V3 on-device benchmark page added at v3/deep-core/gpu-benchmark.html; physical iPhone comparison has not yet been run.
 - On-device V2-versus-V3 benchmark page added at v3/deep-core/gpu-benchmark.html; physical iPhone comparison has not yet been run.
 - A strict getblocktemplate result parser, transaction Merkle-root calculator, and 76-byte header-prefix builder are implemented and tested against the Genesis header.
-- Deterministic custom coinbase construction is implemented for templates that provide `coinbasevalue`, including BIP34 height encoding and BIP141 witness commitment output/witness serialization.
+- Deterministic custom coinbase construction is implemented for templates that provide `coinbasevalue`, including BIP34 height encoding, BIP141 witness commitment output/witness serialization, and scriptPubKey derivation from supported mainnet payout addresses.
 - Complete block-candidate serialization is implemented: verify every template transaction txid against raw bytes, construct/verify coinbase, calculate the Merkle root, assemble the 80-byte header, and serialize the full block. A Genesis block reconstruction test checks exact header and transaction serialization.
 - Live template acquisition, full consensus validation, and `submitblock` RPC integration are not yet implemented.
 - No V3 deployment is made to V1 or V2.
