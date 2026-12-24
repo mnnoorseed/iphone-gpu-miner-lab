@@ -2,6 +2,7 @@
 // The caller must authenticate at the Worker boundary; this class also checks a bearer token.
 const MAX_NONCE=0x100000000;
 const MAX_LEASE_REQUESTS_PER_EPOCH=10000;
+const MAX_LEASE_AGE_MS=5*60*1000;
 const hex64=/^[0-9a-f]{64}$/i;
 function json(data,status=200){return new Response(JSON.stringify(data),{status,headers:{"content-type":"application/json","cache-control":"no-store"}});}
 function bad(message,status=400){return json({ok:false,error:message},status);}
@@ -33,12 +34,33 @@ export class DurableNonceCoordinator{
   try{
    if(path==="/epoch/start")return await this.startEpoch(body);
    if(path==="/lease")return await this.allocateLease(body);
+   if(path==="/lease/complete")return await this.completeLease(body);
    if(path==="/epoch/invalidate")return await this.invalidateEpoch(body);
    return bad("Not found",404);
   }catch(error){return bad(error?.message||"Invalid request",400);}
  }
  async status(){
-  const epoch=await this.ctx.storage.get("epoch");
+  const epoch=await this.ctx.storage.transaction(async tx=>{
+   const current=await tx.get("epoch");
+   if(!current)return null;
+   const prefix="request:"+current.workId+":"+current.generation+":";
+   const requests=await tx.list({prefix});
+   const now=Date.now();
+   let activeLeaseCount=0,completedLeaseCount=0,expiredLeaseCount=0;
+   for(const [key,record] of requests){
+    if(record.completedAt){completedLeaseCount++;continue;}
+    if(now-(record.lease?.issuedAt||now)>MAX_LEASE_AGE_MS){
+     record.completedAt=now;record.expiredAt=now;
+     await tx.put(key,record);expiredLeaseCount++;continue;
+    }
+    activeLeaseCount++;
+   }
+   current.activeLeaseCount=activeLeaseCount;
+   current.completedLeaseCount=(current.completedLeaseCount||0)+completedLeaseCount+expiredLeaseCount;
+   current.expiredLeaseCount=(current.expiredLeaseCount||0)+expiredLeaseCount;
+   await tx.put("epoch",current);
+   return current;
+  });
   return json({ok:true,epoch:epoch||null});
  }
  async startEpoch(body){
@@ -58,7 +80,7 @@ export class DurableNonceCoordinator{
     const oldRequests=await tx.list({prefix:oldPrefix});
     for(const key of oldRequests.keys())await tx.delete(key);
    }
-   const epoch={workId:requestedWorkId,generation:(previous?.generation||0)+1,startNonce,endExclusive,nextNonce:startNonce,leaseRequestCount:0,active:true,createdAt:Date.now()};
+   const epoch={workId:requestedWorkId,generation:(previous?.generation||0)+1,startNonce,endExclusive,nextNonce:startNonce,leaseRequestCount:0,activeLeaseCount:0,completedLeaseCount:0,expiredLeaseCount:0,active:true,createdAt:Date.now()};
    await tx.put("epoch",epoch);
    return epoch;
   });
@@ -90,11 +112,41 @@ export class DurableNonceCoordinator{
    const lease={leaseId:crypto.randomUUID(),workId,generation,owner,startNonce:epoch.nextNonce,endExclusive,batchSize,issuedAt:Date.now()};
    epoch.nextNonce=endExclusive;
    epoch.leaseRequestCount=(epoch.leaseRequestCount??0)+1;
+   epoch.activeLeaseCount=(epoch.activeLeaseCount||0)+1;
    await tx.put("epoch",epoch);
-   await tx.put(requestKey,{clientRequestId,workId,generation,batchSize,owner,lease});
+   await tx.put(requestKey,{clientRequestId,workId,generation,batchSize,owner,lease,completedAt:null});
    return lease;
   });
   return json({ok:true,lease:result});
+ }
+ async completeLease(body){
+  if(!body||typeof body!=="object")return bad("Lease completion is required");
+  const workId=String(body.workId||"").toLowerCase();
+  if(!hex64.test(workId))return bad("workId must be 32-byte hex");
+  const generation=uint(body.generation,"generation",Number.MAX_SAFE_INTEGER);
+  const owner=String(body.owner||"");
+  if(owner.length<1||owner.length>128)return bad("owner must be 1–128 characters");
+  const leaseId=String(body.leaseId||"");
+  if(leaseId.length<8||leaseId.length>128)return bad("leaseId must be 8–128 characters");
+  const result=await this.ctx.storage.transaction(async tx=>{
+   const epoch=await tx.get("epoch");
+   if(!epoch||epoch.workId!==workId||epoch.generation!==generation)return {completed:false,stale:true};
+   const prefix="request:"+workId+":"+generation+":"+encodeURIComponent(owner)+":";
+   const requests=await tx.list({prefix});
+   for(const [key,record] of requests){
+    if(record.lease?.leaseId!==leaseId)continue;
+    if(record.owner!==owner)throw new Error("Lease owner mismatch");
+    if(record.completedAt)return {completed:true,replayed:true,activeLeaseCount:epoch.activeLeaseCount||0};
+    record.completedAt=Date.now();
+    await tx.put(key,record);
+    epoch.activeLeaseCount=Math.max(0,(epoch.activeLeaseCount||0)-1);
+    epoch.completedLeaseCount=(epoch.completedLeaseCount||0)+1;
+    await tx.put("epoch",epoch);
+    return {completed:true,replayed:false,activeLeaseCount:epoch.activeLeaseCount};
+   }
+   return {completed:false,notFound:true};
+  });
+  return json({ok:true,...result});
  }
  async invalidateEpoch(body){
   const workId=String(body?.workId||"").toLowerCase();
