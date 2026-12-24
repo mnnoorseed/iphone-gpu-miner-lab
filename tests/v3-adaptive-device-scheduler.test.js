@@ -62,3 +62,16 @@ test("returns no work when the current nonce range is exhausted", () => {
   assert.equal(scheduler.planLease("device-a", 0).batchSize, 0);
   assert.deepEqual(scheduler.planFleet(0), []);
 });
+
+test("fleet allocation never exceeds the remaining nonce budget, including more devices than nonces", () => {
+  const scheduler = new AdaptiveDeviceScheduler({ minLeaseNonces: 1 });
+  for (const id of ["a", "b", "c", "d"]) {
+    scheduler.registerDevice(id, { maxBatchSize: 100000 });
+    scheduler.recordBenchmark(id, { hashes: 100000, elapsedMs: 1000 });
+  }
+  const tiny = scheduler.planFleet(2);
+  assert.equal(tiny.reduce((sum, plan) => sum + plan.allocatedNonces, 0), 2);
+  assert.equal(tiny.filter(plan => plan.allocatedNonces > 0).length, 2);
+  const larger = scheduler.planFleet(1000000);
+  assert.equal(larger.reduce((sum, plan) => sum + plan.allocatedNonces, 0), 1000000);
+});
