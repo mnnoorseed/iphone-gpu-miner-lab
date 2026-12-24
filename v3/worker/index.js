@@ -113,7 +113,7 @@ async function authenticateDevice(request, env) {
     ? request.headers.get("authorization").slice(7) : "";
   if (!deviceId || deviceId.length > 128 || !token || token.length > 512) return null;
   const device = await env.DB.prepare(
-    "SELECT device_id, owner_id, credential_hash, status, max_batch_size, backend, hardware_concurrency, measured_hps, ema_hps, thermal_state, last_seen_at FROM v3_devices WHERE device_id = ? LIMIT 1"
+    "SELECT device_id, owner_id, credential_hash, status, max_batch_size, backend, hardware_concurrency, measured_hps, ema_hps, thermal_state, last_seen_at, last_lease_at FROM v3_devices WHERE device_id = ? LIMIT 1"
   ).bind(deviceId).first();
   if (!device || device.status !== "active") return null;
   const providedHash = await sha256(token);
@@ -270,6 +270,8 @@ async function leaseForDevice(request, env, device) {
     "SELECT lease_id, work_id, generation, device_id, start_nonce, end_exclusive, batch_size, issued_at, plan_json FROM v3_nonce_leases WHERE device_id = ? AND work_id = ? AND generation = ? AND client_request_id = ? LIMIT 1"
   ).bind(device.device_id, workId, generation, clientRequestId).first();
   if (prior) {
+    await env.DB.prepare("UPDATE v3_devices SET last_lease_at = ? WHERE device_id = ?")
+      .bind(Date.now(), device.device_id).run();
     return json({ ok: true, replayed: true, lease: {
       leaseId: prior.lease_id, workId: prior.work_id, generation: prior.generation,
       owner: prior.device_id, startNonce: prior.start_nonce, endExclusive: prior.end_exclusive,
@@ -284,7 +286,7 @@ async function leaseForDevice(request, env, device) {
   const remainingNonces = epoch.endExclusive - epoch.nextNonce;
   if (!Number.isSafeInteger(remainingNonces) || remainingNonces < 0) throw new Error("Coordinator returned invalid remaining nonce capacity");
   const fleetResult = await env.DB.prepare(
-    "SELECT device_id, max_batch_size, backend, hardware_concurrency, ema_hps, thermal_state FROM v3_devices WHERE status = 'active' AND ema_hps > 0 AND last_seen_at >= ? ORDER BY CASE WHEN device_id = ? THEN 0 ELSE 1 END, device_id LIMIT 100"
+    "SELECT device_id, max_batch_size, backend, hardware_concurrency, ema_hps, thermal_state FROM v3_devices WHERE status = 'active' AND ema_hps > 0 AND last_lease_at >= ? ORDER BY CASE WHEN device_id = ? THEN 0 ELSE 1 END, device_id LIMIT 100"
   ).bind(Date.now() - 90000, device.device_id).all();
   const fleetRows = Array.isArray(fleetResult.results) ? fleetResult.results.slice() : [];
   if (!fleetRows.some(row => row.device_id === device.device_id)) fleetRows.push(device);
@@ -341,6 +343,8 @@ async function leaseForDevice(request, env, device) {
   await env.DB.prepare(
     "INSERT OR IGNORE INTO v3_nonce_leases (lease_id, client_request_id, plan_json, work_id, generation, device_id, start_nonce, end_exclusive, batch_size, issued_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"
   ).bind(lease.leaseId, clientRequestId, JSON.stringify(grantedPlan), workId, generation, device.device_id, lease.startNonce, lease.endExclusive, grantedBatchSize, lease.issuedAt).run();
+  await env.DB.prepare("UPDATE v3_devices SET last_lease_at = ? WHERE device_id = ?")
+    .bind(Date.now(), device.device_id).run();
   return json({ ok: true, lease, plan: grantedPlan });
 }
 async function completeLeaseForDevice(request, env, device) {
