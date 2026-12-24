@@ -133,21 +133,41 @@ export class DurableNonceCoordinator{
    epoch.activeLeaseCountByOwner ||= {};
    if((epoch.activeLeaseCountByOwner[owner]||0)>=MAX_ACTIVE_LEASES_PER_OWNER)throw Object.assign(new Error("Device has reached its outstanding lease limit; complete or allow an existing lease to expire before requesting more work"),{status:409});
    epoch.allocatedNoncesByOwner ||= {};
-   const eligible=fleet.filter(entry=>(epoch.activeLeaseCountByOwner[entry.owner]||0)<MAX_ACTIVE_LEASES_PER_OWNER);
+   const totalEpochNonces=epoch.endExclusive-epoch.startNonce;
+   const totalWeight=fleet.reduce((sum,entry)=>sum+entry.weight,0);
+   const quotas=fleet.map(entry=>{
+    const exact=totalEpochNonces*(entry.weight/totalWeight);
+    const allocation=Math.floor(exact);
+    return {...entry,quota:allocation,remainder:exact-allocation};
+   });
+   let unallocated=totalEpochNonces-quotas.reduce((sum,entry)=>sum+entry.quota,0);
+   const remainderOrder=[...quotas].sort((a,b)=>b.remainder-a.remainder||a.owner.localeCompare(b.owner));
+   for(let i=0;i<unallocated;i++)remainderOrder[i%remainderOrder.length].quota++;
+   const quotaByOwner=new Map(quotas.map(entry=>[entry.owner,entry.quota]));
+   const allocatedByOwner=epoch.allocatedNoncesByOwner;
+   const ownerQuota=quotaByOwner.get(owner)||0;
+   const ownerAllocated=allocatedByOwner[owner]||0;
+   const quotaRemaining=Math.max(0,ownerQuota-ownerAllocated);
+   if(quotaRemaining<1)throw Object.assign(new Error("This device has consumed its current weighted fleet allocation; retry when the active fleet changes"),{status:409});
+   const eligible=fleet.filter(entry=>
+    (epoch.activeLeaseCountByOwner[entry.owner]||0)<MAX_ACTIVE_LEASES_PER_OWNER &&
+    (quotaByOwner.get(entry.owner)||0)>(allocatedByOwner[entry.owner]||0)
+   );
    eligible.sort((a,b)=>{
-    const aProgress=(epoch.allocatedNoncesByOwner[a.owner]||0)/a.weight;
-    const bProgress=(epoch.allocatedNoncesByOwner[b.owner]||0)/b.weight;
+    const aProgress=(allocatedByOwner[a.owner]||0)/a.weight;
+    const bProgress=(allocatedByOwner[b.owner]||0)/b.weight;
     return aProgress-bProgress||a.owner.localeCompare(b.owner);
    });
    if(eligible[0]?.owner!==owner)throw Object.assign(new Error("Waiting for the next weighted fleet lease turn; retry shortly"),{status:409});
-   const endExclusive=epoch.nextNonce+batchSize;
-   if(endExclusive>epoch.endExclusive)throw new Error("Nonce space exhausted for this work epoch");
-   const lease={leaseId:crypto.randomUUID(),workId,generation,owner,startNonce:epoch.nextNonce,endExclusive,batchSize,issuedAt:Date.now()};
+   const grantedBatchSize=Math.min(batchSize,quotaRemaining,epoch.endExclusive-epoch.nextNonce);
+   if(grantedBatchSize<1)throw new Error("Nonce space exhausted for this work epoch");
+   const endExclusive=epoch.nextNonce+grantedBatchSize;
+   const lease={leaseId:crypto.randomUUID(),workId,generation,owner,startNonce:epoch.nextNonce,endExclusive,batchSize:grantedBatchSize,issuedAt:Date.now()};
    epoch.nextNonce=endExclusive;
    epoch.leaseRequestCount=(epoch.leaseRequestCount??0)+1;
    epoch.activeLeaseCount=(epoch.activeLeaseCount||0)+1;
    epoch.activeLeaseCountByOwner[owner]=(epoch.activeLeaseCountByOwner[owner]||0)+1;
-   epoch.allocatedNoncesByOwner[owner]=(epoch.allocatedNoncesByOwner[owner]||0)+batchSize;
+   epoch.allocatedNoncesByOwner[owner]=(epoch.allocatedNoncesByOwner[owner]||0)+grantedBatchSize;
    await tx.put("epoch",epoch);
    await tx.put(requestKey,{clientRequestId,workId,generation,batchSize,owner,lease,completedAt:null});
    return lease;
