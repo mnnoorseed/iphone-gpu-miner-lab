@@ -280,6 +280,11 @@ async function leaseForDevice(request, env, device) {
   }
   const remainingNonces = epoch.endExclusive - epoch.nextNonce;
   if (!Number.isSafeInteger(remainingNonces) || remainingNonces < 0) throw new Error("Coordinator returned invalid remaining nonce capacity");
+  const fleetResult = await env.DB.prepare(
+    "SELECT device_id, max_batch_size, backend, hardware_concurrency, ema_hps, thermal_state FROM v3_devices WHERE status = 'active' AND ema_hps > 0 AND last_seen_at >= ? ORDER BY device_id LIMIT 100"
+  ).bind(Date.now() - 90000).all();
+  const fleetRows = Array.isArray(fleetResult.results) ? fleetResult.results.slice() : [];
+  if (!fleetRows.some(row => row.device_id === device.device_id)) fleetRows.push(device);
   const scheduler = new AdaptiveDeviceScheduler({
     targetDispatchMs: 180,
     minDispatchNonces: 256,
@@ -288,23 +293,30 @@ async function leaseForDevice(request, env, device) {
     minLeaseNonces: Math.min(4096, Math.max(1, remainingNonces)),
     maxLeaseNonces: MAX_DEVICE_LEASE_NONCES
   });
-  scheduler.registerDevice(device.device_id, {
-    backend: device.backend || "webgl2",
-    maxBatchSize: device.max_batch_size,
-    hardwareConcurrency: device.hardware_concurrency || undefined
-  });
-  if (Number.isFinite(device.ema_hps) && device.ema_hps > 0) {
-    scheduler.recordBenchmark(device.device_id, {
-      hashes: Math.max(1, Math.round(device.ema_hps)),
+  for (const row of fleetRows) {
+    if (typeof row.device_id !== "string" || !Number.isSafeInteger(row.max_batch_size) ||
+        row.max_batch_size < 1 || !Number.isFinite(row.ema_hps) || row.ema_hps <= 0) continue;
+    scheduler.registerDevice(row.device_id, {
+      backend: row.backend || "webgl2",
+      maxBatchSize: row.max_batch_size,
+      hardwareConcurrency: row.hardware_concurrency || undefined
+    });
+    scheduler.recordBenchmark(row.device_id, {
+      hashes: Math.max(1, Math.round(row.ema_hps)),
       elapsedMs: 1000,
-      thermalState: device.thermal_state || "unknown"
+      thermalState: row.thermal_state || "unknown"
     });
   }
-  const plan = scheduler.planLease(device.device_id, remainingNonces);
-  if (!plan || plan.batchSize < 1) return fail("No nonce capacity remains in this work epoch", 409);
+  const fleetPlans = scheduler.planFleet(remainingNonces);
+  const plan = fleetPlans.find(item => item.deviceId === device.device_id);
+  if (!plan || plan.batchSize < 1) return fail("No fair nonce capacity is currently available for this device", 409);
+  const fleet = scheduler.listDevices().map(profile => ({
+    owner: profile.deviceId,
+    weight: Math.max(1, profile.emaHps || 1)
+  }));
   const result = await coordinatorRequest(env, "/lease", {
     workId, generation, batchSize: plan.batchSize,
-    owner: device.device_id, clientRequestId
+    owner: device.device_id, clientRequestId, fleet
   });
   const lease = result.lease;
   if (!lease || lease.owner !== device.device_id || lease.workId !== workId || lease.generation !== generation ||
