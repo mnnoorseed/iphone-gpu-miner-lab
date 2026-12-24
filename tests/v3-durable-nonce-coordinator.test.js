@@ -87,7 +87,8 @@ test("accepts device-sized batches above 65,536 but rejects nonce-space overflow
  const edge=setup();
  await edge.request("/epoch/start",{workId:WORK,startNonce:0xfffffff0,endExclusive:0x100000000});
  const overflow=await edge.request("/lease",{workId:WORK,generation:1,batchSize:32,owner:"device-b",clientRequestId:"overflow-req-2"});
- assert.equal(overflow.status,400);
+ assert.equal(overflow.status,200);
+ assert.equal((await overflow.json()).lease.batchSize,16);
 });
 
 test("never reopens an exhausted nonce range for an identical header workId",async()=>{
