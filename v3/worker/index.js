@@ -4,6 +4,7 @@ import { DurableNonceCoordinator } from "../deep-core/durable-nonce-coordinator.
 import { BitcoinCoreRpcClient } from "../deep-core/bitcoin-core-rpc.js";
 import { BitcoinBlockWorkPackage } from "../deep-core/bitcoin-block-work-package.js";
 import { AdaptiveDeviceScheduler } from "../deep-core/adaptive-device-scheduler.js";
+import { V3TemplateService, templateFingerprint } from "./template-service.js";
 
 const MAX_NONCE_SPACE = 0x100000000;
 const WORK_ID = /^[0-9a-f]{64}$/i;
@@ -158,6 +159,27 @@ async function adminDevices(request, env, path) {
   }
   return fail("Not found", 404);
 }
+async function templateServiceRequest(env, path, body = null, method = "POST") {
+  if (!env.TEMPLATE_SERVICE || !env.V3_ADMIN_TOKEN) throw new Error("V3 template service binding or admin secret is not configured");
+  const id = env.TEMPLATE_SERVICE.idFromName("mini-miner-v3-template-service");
+  const response = await env.TEMPLATE_SERVICE.get(id).fetch("https://v3-template.internal" + path, {
+    method,
+    headers: {
+      authorization: "Bearer " + env.V3_ADMIN_TOKEN,
+      ...(method === "POST" ? { "content-type": "application/json" } : {})
+    },
+    ...(method === "POST" ? { body: JSON.stringify(body ?? {}) } : {})
+  });
+  let payload;
+  try { payload = await response.json(); }
+  catch { throw new Error("V3 template service returned invalid JSON"); }
+  if (!response.ok || !payload?.ok) {
+    const error = new Error(payload?.error || "V3 template service request failed");
+    error.status = response.status;
+    throw error;
+  }
+  return payload;
+}
 async function startWork(request, env) {
   if (!await secretMatches(request, env.V3_ADMIN_TOKEN)) return fail("Unauthorized", 401);
   if (!env.V3_PAYOUT_ADDRESS) return fail("V3_PAYOUT_ADDRESS must be configured before creating block work", 503);
@@ -165,7 +187,8 @@ async function startWork(request, env) {
   const chainInfo = await rpc.call("getblockchaininfo");
   if (chainInfo?.chain !== "main") return fail("Configured Bitcoin Core node is not on Bitcoin mainnet", 409);
   if (chainInfo.initialblockdownload === true) return fail("Bitcoin Core is still in initial block download; refusing to start work", 503);
-  const { template } = await rpc.getBlockTemplate({ rules: ["segwit"] });
+  const { raw, template } = await rpc.getBlockTemplate({ rules: ["segwit"] });
+  const fingerprint = await templateFingerprint(template);
   const coinbaseOptions = { payoutAddress: env.V3_PAYOUT_ADDRESS, extranonce2Hex: randomHex(8) };
   const work = await BitcoinBlockWorkPackage.create(template, coinbaseOptions);
   const started = await coordinatorRequest(env, "/epoch/start", { workId: work.workId });
@@ -176,14 +199,27 @@ async function startWork(request, env) {
   await env.DB.prepare("UPDATE v3_work_templates SET active = 0, invalidated_at = ? WHERE active = 1")
     .bind(Date.now()).run();
   await env.DB.prepare(
-    "INSERT OR REPLACE INTO v3_work_templates (work_id, generation, template_json, coinbase_options_json, active, created_at, invalidated_at) VALUES (?, ?, ?, ?, 1, ?, NULL)"
-  ).bind(work.workId, epoch.generation, JSON.stringify(template), JSON.stringify(coinbaseOptions), Date.now()).run();
+    "INSERT OR REPLACE INTO v3_work_templates (work_id, generation, fingerprint, longpollid, template_json, coinbase_options_json, active, created_at, invalidated_at) VALUES (?, ?, ?, ?, ?, ?, 1, ?, NULL)"
+  ).bind(work.workId, epoch.generation, fingerprint, raw.longpollid ?? null, JSON.stringify(template), JSON.stringify(coinbaseOptions), Date.now()).run();
   await env.DB.prepare(
     "DELETE FROM v3_nonce_leases WHERE work_id IN (SELECT work_id FROM v3_work_templates WHERE active = 0)"
   ).run();
   await env.DB.prepare(
     "DELETE FROM v3_work_templates WHERE active = 0 AND work_id NOT IN (SELECT work_id FROM v3_work_templates ORDER BY created_at DESC LIMIT 20)"
   ).run();
+  let templateWatcher = { running: false };
+  try {
+    templateWatcher = await templateServiceRequest(env, "/watch", {
+      workId: work.workId, generation: epoch.generation,
+      fingerprint, longpollid: raw.longpollid ?? null
+    });
+  } catch (error) {
+    console.error(JSON.stringify({
+      message: "V3 work is active but automatic template watching could not start",
+      workId: work.workId, error: error instanceof Error ? error.message : String(error)
+    }));
+    templateWatcher = { running: false, error: error instanceof Error ? error.message : String(error) };
+  }
   return json({
     ok: true,
     work: {
@@ -194,8 +230,17 @@ async function startWork(request, env) {
       target: template.target,
       headerPrefix: work.headerPrefixHex,
       active: true
-    }
+    },
+    templateWatcher
   });
+}
+async function stopWork(request, env) {
+  if (!await secretMatches(request, env.V3_ADMIN_TOKEN)) return fail("Unauthorized", 401);
+  return json(await templateServiceRequest(env, "/stop"));
+}
+async function workStatus(request, env) {
+  if (!await secretMatches(request, env.V3_ADMIN_TOKEN)) return fail("Unauthorized", 401);
+  return json(await templateServiceRequest(env, "/status", null, "GET"));
 }
 async function getWorkForDevice(env) {
   const row = await env.DB.prepare(
@@ -381,6 +426,8 @@ async function handle(request, env) {
     return new Response(null, { status: 204, headers });
   }
   if (url.pathname === "/api/v3/admin/work/start" && request.method === "POST") return startWork(request, env);
+  if (url.pathname === "/api/v3/admin/work/stop" && request.method === "POST") return stopWork(request, env);
+  if (url.pathname === "/api/v3/admin/work/status" && request.method === "GET") return workStatus(request, env);
   if (url.pathname.startsWith("/api/v3/admin/devices/") || url.pathname === "/api/v3/admin/devices") {
     if (request.method !== "POST") return fail("Method not allowed", 405);
     return adminDevices(request, env, url.pathname);
@@ -397,7 +444,7 @@ async function handle(request, env) {
   return fail("Not found", 404);
 }
 
-export { DurableNonceCoordinator };
+export { DurableNonceCoordinator, V3TemplateService };
 export default {
   async fetch(request, env) {
     let allowedHeaders = {};
