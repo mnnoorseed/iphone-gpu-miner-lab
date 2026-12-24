@@ -312,9 +312,14 @@ async function leaseForDevice(request, env, device) {
   }
   const plan = scheduler.planLease(device.device_id, remainingNonces);
   if (!plan || plan.batchSize < 1) return fail("No nonce capacity remains in this work epoch", 409);
-  const fleet = scheduler.listDevices().map(profile => ({
+  const fleetProfiles = scheduler.listDevices();
+  const fleetRates = fleetProfiles.map(profile => Math.max(1, profile.emaHps || 1)).sort((a, b) => a - b);
+  const fleetMedianHps = fleetRates[Math.floor((fleetRates.length - 1) / 2)] || 1;
+  // Self-reported benchmark data is useful for scheduling, not an authority to starve peers.
+  // Clamp each device to 0.25x–4x the active-fleet median before assigning its epoch weight.
+  const fleet = fleetProfiles.map(profile => ({
     owner: profile.deviceId,
-    weight: Math.max(1, profile.emaHps || 1)
+    weight: Math.min(fleetMedianHps * 4, Math.max(fleetMedianHps / 4, profile.emaHps || 1))
   }));
   const result = await coordinatorRequest(env, "/lease", {
     workId, generation, batchSize: plan.batchSize,
