@@ -57,13 +57,18 @@ test("V3 block Merkle construction uses SegWit txid, not witness-inclusive wtxid
  const digest=hex=>createHash("sha256").update(createHash("sha256").update(Buffer.from(hex,"hex")).digest()).digest();
  const reverseHex=buf=>Buffer.from(buf).reverse().toString("hex");
  const txid=reverseHex(digest(strippedHex)),wtxid=reverseHex(digest(rawHex));
- const t=parseBitcoinCoreTemplate({...template(),coinbasevalue:undefined,
-  coinbasetxn:{data:GENESIS_COINBASE_RAW,txid:GENESIS_COINBASE_TXID},
+ const witnessRoot=await computeTemplateMerkleRoot(["00".repeat(32),wtxid]);
+ const witnessCommitment=createHash("sha256").update(createHash("sha256").update(Buffer.concat([Buffer.from(witnessRoot),Buffer.alloc(32)])).digest()).digest().toString("hex");
+ const t=parseBitcoinCoreTemplate({...template(),default_witness_commitment:"6a24aa21a9ed"+witnessCommitment,
   transactions:[{data:rawHex,txid,hash:wtxid,depends:[]}]
  });
- const candidate=await assembleBlockCandidate(t,{nonce:0x7c2bac1d});
+ const candidate=await assembleBlockCandidate(t,{nonce:0x7c2bac1d,payoutScriptHex:"51"});
  assert.equal(candidate.transactionCount,2);
- assert.ok(candidate.blockHex.endsWith("02"+GENESIS_COINBASE_RAW+rawHex));
+ assert.ok(candidate.blockHex.endsWith("02"+rawHex));
+ await assert.rejects(()=>assembleBlockCandidate(parseBitcoinCoreTemplate({...template(),
+  transactions:[{data:rawHex,txid,hash:wtxid,depends:[]}]}),{nonce:0x7c2bac1d,payoutScriptHex:"51"}),/no default witness commitment/);
+ await assert.rejects(()=>assembleBlockCandidate(parseBitcoinCoreTemplate({...template(),default_witness_commitment:"6a24aa21a9ed"+"00".repeat(32),
+  transactions:[{data:rawHex,txid,hash:wtxid,depends:[]}]}),{nonce:0x7c2bac1d,payoutScriptHex:"51"}),/does not match/);
 });
 
 test("V3 independently verifies the full block hash against the Bitcoin network target",async()=>{
