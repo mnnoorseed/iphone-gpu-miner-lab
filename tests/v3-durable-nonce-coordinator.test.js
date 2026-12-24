@@ -557,3 +557,36 @@ test("idempotent allocation replay after completion never resurrects an active l
  assert.equal(epoch.activeLeaseCount,0);
  assert.equal(epoch.activeLeaseCountByOwner[body.owner],0);
 });
+
+
+test("late lease completion is recorded as expiry rather than normal completion",async()=>{
+ const {storage,request}=setup();
+ await request("/epoch/start",{workId:WORK,endExclusive:512});
+ const lease=(await (await request("/lease",{
+  workId:WORK,generation:1,batchSize:128,owner:"late-completion-device",
+  clientRequestId:"late-completion-01"
+ })).json()).lease;
+ const indexKey="lease:"+WORK+":1:"+lease.leaseId;
+ const index=await storage.get(indexKey);
+ const record=await storage.get(index.requestKey);
+ record.lease.issuedAt=Date.now()-6*60*1000;
+ await storage.put(index.requestKey,record);
+ const first=await request("/lease/complete",{
+  workId:WORK,generation:1,owner:lease.owner,leaseId:lease.leaseId
+ });
+ const result=await first.json();
+ assert.equal(result.completed,false);
+ assert.equal(result.expired,true);
+ const replay=await request("/lease/complete",{
+  workId:WORK,generation:1,owner:lease.owner,leaseId:lease.leaseId
+ });
+ const replayResult=await replay.json();
+ assert.equal(replayResult.completed,true);
+ assert.equal(replayResult.replayed,true);
+ assert.equal(replayResult.expired,true);
+ const epoch=(await (await request("/status",null,"GET")).json()).epoch;
+ assert.equal(epoch.activeLeaseCount,0);
+ assert.equal(epoch.expiredLeaseCount,1);
+ assert.equal(epoch.completedLeaseCount,0);
+ assert.equal(epoch.activeLeaseCountByOwner[lease.owner],0);
+});
