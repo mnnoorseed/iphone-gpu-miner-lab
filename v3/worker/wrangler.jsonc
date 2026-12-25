@@ -5,8 +5,14 @@
   "compatibility_date": "2026-12-24",
   "observability": {
     "enabled": true,
-    "logs": { "enabled": true, "head_sampling_rate": 1 },
-    "traces": { "enabled": true, "head_sampling_rate": 0.01 }
+    "logs": {
+      "enabled": true,
+      "head_sampling_rate": 1
+    },
+    "traces": {
+      "enabled": true,
+      "head_sampling_rate": 0.01
+    }
   },
   "d1_databases": [
     {
@@ -18,14 +24,33 @@
   ],
   "durable_objects": {
     "bindings": [
-      { "name": "NONCE_COORDINATOR", "class_name": "DurableNonceCoordinator" },
-      { "name": "TEMPLATE_SERVICE", "class_name": "V3TemplateService" }
+      {
+        "name": "NONCE_COORDINATOR",
+        "class_name": "DurableNonceCoordinator"
+      },
+      {
+        "name": "TEMPLATE_SERVICE",
+        "class_name": "V3TemplateService"
+      },
+      {
+        "name": "POOL_RELAY",
+        "class_name": "V3PoolRelaySession"
+      }
     ]
   },
   "migrations": [
     {
       "tag": "v1",
-      "new_sqlite_classes": ["DurableNonceCoordinator", "V3TemplateService"]
+      "new_sqlite_classes": [
+        "DurableNonceCoordinator",
+        "V3TemplateService"
+      ]
+    },
+    {
+      "tag": "v2",
+      "new_sqlite_classes": [
+        "V3PoolRelaySession"
+      ]
     }
   ],
   "vars": {
