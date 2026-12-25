@@ -3,7 +3,7 @@ import { parseStratumMessage, createSubmitRequest, StratumProtocolError } from "
 // Browser WebSocket transport. Standard Stratum TCP endpoints cannot be used directly
 // from Safari; the selected pool must explicitly offer secure WebSocket (WSS) access.
 export class StratumWebSocketClient {
-  constructor({ url, onNotification = () => {}, onState = () => {}, requestTimeoutMs = 15000, WebSocketImpl = globalThis.WebSocket }) {
+  constructor({ url, onNotification = () => {}, onState = () => {}, requestTimeoutMs = 15000, connectionTimeoutMs = requestTimeoutMs, WebSocketImpl = globalThis.WebSocket }) {
     let parsed;
     try { parsed = new URL(url); } catch { throw new StratumProtocolError("A valid WSS pool URL is required"); }
     if (parsed.protocol !== "wss:") throw new StratumProtocolError("Only secure WebSocket (wss://) pool endpoints are accepted");
@@ -13,6 +13,8 @@ export class StratumWebSocketClient {
     this.onNotification = onNotification;
     this.onState = onState;
     this.requestTimeoutMs = requestTimeoutMs;
+    if (!Number.isSafeInteger(connectionTimeoutMs) || connectionTimeoutMs < requestTimeoutMs || connectionTimeoutMs > 120000) throw new RangeError("connectionTimeoutMs must be between requestTimeoutMs and 120000");
+    this.connectionTimeoutMs = connectionTimeoutMs;
     this.socket = null;
     this.nextId = 1;
     this.pending = new Map();
@@ -36,7 +38,7 @@ export class StratumWebSocketClient {
         this.onState("error");
         try { ws.close(); } catch {}
         reject(new Error("WebSocket connection timed out"));
-      }, this.requestTimeoutMs);
+      }, this.connectionTimeoutMs);
       this.onState("connecting");
       ws.addEventListener("open", () => {
         clearTimeout(connectTimer);
