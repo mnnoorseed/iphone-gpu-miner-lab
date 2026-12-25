@@ -106,17 +106,17 @@ export function parseV3PoolWebSocketCredentials(header) {
   return Object.freeze({ deviceId: match[1], token: match[2], acceptedProtocol: "mini-miner-v3" });
 }
 export class PoolRelayFrameLimiter {
-  constructor({ maxFramesPerMinute = 120, maxPendingFrames = 64, windowMs = 60000 } = {}) {
-    if (!Number.isSafeInteger(maxFramesPerMinute) || maxFramesPerMinute < 1 ||
+  constructor({ maxRequestsPerMinute = 120, maxPendingFrames = 64, windowMs = 60000 } = {}) {
+    if (!Number.isSafeInteger(maxRequestsPerMinute) || maxRequestsPerMinute < 1 ||
         !Number.isSafeInteger(maxPendingFrames) || maxPendingFrames < 1 ||
         !Number.isSafeInteger(windowMs) || windowMs < 1000) {
       throw new RangeError("Invalid pool relay frame limiter configuration");
     }
-    this.maxFramesPerMinute = maxFramesPerMinute;
+    this.maxRequestsPerMinute = maxRequestsPerMinute;
     this.maxPendingFrames = maxPendingFrames;
     this.windowMs = windowMs;
     this.windowStartedAt = 0;
-    this.frameCount = 0;
+    this.requestCount = 0;
     this.pendingFrames = 0;
   }
 
@@ -124,11 +124,11 @@ export class PoolRelayFrameLimiter {
     if (!Number.isSafeInteger(lineCount) || lineCount < 1 || !Number.isFinite(now)) return false;
     if (now < this.windowStartedAt || now - this.windowStartedAt >= this.windowMs) {
       this.windowStartedAt = now;
-      this.frameCount = 0;
+      this.requestCount = 0;
     }
     if (this.pendingFrames >= this.maxPendingFrames ||
-        this.frameCount + lineCount > this.maxFramesPerMinute) return false;
-    this.frameCount += lineCount;
+        this.requestCount + lineCount > this.maxRequestsPerMinute) return false;
+    this.requestCount += lineCount;
     this.pendingFrames++;
     return true;
   }
@@ -139,9 +139,9 @@ export class PoolRelayFrameLimiter {
 
   snapshot() {
     return Object.freeze({
-      frameCount: this.frameCount,
+      requestCount: this.requestCount,
       pendingFrames: this.pendingFrames,
-      maxFramesPerMinute: this.maxFramesPerMinute,
+      maxRequestsPerMinute: this.maxRequestsPerMinute,
       maxPendingFrames: this.maxPendingFrames
     });
   }
