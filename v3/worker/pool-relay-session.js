@@ -283,15 +283,13 @@ export class V3PoolRelaySession {
       try { session.server.close(code, reason.slice(0, 120)); } catch {}
       try { session.upstream.close(); } catch {}
       try { await session.writeQueue; } catch {}
-      if (session.pendingSubmissions?.size) {
-        try { await this.markPendingPoolSharesUnknown(session.deviceId); }
-        catch (error) {
-          console.error(JSON.stringify({ message: "Could not mark pending pool shares unknown",
-            deviceId: session.deviceId, count: session.pendingSubmissions.size,
-            error: error instanceof Error ? error.message : String(error) }));
-        }
-        session.pendingSubmissions.clear();
+      try { await this.markPendingPoolSharesUnknown(session.deviceId); }
+      catch (error) {
+        console.error(JSON.stringify({ message: "Could not mark pending pool shares unknown",
+          deviceId: session.deviceId, count: session.pendingSubmissions?.size ?? 0,
+          error: error instanceof Error ? error.message : String(error) }));
       }
+      session.pendingSubmissions?.clear();
       if (this.session === session) {
         try { await this.state.storage.deleteAlarm(); } catch {}
         if (this.session === session) this.session = null;
