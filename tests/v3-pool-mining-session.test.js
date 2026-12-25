@@ -184,3 +184,17 @@ test("stop and restart advances extranonce instead of reusing the previous heade
   assert.deepEqual(fixture.events.filter(event => event.type === "work-ready").map(event => event.extranonce2),
     ["00000000", "00000001"]);
 });
+
+test("transport loss clears authorization and permits a fresh subscribe/authorize cycle", async () => {
+  const fixture = makeFixture();
+  await fixture.session.connect();
+  fixture.session.handleTransportState("disconnected");
+  assert.equal(fixture.session.connected, false);
+  assert.equal(fixture.session.running, false);
+  assert.equal(fixture.calls.filter(call => call === "close").length, 1);
+  await fixture.session.connect();
+  assert.equal(fixture.session.connected, true);
+  assert.equal(fixture.calls.filter(call => call === "connect").length, 2);
+  assert.equal(fixture.calls.filter(call => call === "subscribe").length, 2);
+  assert.equal(fixture.calls.filter(call => Array.isArray(call) && call[0] === "authorize").length, 2);
+});
