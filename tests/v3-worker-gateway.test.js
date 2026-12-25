@@ -699,3 +699,45 @@ test("pool relay fleet status is protected by the V3 admin token", async () => {
   const unavailable = await call(env, "/api/v3/admin/pool/status", { method: "GET", token: ADMIN });
   assert.equal(unavailable.status, 503);
 });
+
+test("owner pool fleet status aggregates relay sessions and authoritative pool share counters", async () => {
+  const { env } = makeEnv();
+  const deviceId = "123e4567-e89b-12d3-a456-426614174000";
+  const originalPrepare = env.DB.prepare.bind(env.DB);
+  env.DB.prepare = sql => {
+    if (sql.includes("SELECT device_id, owner_id FROM v3_devices")) {
+      return { async all() { return { results: [{ device_id: deviceId, owner_id: "owner-1" }] }; } };
+    }
+    if (sql.includes("FROM v3_pool_device_stats")) {
+      return { async all() { return { results: [{
+        device_id: deviceId, accepted_shares: 12, rejected_shares: 2,
+        unknown_shares: 1, pending_shares: 1, last_share_at: 1700000000000,
+        last_share_status: "pending"
+      }] }; } };
+    }
+    return originalPrepare(sql);
+  };
+  env.POOL_RELAY = {
+    idFromName: id => id,
+    get: id => ({
+      async fetch(url, init) {
+        assert.equal(id, deviceId);
+        assert.equal(init.headers["x-v3-device-id"], deviceId);
+        return Response.json({
+          ok: true, active: true, deviceId, workerName: "central." + deviceId,
+          startedAt: 1700000000000, rotateAt: 1700000840000
+        });
+      }
+    })
+  };
+  const response = await call(env, "/api/v3/admin/pool/status", { method: "GET", token: ADMIN });
+  assert.equal(response.status, 200);
+  const payload = await response.json();
+  assert.equal(payload.deviceCount, 1);
+  assert.equal(payload.activeRelayCount, 1);
+  assert.equal(payload.acceptedShares, 12);
+  assert.equal(payload.rejectedShares, 2);
+  assert.equal(payload.unknownShares, 1);
+  assert.equal(payload.pendingShares, 1);
+  assert.equal(payload.devices[0].shareStats.accepted, 12);
+});
