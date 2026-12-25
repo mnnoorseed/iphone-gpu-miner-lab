@@ -91,12 +91,15 @@ export function parseV3PoolWebSocketCredentials(header) {
     throw new StratumProtocolError("V3 pool WebSocket authentication protocols are missing");
   }
   const protocols = header.split(",").map(value => value.trim()).filter(Boolean);
-  if (protocols.length !== 2 || !protocols.includes("mini-miner-v3")) {
+  if (!protocols.includes("mini-miner-v3")) {
     throw new StratumProtocolError("V3 pool WebSocket protocol negotiation is invalid");
   }
   const credentials = protocols.filter(value => value.startsWith("mini-miner-v3-auth."));
   if (credentials.length !== 1) {
     throw new StratumProtocolError("Exactly one V3 pool authentication protocol is required");
+  }
+  if (protocols.length !== 2) {
+    throw new StratumProtocolError("V3 pool WebSocket protocol negotiation is invalid");
   }
   const match = /^mini-miner-v3-auth\.([0-9a-f-]{36})\.([0-9a-f]{64})$/i.exec(credentials[0]);
   if (!match) throw new StratumProtocolError("V3 pool WebSocket credential format is invalid");
