@@ -81,6 +81,12 @@ export class PoolMiningSession {
     this.emit("disconnected");
   }
 
+  isWorkRetained(work) {
+    const current = this.workManager.jobs?.get(work.jobId);
+    return !!current && current.generation === work.generation &&
+      current.extranonceGeneration === work.extranonceGeneration;
+  }
+
   snapshot() {
     return Object.freeze({
       connected: this.connected,
@@ -182,7 +188,7 @@ export class PoolMiningSession {
           if (!this.running) break;
           if (!Number.isSafeInteger(hit.index) || hit.index < 0 || hit.index >= validCount ||
               !Number.isSafeInteger(hit.nonce) || hit.nonce < nonce || hit.nonce >= nonce + validCount) continue;
-          if (!this.workManager.jobs?.has(jobId)) {
+          if (!this.isWorkRetained(work)) {
             this.emit("stale-share-skipped", { jobId, generation: jobGeneration, nonce: hit.nonce });
             continue;
           }
