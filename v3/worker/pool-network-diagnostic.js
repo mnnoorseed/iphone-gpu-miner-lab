@@ -145,14 +145,14 @@ export async function testPublicPoolSocket(env) {
   const ipv4 = [...new Set((dns.a?.answers || []).map(answer => answer.address)
     .filter(address => /^\d{1,3}(?:\.\d{1,3}){3}$/.test(address)))].slice(0, MAX_DIRECT_IPS);
 
-  const [tls, tcp, rawHostnameTlsPort, rawHostnameTcpPort, controlTcp] = await Promise.all([
+  const [tls, tcp, rawHostnameTlsPort, rawHostnameTcpPort, control587, control993] = await Promise.all([
     probeStratumEndpoint({ hostname, port: tlsPort, tls: true, connectSocket: connect }),
     probeStratumEndpoint({ hostname, port: tcpPort, tls: false, connectSocket: connect }),
     probeRawTcp({ hostname, port: tlsPort, connectSocket: connect }),
     probeRawTcp({ hostname, port: tcpPort, connectSocket: connect }),
-    // Gopher is a non-HTTP TCP control endpoint on port 70. Ports 80/443 are
-    // HTTP destinations and must be tested with fetch(), not cloudflare:sockets.
-    probeRawTcp({ hostname: "gopher.floodgap.com", port: 70, connectSocket: connect })
+    // External non-HTTP TCP control services. No application data or credentials are sent.
+    probeRawTcp({ hostname: "smtp.gmail.com", port: 587, connectSocket: connect }),
+    probeRawTcp({ hostname: "imap.gmail.com", port: 993, connectSocket: connect })
   ]);
 
   const directIpTcp = await Promise.all(ipv4.map(async address => {
@@ -170,8 +170,9 @@ export async function testPublicPoolSocket(env) {
     dns,
     rawTcp: { hostnameTlsPort: rawHostnameTlsPort, hostnameTcpPort: rawHostnameTcpPort, directIp: directIpTcp },
     controlConnectivity: {
-      purpose: "Independent non-HTTP outbound TCP control check; this does not carry mining traffic",
-      gopherPort70: controlTcp
+      purpose: "Independent non-HTTP outbound TCP controls; no application data or credentials are sent",
+      smtpSubmissionPort587: control587,
+      imapsPort993: control993
     },
     tls,
     tcp
