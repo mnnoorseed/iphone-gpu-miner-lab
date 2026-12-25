@@ -1,0 +1,66 @@
+name: Deploy Mini Miner V3 Pages UI
+
+on:
+  push:
+    branches:
+      - v3/deep-core-validation
+    paths:
+      - "v3/index.html"
+      - "v3/admin/**"
+      - "v3/device/**"
+      - ".github/workflows/deploy-v3-pages.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mini-miner-v3-pages-production
+  cancel-in-progress: false
+
+jobs:
+  deploy-v3-pages:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out isolated V3 branch
+        uses: actions/checkout@v4
+        with:
+          ref: v3/deep-core-validation
+
+      - name: Assemble complete V3 static site
+        run: |
+          set -euo pipefail
+          rm -rf dist
+          mkdir -p dist/v3
+          cp v3/index.html dist/index.html
+          cp v3/index.html dist/v3/index.html
+          cp -R v3/admin dist/v3/admin
+          cp -R v3/device dist/v3/device
+          test -s dist/index.html
+          test -s dist/v3/index.html
+          test -s dist/v3/admin/index.html
+          test -s dist/v3/admin/client.js
+          test -s dist/v3/device/index.html
+          test -s dist/v3/device/client.js
+          find dist -type f -print | sort
+
+      - name: Deploy complete V3 Pages site
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          test -n "$CLOUDFLARE_API_TOKEN"
+          test -n "$CLOUDFLARE_ACCOUNT_ID"
+          npx --yes wrangler@4 pages deploy dist \
+            --project-name mini-miner-v3-ui \
+            --branch v3/deep-core-validation
+
+      - name: Verify production routes
+        run: |
+          set -euo pipefail
+          base="https://mini-miner-v3-ui.pages.dev"
+          for path in / /v3/ /v3/device/ /v3/device/client.js /v3/admin/ /v3/admin/client.js; do
+            curl --fail --silent --show-error --retry 5 --retry-all-errors --retry-delay 2 "$base$path" -o /dev/null
+          done
