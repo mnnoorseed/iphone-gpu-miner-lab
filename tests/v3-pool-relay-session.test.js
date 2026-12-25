@@ -118,3 +118,18 @@ test("owner-only relay status reports idle and active device sessions", async ()
   });
   assert.equal(denied.status, 401);
 });
+
+test("stale Durable Object alarm reschedules instead of closing a newer relay session", async () => {
+  const state = stateFixture();
+  const relay = new V3PoolRelaySession(state, {});
+  const session = {
+    closed: false, rotateAt: Date.now() + 60000,
+    server: { close() { throw new Error("new session must remain open"); } },
+    upstream: { close() { throw new Error("new session must remain open"); } }
+  };
+  relay.session = session;
+  await relay.alarm();
+  assert.equal(relay.session, session);
+  assert.equal(session.closed, false);
+  assert.ok(state.calls.some(call => Array.isArray(call) && call[0] === "setAlarm" && call[1] === session.rotateAt));
+});
