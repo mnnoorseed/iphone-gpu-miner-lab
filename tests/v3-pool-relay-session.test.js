@@ -6,7 +6,7 @@ function stateFixture() {
   const calls = [];
   return {
     calls,
-    blockConcurrencyWhile: fn => fn(),
+    blockConcurrencyWhile: fn => { calls.push("blockConcurrencyWhile"); return fn(); },
     waitUntil: promise => { calls.push("waitUntil"); promise.catch(() => {}); },
     storage: {
       async setAlarm(at) { calls.push(["setAlarm", at]); },
@@ -88,5 +88,5 @@ test("newer pool relay connection supersedes an older in-flight TCP handshake wi
   const stale = await first;
   assert.equal(current.status, 200);
   assert.equal(stale.status, 409);
-  assert.equal(state.calls.some(call => Array.isArray(call) && call[0] === "blockConcurrencyWhile"), false);
+  assert.equal(state.calls.includes("blockConcurrencyWhile"), false);
 });
