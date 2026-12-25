@@ -451,8 +451,8 @@ async function openPoolSocket(request, env, device, ctx) {
   try { payout = await decodeBitcoinAddress(env.V3_PAYOUT_ADDRESS); }
   catch { return fail("The configured V3 payout address is not a valid Bitcoin mainnet address", 503); }
   const workerName = payout.address + "." + device.device_id;
-  const { connect } = await import("cloudflare:sockets");
-  const upstream = connect({ hostname: "public-pool.io", port: 14333 }, { secureTransport: "on" });
+  const { connectPublicPoolTls } = await import("./pool-relay-socket.js");
+  const upstream = connectPublicPoolTls();
   try { await upstream.opened; }
   catch (error) {
     try { upstream.close(); } catch {}
