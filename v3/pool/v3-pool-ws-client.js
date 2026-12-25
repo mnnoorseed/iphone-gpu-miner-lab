@@ -25,7 +25,7 @@ function explicitStratumRejection(error) {
 }
 
 export function createV3PoolWebSocketClient({
-  url, deviceId, credential, onNotification, onState, requestTimeoutMs = 15000,
+  url, deviceId, credential, onNotification, onState, requestTimeoutMs = 15000, connectionTimeoutMs = 40000,
   submitTimeoutMs = 60000, WebSocketImpl = globalThis.WebSocket
 } = {}) {
   if (typeof deviceId !== "string" || !/^[0-9a-f-]{36}$/i.test(deviceId)) {
@@ -46,7 +46,7 @@ export function createV3PoolWebSocketClient({
     constructor(target) { super(target, protocols); }
   }
   const client = new StratumWebSocketClient({
-    url, onNotification, onState, requestTimeoutMs, WebSocketImpl: AuthenticatedWebSocket
+    url, onNotification, onState, requestTimeoutMs, connectionTimeoutMs, WebSocketImpl: AuthenticatedWebSocket
   });
   // Give mining.submit a longer response window without slowing subscribe/authorize.
   const submit = client.submit.bind(client);
