@@ -80,7 +80,7 @@ export class V3PoolRelaySession {
     if (typeof request.url === "string" && request.url.endsWith("/diagnostic") && request.method === "GET") {
       if (request.headers.get("x-v3-internal-admin") !== "network-diagnostic") return fail("Unauthorized", 401);
       const { testPublicPoolSocket } = await import("./pool-network-diagnostic.js");
-      return json(await testPublicPoolSocket());
+      return json(await testPublicPoolSocket(this.env));
     }
     if (typeof request.url === "string" && request.url.endsWith("/status") && request.method === "GET") {
       if (request.headers.get("x-v3-internal-admin") !== "owner-console") return fail("Unauthorized", 401);
@@ -125,7 +125,7 @@ export class V3PoolRelaySession {
 
   async openSession(request, deviceId, workerName, generation = this.openGeneration) {
     const { connectPublicPoolTls } = await import("./pool-relay-socket.js");
-    const upstream = connectPublicPoolTls();
+    const upstream = connectPublicPoolTls(this.env);
     let openTimer;
     try {
       await Promise.race([
