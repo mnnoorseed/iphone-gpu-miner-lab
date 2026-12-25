@@ -621,7 +621,7 @@ async function handle(request, env, ctx) {
   return fail("Not found", 404);
 }
 
-export { DurableNonceCoordinator, V3TemplateService, V3PoolRelaySession, DurableNonceCoordinatorV2, V3TemplateServiceV2, V3PoolRelaySessionV2 };
+export { DurableNonceCoordinator, V3TemplateService, V3PoolRelaySession, DurableNonceCoordinatorV2, V3TemplateServiceV2, V3PoolRelaySessionV2, V3PoolRelaySessionLegacy };
 export default {
   async fetch(request, env, ctx) {
     let allowedHeaders = {};
