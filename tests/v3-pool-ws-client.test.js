@@ -21,7 +21,7 @@ test("V3 browser client carries device credentials in negotiated subprotocols, n
       FakeWebSocket.last = this;
     }
     close() { this.readyState = FakeWebSocket.CLOSED; this.dispatchEvent(new Event("close")); }
-    send() {}
+    send(value) { this.sent = this.sent || []; this.sent.push(value); }
   }
   const client = createV3PoolWebSocketClient({
     url: "wss://v3.example.test/api/v3/device/pool/socket",
@@ -51,4 +51,41 @@ test("V3 WebSocket relay parses exactly one valid device credential subprotocol"
     "mini-miner-v3, mini-miner-v3-auth." + deviceId + "." + credential +
     ", mini-miner-v3-auth." + deviceId + "." + credential
   ), /Exactly one/);
+});
+
+test("V3 pool client tags explicit Stratum share rejections distinctly", async () => {
+  class FakeWebSocket extends EventTarget {
+    static CONNECTING = 0;
+    static OPEN = 1;
+    static CLOSING = 2;
+    static CLOSED = 3;
+    static last = null;
+    constructor(url, protocols) {
+      super();
+      this.url = url;
+      this.protocols = protocols;
+      this.readyState = FakeWebSocket.CONNECTING;
+      this.sent = [];
+      FakeWebSocket.last = this;
+    }
+    send(value) { this.sent.push(value); }
+    close() { this.readyState = FakeWebSocket.CLOSED; this.dispatchEvent(new Event("close")); }
+  }
+  const client = createV3PoolWebSocketClient({
+    url: "wss://v3.example.test/api/v3/device/pool/socket",
+    deviceId, credential, WebSocketImpl: FakeWebSocket
+  });
+  const connecting = client.connect();
+  FakeWebSocket.last.readyState = FakeWebSocket.OPEN;
+  FakeWebSocket.last.dispatchEvent(new Event("open"));
+  await connecting;
+  const pending = client.submit(undefined, "worker", "job-1", "00000001", "65a0bc00", "01000000");
+  const request = JSON.parse(FakeWebSocket.last.sent[0]);
+  const message = new Event("message");
+  Object.defineProperty(message, "data", {
+    value: JSON.stringify({ id: request.id, result: null, error: [23, "Low difficulty share", null] })
+  });
+  FakeWebSocket.last.dispatchEvent(message);
+  await assert.rejects(pending, error => error.poolRejected === true && /Low difficulty share/.test(error.message));
+  client.close();
 });
