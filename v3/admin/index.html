@@ -41,6 +41,12 @@ button:disabled{opacity:.45}pre{white-space:pre-wrap;overflow-wrap:anywhere;back
 <pre id="poolResult">No pool relay status requested.</pre>
 </section>
 <section class="panel">
+<strong>Public Pool network diagnostic</strong>
+<p class="notice">Tests the configured PPLNS Stratum V1 TLS endpoint and the documented non-TLS TCP endpoint. Sends a harmless mining.subscribe handshake only; it does not authorize a miner or submit shares.</p>
+<button id="poolDiagnostic" class="secondary">Test Public Pool TCP and TLS</button>
+<pre id="diagnosticResult">No network diagnostic run.</pre>
+</section>
+<section class="panel">
 <strong>Revoke device</strong>
 <label for="revokeId">Device ID</label><input id="revokeId" autocomplete="off" placeholder="Device ID to revoke">
 <button id="revoke" class="danger">Revoke credential</button>
