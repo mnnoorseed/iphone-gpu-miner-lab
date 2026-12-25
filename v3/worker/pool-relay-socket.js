@@ -1,6 +1,7 @@
 import { connect } from "cloudflare:sockets";
 
 // Pool destination is controlled only by the deployed Worker environment.
+// Keep TLS mandatory: this socket is the Worker-to-Stratum transport, not browser WSS.
 export function connectPublicPoolTls(env) {
   const hostname = String(env?.POOL_HOST || "").trim();
   const port = Number(env?.POOL_PORT);
