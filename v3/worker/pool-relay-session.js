@@ -91,7 +91,8 @@ export class V3PoolRelaySession {
         deviceId: session?.deviceId ?? null,
         workerName: session?.workerName ?? null,
         startedAt: session?.startedAt ?? null,
-        rotateAt: session?.rotateAt ?? null
+        rotateAt: session?.rotateAt ?? null,
+        inFlightSubmissions: session?.pendingSubmissions?.size ?? 0
       });
     }
     if (request.method !== "GET") return fail("Pool relay requires GET", 405);
