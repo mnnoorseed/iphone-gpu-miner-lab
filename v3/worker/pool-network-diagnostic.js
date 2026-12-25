@@ -1,6 +1,34 @@
 const OPEN_TIMEOUT_MS = 8000;
 const RESPONSE_TIMEOUT_MS = 5000;
 const MAX_RESPONSE_CHARS = 2048;
+export async function resolvePublicPoolDns(hostname = "public-pool.io", fetchImpl = fetch) {
+  const lookup = async type => {
+    const url = new URL("https://cloudflare-dns.com/dns-query");
+    url.searchParams.set("name", hostname);
+    url.searchParams.set("type", type);
+    try {
+      const response = await fetchImpl(url, {
+        headers: { accept: "application/dns-json" },
+        signal: AbortSignal.timeout(5000)
+      });
+      const payload = await response.json();
+      return {
+        type,
+        httpStatus: response.status,
+        dnsStatus: payload.Status ?? null,
+        answers: Array.isArray(payload.Answer)
+          ? payload.Answer.filter(answer => answer.type === (type === "A" ? 1 : 28))
+              .map(answer => ({ address: answer.data, ttl: answer.TTL }))
+          : []
+      };
+    } catch (error) {
+      return { type, error: error instanceof Error ? error.message : String(error), answers: [] };
+    }
+  };
+  const [a, aaaa] = await Promise.all([lookup("A"), lookup("AAAA")]);
+  return { hostname, a, aaaa };
+}
+
 
 export async function probeStratumEndpoint({ hostname, port, tls, connectSocket, responseTimeoutMs = RESPONSE_TIMEOUT_MS }) {
   let socket;
