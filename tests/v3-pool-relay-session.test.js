@@ -59,3 +59,34 @@ test("new pool relay session identity must bind worker name to the authenticated
   };
   assert.equal((await relay.fetch(request)).status, 401);
 });
+
+test("newer pool relay connection supersedes an older in-flight TCP handshake without a concurrency gate", async () => {
+  const state = stateFixture();
+  const relay = new V3PoolRelaySession(state, {});
+  const deviceId = "123e4567-e89b-12d3-a456-426614174000";
+  const headers = new Map([
+    ["upgrade", "websocket"],
+    ["x-v3-device-id", deviceId],
+    ["x-v3-pool-worker", "1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa." + deviceId]
+  ]);
+  const request = { method: "GET", headers: { get: name => headers.get(name.toLowerCase()) ?? null } };
+  const gates = new Map();
+  relay.openSession = async (_request, _deviceId, _workerName, generation) => {
+    await new Promise(resolve => gates.set(generation, resolve));
+    return generation === relay.openGeneration
+      ? new Response("current", { status: 200 })
+      : new Response("superseded", { status: 409 });
+  };
+  const first = relay.fetch(request);
+  await new Promise(resolve => setTimeout(resolve, 0));
+  const second = relay.fetch(request);
+  await new Promise(resolve => setTimeout(resolve, 0));
+  assert.equal(relay.openGeneration, 2);
+  gates.get(2)();
+  const current = await second;
+  gates.get(1)();
+  const stale = await first;
+  assert.equal(current.status, 200);
+  assert.equal(stale.status, 409);
+  assert.equal(state.calls.some(call => Array.isArray(call) && call[0] === "blockConcurrencyWhile"), false);
+});
