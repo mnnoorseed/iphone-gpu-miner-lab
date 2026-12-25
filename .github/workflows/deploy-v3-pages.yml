@@ -1,3 +1,4 @@
+# Re-trigger the isolated V3 Pages deployment after Owner Console interaction fixes.
 name: Deploy Mini Miner V3 Pages UI
 
 on:
