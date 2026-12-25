@@ -83,7 +83,7 @@ export class V3PoolRelaySession {
 
     const pair = new WebSocketPair();
     const [client, server] = Object.values(pair);
-    server.accept({ allowHalfOpen: true });
+    server.accept();
     const session = {
       deviceId, workerName, server, upstream,
       reader: upstream.readable.getReader(),
