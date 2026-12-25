@@ -114,3 +114,18 @@ test("does not start before successful pool authorization", async () => {
   fixture.session.connected = false;
   await assert.rejects(fixture.session.start(), /Connect and authorize/);
 });
+
+test("same job ID with a new generation cannot authorize an old in-flight candidate", async () => {
+  const fixture = makeFixture({ holdVerify: true });
+  await fixture.session.connect();
+  const mining = fixture.session.start();
+  await fixture.verifyStarted;
+  fixture.session.handleNotification({ type: "notification", method: "mining.notify", params: ["job-1", false] });
+  assert.equal(fixture.workManager.jobs.get("job-1").generation, 2);
+  fixture.releaseVerify();
+  await new Promise(resolve => setTimeout(resolve, 20));
+  fixture.session.stop();
+  await mining;
+  assert.equal(fixture.calls.filter(call => Array.isArray(call) && call[0] === "submit").length, 0);
+  assert.ok(fixture.events.some(event => event.type === "stale-share-skipped"));
+});
