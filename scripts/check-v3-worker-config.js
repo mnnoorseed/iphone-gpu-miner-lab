@@ -20,6 +20,11 @@ const poolRelaySessionSource = readFileSync("v3/worker/pool-relay-session.js", "
 assert.match(poolRelaySessionSource, /rewritePoolRelayRequest/);
 assert.match(poolRelaySessionSource, /ROTATE_AFTER_MS = 14 \* 60 \* 1000/);
 assert.ok(poolRelaySessionSource.includes("new PoolRelayFrameLimiter()"));
+assert.ok(poolRelaySessionSource.includes("recordPoolSharePending"));
+assert.ok(poolRelaySessionSource.includes("recordPoolShareOutcome"));
+assert.ok(poolRelaySessionSource.includes("markPendingPoolSharesUnknown"));
+assert.ok(workerSource.includes("acceptedShares"));
+assert.ok(poolStatsMigration.includes("pending_shares INTEGER NOT NULL DEFAULT 0"));
 assert.match(poolPolicySource, /maxRequestsPerMinute = 120/);
 assert.match(poolPolicySource, /maxPendingFrames = 64/);
 assert.ok(poolRelaySessionSource.includes("async alarm()"));
