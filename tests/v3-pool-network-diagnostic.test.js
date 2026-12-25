@@ -39,7 +39,7 @@ test("Stratum probe reports a response timeout separately from socket-open succe
   const readable = new ReadableStream({ start() {} });
   const writable = new WritableStream();
   const result = await probeStratumEndpoint({
-    hostname: "public-pool.io", port: 13333, tls: false,
+    hostname: "public-pool.io", port: 13333, tls: false, responseTimeoutMs: 20,
     connectSocket: () => ({ opened: Promise.resolve(), readable, writable, close() {} })
   });
   assert.equal(result.connected, true);
