@@ -108,8 +108,9 @@ export class V3PoolRelaySession {
       return fail("Could not schedule secure pool session rotation", 503);
     }
 
-    const pump = this.pumpUpstream(session);
-    this.state.waitUntil?.(pump);
+    // The active WebSocket and pending socket read keep this Durable Object alive.
+    // Do not use waitUntil for the normal lifetime of the relay connection.
+    void this.pumpUpstream(session);
     if (generation !== this.openGeneration || session.closed) {
       await this.closeSession(session, 1012, "Pool relay connection was superseded");
       return fail("Pool relay connection was superseded by a newer session", 409);
