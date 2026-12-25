@@ -811,7 +811,9 @@ test("pool relay identity is derived from authenticated device and central payou
 });
 
 test("pool relay refuses to open when central payout address is absent or invalid", async () => {
-  const { env } = makeEnv();
+  const { env } = makeEnv({
+    POOL_RELAY: { idFromName: id => id, get: () => ({ fetch: async () => Response.json({ ok: true }) }) }
+  });
   const created = await (await call(env, "/api/v3/admin/devices", {
     method: "POST", token: ADMIN, body: { ownerId: "pool-no-payout" }
   })).json();
