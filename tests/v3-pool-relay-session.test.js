@@ -1,0 +1,58 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { V3PoolRelaySession } from "../v3/worker/pool-relay-session.js";
+
+function stateFixture() {
+  const calls = [];
+  return {
+    calls,
+    blockConcurrencyWhile: fn => fn(),
+    waitUntil: promise => { calls.push("waitUntil"); promise.catch(() => {}); },
+    storage: {
+      async setAlarm(at) { calls.push(["setAlarm", at]); },
+      async deleteAlarm() { calls.push("deleteAlarm"); }
+    }
+  };
+}
+
+test("V3 pool relay Durable Object rejects non-upgrade and missing internal identity", async () => {
+  const state = stateFixture();
+  const relay = new V3PoolRelaySession(state, {});
+  const ordinary = await relay.fetch(new Request("https://do.test/pool"));
+  assert.equal(ordinary.status, 426);
+  const invalid = await relay.fetch(new Request("https://do.test/pool", {
+    headers: { upgrade: "websocket" }
+  }));
+  assert.equal(invalid.status, 401);
+});
+
+test("V3 pool relay alarm rotates an active TCP/WebSocket session at the 14-minute boundary", async () => {
+  const state = stateFixture();
+  const relay = new V3PoolRelaySession(state, {});
+  const closed = [];
+  relay.session = {
+    closed: false,
+    server: { close(code, reason) { closed.push(["websocket", code, reason]); } },
+    upstream: { close() { closed.push(["tcp"]); } }
+  };
+  await relay.alarm();
+  assert.equal(relay.session, null);
+  assert.deepEqual(closed, [
+    ["websocket", 1012, "Scheduled 14-minute pool relay rotation"],
+    ["tcp"]
+  ]);
+  assert.ok(state.calls.includes("deleteAlarm"));
+});
+
+test("new pool relay session identity must bind worker name to the authenticated device ID", async () => {
+  const state = stateFixture();
+  const relay = new V3PoolRelaySession(state, {});
+  const request = new Request("https://do.test/pool", {
+    headers: {
+      upgrade: "websocket",
+      "x-v3-device-id": "123e4567-e89b-12d3-a456-426614174000",
+      "x-v3-pool-worker": "1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa.other-device"
+    }
+  });
+  assert.equal((await relay.fetch(request)).status, 401);
+});
