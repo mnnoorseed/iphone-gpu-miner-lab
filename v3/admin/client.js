@@ -65,3 +65,10 @@ $("poolStatus").addEventListener("click",async()=>{
  catch(error){show("poolResult",{ok:false,error:error.message});}
  finally{button.disabled=false;}
 });
+
+$("poolDiagnostic").addEventListener("click",async()=>{
+ const button=$("poolDiagnostic");button.disabled=true;
+ try{show("diagnosticResult",await request("/api/v3/admin/pool/diagnostic",{method:"GET"}));}
+ catch(error){show("diagnosticResult",{ok:false,error:error.message});}
+ finally{button.disabled=false;}
+});
