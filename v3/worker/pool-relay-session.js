@@ -137,9 +137,12 @@ export class V3PoolRelaySession {
     }
     catch (error) {
       try { upstream.close(); } catch {}
+      const { resolvePublicPoolDns } = await import("./pool-network-diagnostic.js");
+      const dns = await resolvePublicPoolDns(String(this.env?.POOL_HOST || "public-pool.io"));
       console.error(JSON.stringify({
         message: "V3 Public Pool TLS connection failed", deviceId,
-        error: error instanceof Error ? error.message : String(error)
+        error: error instanceof Error ? error.message : String(error),
+        dns
       }));
       return fail("Could not establish a secure connection to Public Pool", 502);
     } finally {
