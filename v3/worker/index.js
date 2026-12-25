@@ -205,6 +205,40 @@ async function workStatus(request, env) {
   if (!await secretMatches(request, env.V3_ADMIN_TOKEN)) return fail("Unauthorized", 401);
   return json(await templateServiceRequest(env, "/status", null, "GET"));
 }
+async function poolRelayStatus(request, env) {
+  if (!await secretMatches(request, env.V3_ADMIN_TOKEN)) return fail("Unauthorized", 401);
+  if (!env.POOL_RELAY) return fail("The V3 pool relay Durable Object binding is unavailable", 503);
+  const rows = await env.DB.prepare(
+    "SELECT device_id, owner_id FROM v3_devices WHERE status = 'active' ORDER BY created_at LIMIT 100"
+  ).all();
+  const devices = Array.isArray(rows.results) ? rows.results : [];
+  const statuses = await Promise.all(devices.map(async device => {
+    try {
+      const stub = env.POOL_RELAY.get(env.POOL_RELAY.idFromName(device.device_id));
+      const response = await stub.fetch("https://pool-relay.internal/status", {
+        method: "GET",
+        headers: { "x-v3-internal-admin": "owner-console" }
+      });
+      const payload = await response.json();
+      if (!response.ok || payload?.ok !== true) {
+        return { deviceId: device.device_id, ownerId: device.owner_id, active: false, error: payload?.error || "Status unavailable" };
+      }
+      return { deviceId: device.device_id, ownerId: device.owner_id, ...payload };
+    } catch (error) {
+      return {
+        deviceId: device.device_id, ownerId: device.owner_id, active: false,
+        error: error instanceof Error ? error.message : "Pool relay status unavailable"
+      };
+    }
+  }));
+  return json({
+    ok: true,
+    deviceCount: statuses.length,
+    activeRelayCount: statuses.filter(item => item.active).length,
+    devices: statuses
+  });
+}
+
 async function getWorkForDevice(env) {
   const row = await env.DB.prepare(
     "SELECT work_id, generation, template_json, coinbase_options_json FROM v3_work_templates WHERE active = 1 ORDER BY created_at DESC LIMIT 1"
@@ -491,6 +525,7 @@ async function handle(request, env, ctx) {
   if (url.pathname === "/api/v3/admin/work/start" && request.method === "POST") return startWork(request, env);
   if (url.pathname === "/api/v3/admin/work/stop" && request.method === "POST") return stopWork(request, env);
   if (url.pathname === "/api/v3/admin/work/status" && request.method === "GET") return workStatus(request, env);
+  if (url.pathname === "/api/v3/admin/pool/status" && request.method === "GET") return poolRelayStatus(request, env);
   if (url.pathname.startsWith("/api/v3/admin/devices/") || url.pathname === "/api/v3/admin/devices") {
     if (request.method !== "POST") return fail("Method not allowed", 405);
     return adminDevices(request, env, url.pathname);
