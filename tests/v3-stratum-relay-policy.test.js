@@ -55,7 +55,7 @@ test("V3 WebSocket authentication rejects extra or duplicate subprotocols", asyn
 
 test("per-session relay limiter bounds request rate and queued frames", () => {
   const limiter = new PoolRelayFrameLimiter({
-    maxFramesPerMinute: 3, maxPendingFrames: 1, windowMs: 1000
+    maxRequestsPerMinute: 3, maxPendingFrames: 1, windowMs: 1000
   });
   assert.equal(limiter.beginFrame(2, 10000), true);
   assert.equal(limiter.beginFrame(1, 10001), false);
@@ -64,7 +64,7 @@ test("per-session relay limiter bounds request rate and queued frames", () => {
   assert.equal(limiter.beginFrame(1, 10003), false);
   limiter.finishFrame();
   assert.equal(limiter.beginFrame(1, 11000), true);
-  assert.equal(limiter.snapshot().frameCount, 1);
+  assert.equal(limiter.snapshot().requestCount, 1);
   assert.equal(limiter.snapshot().pendingFrames, 1);
   assert.equal(limiter.beginFrame(0, 11001), false);
 });
