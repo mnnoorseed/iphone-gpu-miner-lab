@@ -160,7 +160,9 @@ $("loginForm").addEventListener("submit", async event => {
     $("logout").hidden = false;
     setConnection(true, "Owner signed in");
     show("connectionResult", { ok: true, expiresAt: new Date(payload.expiresAt).toISOString() });
-    await refreshAll();
+    await refreshAll().catch(error => {
+      show("connectionResult", { ok: true, warning: "Signed in, but dashboard data could not fully refresh.", detail: error.message });
+    });
   } catch (error) {
     ownerSessionToken = "";
     $("loginPanel").hidden = false;
