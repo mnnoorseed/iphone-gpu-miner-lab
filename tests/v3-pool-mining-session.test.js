@@ -198,3 +198,28 @@ test("transport loss clears authorization and permits a fresh subscribe/authoriz
   assert.equal(fixture.calls.filter(call => call === "subscribe").length, 2);
   assert.equal(fixture.calls.filter(call => Array.isArray(call) && call[0] === "authorize").length, 2);
 });
+
+test("buffers early pool notifications until the subscribe response installs extranonce state", async () => {
+  const fixture = makeFixture();
+  const subscribe = fixture.session.client.subscribe.bind(fixture.session.client);
+  fixture.session.client.subscribe = async () => {
+    fixture.session.handleNotification({ type: "notification", method: "mining.set_difficulty", params: [1] });
+    fixture.session.handleNotification({ type: "notification", method: "mining.notify", params: ["early-job", false] });
+    return subscribe();
+  };
+  await fixture.session.connect();
+  assert.equal(fixture.session.subscriptionReady, true);
+  assert.equal(fixture.session.pendingNotifications.length, 0);
+  assert.equal(fixture.workManager.job.jobId, "early-job");
+  assert.ok(fixture.events.some(event => event.type === "job" && event.jobId === "early-job"));
+});
+
+test("bounds notifications received before the pool subscription completes", () => {
+  const fixture = makeFixture();
+  for (let i = 0; i < fixture.session.maxPendingNotifications + 1; i++) {
+    fixture.session.handleNotification({ type: "notification", method: "mining.notify", params: ["early-" + i, false] });
+  }
+  assert.equal(fixture.session.pendingNotifications.length, 0);
+  assert.ok(fixture.events.some(event => event.type === "protocol-error"));
+  assert.ok(fixture.calls.includes("close"));
+});
