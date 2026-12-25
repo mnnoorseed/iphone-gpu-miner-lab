@@ -98,7 +98,7 @@ try {
     await route.fulfill({ status: 200, headers, body: JSON.stringify(payload) });
   });
   await devicePage.addInitScript(() => {
-    window.__poolWsConnections = [];
+    window.__poolWsConnections = []; window.__poolSubmits = [];
     class MockPoolWebSocket extends EventTarget {
       static CONNECTING = 0; static OPEN = 1; static CLOSING = 2; static CLOSED = 3;
       constructor(url, protocols) {
@@ -111,7 +111,7 @@ try {
         const sendMessage = payload => this.dispatchEvent(new MessageEvent("message", { data: JSON.stringify(payload) }));
         if (request.method === "mining.subscribe") {
           // Exercise a difficulty notification arriving before the subscribe response.
-          sendMessage({ method: "mining.set_difficulty", params: [1] });
+          sendMessage({ method: "mining.set_difficulty", params: [0.000001] });
           sendMessage({ id: request.id, result: [[], "aabb", 4], error: null });
           sendMessage({ method: "mining.notify", params: [
             "browser-pool-job", "00".repeat(32), "01000000", "02", [],
@@ -120,6 +120,7 @@ try {
         } else if (request.method === "mining.authorize") {
           sendMessage({ id: request.id, result: true, error: null });
         } else if (request.method === "mining.submit") {
+          window.__poolSubmits.push(request);
           sendMessage({ id: request.id, result: true, error: null });
         }
       }
@@ -153,7 +154,7 @@ try {
   await devicePage.locator("#credential").fill("a".repeat(64));
   await devicePage.click("#pool-connect");
   await devicePage.waitForFunction(() => document.getElementById("pool-state")?.textContent === "Authorized", null, { timeout: 15000 });
-  assert.equal(await devicePage.locator("#pool-difficulty").textContent(), "1",
+  assert.equal(await devicePage.locator("#pool-difficulty").textContent(), "0.000001",
     "V3 pool client did not apply the early Stratum difficulty notification");
   assert.ok((await devicePage.locator("#log").textContent()).includes("Pool job browser-pool-job received"),
     "V3 pool client did not process the Stratum job notification");
@@ -161,8 +162,14 @@ try {
   assert.match(poolSocket.url, /^wss:\/\/mock-v3\.invalid\/api\/v3\/device\/pool\/socket$/);
   assert.equal(poolSocket.protocols[0], "mini-miner-v3");
   assert.match(poolSocket.protocols[1], /^mini-miner-v3-auth\.123e4567-e89b-12d3-a456-426614174000\.[a-f0-9]{64}$/);
+  await devicePage.click("#pool-start");
+  await devicePage.waitForFunction(() => Number(document.getElementById("pool-accepted")?.textContent || 0) > 0,
+    null, { timeout: 30000 });
+  const submittedPoolShares = await devicePage.evaluate(() => window.__poolSubmits.length);
+  assert.ok(submittedPoolShares > 0, "V3 pool GPU loop did not submit a CPU-verified share");
+  await devicePage.click("#pool-stop");
   assert.deepEqual(deviceErrors, [], "V3 Public Pool device mode raised browser runtime errors");
-  console.log("V3 Public Pool Safari client mock-Stratum integration: PASS (authenticated WSS → subscribe → early difficulty → job → authorize)");
+  console.log("V3 Public Pool Safari GPU integration: PASS (authenticated WSS → Stratum job → GPU search → CPU verification → accepted share)");
   await devicePage.close(); // Release the device client's WebGL context.
 
   const labPage = await browser.newPage();
