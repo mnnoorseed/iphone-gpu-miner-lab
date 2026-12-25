@@ -24,6 +24,7 @@ test("builds pool work while keeping share and network targets separate", async 
   assert.equal(work.mode, "pool");
   assert.equal(work.workerName, "test.worker");
   assert.equal(work.extranonce1, "aabb");
+  assert.equal(work.extranonceGeneration, pool.extranonceGeneration);
   assert.equal(work.extranonce2, "00000007");
   assert.equal(work.headerPrefix.length, 76);
   assert.equal(work.shareTargetHex.length, 64);
