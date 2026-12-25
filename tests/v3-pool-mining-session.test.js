@@ -223,3 +223,27 @@ test("bounds notifications received before the pool subscription completes", () 
   assert.ok(fixture.events.some(event => event.type === "protocol-error"));
   assert.ok(fixture.calls.includes("close"));
 });
+
+test("preserves prefix history and can mine again after transport reauthorization", async () => {
+  const fixture = makeFixture();
+  await fixture.session.connect();
+  const firstRun = fixture.session.start();
+  for (let i = 0; i < 50 && !fixture.events.some(event => event.type === "work-ready"); i++) {
+    await new Promise(resolve => setTimeout(resolve, 5));
+  }
+  fixture.session.handleTransportState("disconnected");
+  await firstRun;
+  await fixture.session.connect();
+  fixture.session.handleNotification({
+    type: "notification", method: "mining.notify", params: ["job-after-reconnect", true]
+  });
+  const secondRun = fixture.session.start();
+  for (let i = 0; i < 50 && fixture.events.filter(event => event.type === "work-ready").length < 2; i++) {
+    await new Promise(resolve => setTimeout(resolve, 5));
+  }
+  fixture.session.stop();
+  await secondRun;
+  assert.deepEqual(fixture.events.filter(event => event.type === "work-ready").map(event => event.extranonce2),
+    ["00000000", "00000001"]);
+  assert.equal(fixture.session.snapshot().usedHeaderPrefixes, 2);
+});
