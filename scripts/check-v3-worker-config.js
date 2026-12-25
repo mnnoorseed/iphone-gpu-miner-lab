@@ -54,9 +54,12 @@ assert.deepEqual(config.migrations[0].new_sqlite_classes, ["DurableNonceCoordina
 assert.deepEqual(config.migrations[1].new_sqlite_classes, ["V3PoolRelaySession"]);
 assert.equal(schema, migration.trimEnd() + "\n\n" + poolStatsMigration, "Readable V3 schema must equal the ordered D1 migrations");
 assert.match(poolStatsMigration, /CREATE TABLE IF NOT EXISTS v3_pool_device_stats/);
-assert.equal(config.d1_databases[0].database_id, "00000000-0000-0000-0000-000000000000",
+assert.match(config.d1_databases[0].database_id,
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i,
+  "Configure a valid Cloudflare D1 database UUID before provisioning or deployment");
+assert.notEqual(config.d1_databases[0].database_id, "00000000-0000-0000-0000-000000000000",
   "Replace the non-deployable placeholder before provisioning or deployment");
 for (const forbidden of ["V3_ADMIN_TOKEN", "COORDINATOR_TOKEN", "BITCOIN_RPC_USERNAME", "BITCOIN_RPC_PASSWORD", "BITCOIN_RPC_URL"]) {
   assert.equal(Object.hasOwn(config.vars || {}, forbidden), false, forbidden + " must be a Worker secret, not a source-controlled variable");
 }
-console.log("V3 Worker config/schema checks passed (D1 ID intentionally remains a placeholder).");
+console.log("V3 Worker config/schema checks passed (D1 binding uses a provisioned database UUID).");
