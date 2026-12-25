@@ -36,7 +36,12 @@ function makeFixture({ holdVerify = false } = {}) {
       return {
         mode: "pool", jobId, generation: current.generation, extranonceGeneration: current.extranonceGeneration,
         extranonce2: counter.toString(16).padStart(8, "0"), ntime: "65a0bc00",
-        headerPrefix: new Uint8Array(76), shareTargetHex: current.shareTargetHex,
+        headerPrefix: (() => {
+          const prefix = new Uint8Array(76);
+          prefix[0] = counter & 255;
+          prefix[1] = (counter >>> 8) & 255;
+          return prefix;
+        })(), shareTargetHex: current.shareTargetHex,
         networkTargetHex: "0".repeat(64), shareDifficulty: 1
       };
     }
