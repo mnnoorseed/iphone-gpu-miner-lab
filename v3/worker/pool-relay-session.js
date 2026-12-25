@@ -145,6 +145,11 @@ export class V3PoolRelaySession {
       console.error(JSON.stringify({ message: "Could not recover prior pool share counters", deviceId,
         error: error instanceof Error ? error.message : String(error) }));
     }
+    if (generation !== this.openGeneration) {
+      try { server.close(1012, "Pool relay connection superseded during recovery"); } catch {}
+      try { upstream.close(); } catch {}
+      return fail("Pool relay connection was superseded by a newer session", 409);
+    }
     const session = {
       deviceId, workerName, server, upstream,
       pendingSubmissions: new Map(),
@@ -195,6 +200,7 @@ export class V3PoolRelaySession {
                 error: error instanceof Error ? error.message : String(error) }));
             }
           }
+          if (session.closed) break;
           await session.writer.write(session.encoder.encode(forwarded));
         }
       }).catch(error => {
