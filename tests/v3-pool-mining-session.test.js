@@ -5,8 +5,9 @@ import { PoolMiningSession } from "../v3/pool/pool-mining-session.js";
 function makeFixture({ holdVerify = false } = {}) {
   const events = [];
   const calls = [];
-  let releaseVerify;
+  let releaseVerify, markVerifyStarted;
   const verifyGate = new Promise(resolve => { releaseVerify = resolve; });
+  const verifyStarted = new Promise(resolve => { markVerifyStarted = resolve; });
   const digest = new Uint8Array(32);
   const client = {
     async connect() { calls.push("connect"); },
@@ -56,7 +57,10 @@ function makeFixture({ holdVerify = false } = {}) {
         return [{ index: 0, nonce: start, digest }];
       },
       async verifyNonce() {
-        if (holdVerify) await verifyGate;
+        if (holdVerify) {
+          markVerifyStarted();
+          await verifyGate;
+        }
         return digest;
       },
       dispose() {}
@@ -66,7 +70,7 @@ function makeFixture({ holdVerify = false } = {}) {
     client, workManager, workerName: "test.worker", engineFactory, batchSize: 4,
     onEvent: event => events.push(event)
   });
-  return { session, events, calls, workManager, releaseVerify, get engineInstances() { return engineInstances; } };
+  return { session, events, calls, workManager, releaseVerify, verifyStarted, get engineInstances() { return engineInstances; } };
 }
 
 test("connects, subscribes, authorizes, scans, CPU-verifies and submits a share once", async () => {
@@ -79,8 +83,8 @@ test("connects, subscribes, authorizes, scans, CPU-verifies and submits a share 
   }
   fixture.session.stop();
   await mining;
-  assert.deepEqual(fixture.calls.slice(0, 3), [
-    "connect", "subscribe", ["authorize", "test.worker", "x"]
+  assert.deepEqual(fixture.calls.slice(0, 4), [
+    "connect", "subscribe", ["accepted-subscribe", [[], "aabb", 4]], ["authorize", "test.worker", "x"]
   ]);
   assert.equal(fixture.calls.filter(call => Array.isArray(call) && call[0] === "submit").length, 1);
   assert.equal(fixture.events.find(event => event.type === "share-result").status, "accepted");
@@ -94,7 +98,9 @@ test("clean-job notification prevents an in-flight stale candidate from being su
   for (let i = 0; i < 50 && !fixture.events.some(event => event.type === "work-ready"); i++) {
     await new Promise(resolve => setTimeout(resolve, 5));
   }
+  await fixture.verifyStarted;
   fixture.session.handleNotification({ type: "notification", method: "mining.notify", params: ["job-2", true] });
+  assert.equal(fixture.workManager.jobs.has("job-1"), false);
   fixture.releaseVerify();
   await new Promise(resolve => setTimeout(resolve, 20));
   fixture.session.stop();
