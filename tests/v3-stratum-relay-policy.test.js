@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { rewritePoolRelayRequest, splitStratumFrames } from "../v3/pool/stratum-relay-policy.js";
+import { rewritePoolRelayRequest, splitStratumFrames, PoolRelayFrameLimiter } from "../v3/pool/stratum-relay-policy.js";
 
 const worker = "1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa.device-123";
 
@@ -51,4 +51,20 @@ test("V3 WebSocket authentication rejects extra or duplicate subprotocols", asyn
     "12345678-1234-1234-1234-123456789abc");
   assert.throws(() => parseV3PoolWebSocketCredentials("mini-miner-v3, " + auth + ", extra"));
   assert.throws(() => parseV3PoolWebSocketCredentials("mini-miner-v3, " + auth + ", " + auth));
+});
+
+test("per-session relay limiter bounds request rate and queued frames", () => {
+  const limiter = new PoolRelayFrameLimiter({
+    maxFramesPerMinute: 3, maxPendingFrames: 1, windowMs: 1000
+  });
+  assert.equal(limiter.beginFrame(2, 10000), true);
+  assert.equal(limiter.beginFrame(1, 10001), false);
+  limiter.finishFrame();
+  assert.equal(limiter.beginFrame(1, 10002), true);
+  assert.equal(limiter.beginFrame(1, 10003), false);
+  limiter.finishFrame();
+  assert.equal(limiter.beginFrame(1, 11000), true);
+  assert.equal(limiter.snapshot().frameCount, 1);
+  assert.equal(limiter.snapshot().pendingFrames, 1);
+  assert.equal(limiter.beginFrame(0, 11001), false);
 });
