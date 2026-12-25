@@ -132,6 +132,7 @@ export class StratumPoolWorkManager {
       workerName: this.workerName,
       jobId: job.jobId,
       generation: job.generation,
+      extranonceGeneration: job.extranonceGeneration,
       cleanJobs: job.cleanJobs,
       extranonce1,
       extranonce2,
