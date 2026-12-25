@@ -723,7 +723,7 @@ test("owner pool fleet status aggregates relay sessions and authoritative pool s
   const deviceId = "123e4567-e89b-12d3-a456-426614174000";
   const originalPrepare = env.DB.prepare.bind(env.DB);
   env.DB.prepare = sql => {
-    if (sql.includes("SELECT device_id, owner_id FROM v3_devices")) {
+    if (sql.includes("SELECT device_id, owner_id, created_at, last_seen_at FROM v3_devices")) {
       return { async all() { return { results: [{ device_id: deviceId, owner_id: "owner-1" }] }; } };
     }
     if (sql.includes("FROM v3_pool_device_stats")) {
@@ -768,7 +768,7 @@ test("owner pool fleet status aggregates the full 100-device ceiling", async () 
   }));
   const originalPrepare = env.DB.prepare.bind(env.DB);
   env.DB.prepare = sql => {
-    if (sql.includes("SELECT device_id, owner_id FROM v3_devices")) {
+    if (sql.includes("SELECT device_id, owner_id, created_at, last_seen_at FROM v3_devices")) {
       return { async all() { return { results: devices }; } };
     }
     if (sql.includes("FROM v3_pool_device_stats")) {
