@@ -8,6 +8,8 @@ on:
       - "v3/worker/**"
       - "v3/deep-core/**"
       - "v3/pool/**"
+      - "v3/device/**"
+      - "stratum-ws-client.js"
       - ".github/workflows/deploy-v3-worker.yml"
 
 permissions:
