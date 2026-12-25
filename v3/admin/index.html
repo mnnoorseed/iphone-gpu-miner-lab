@@ -42,7 +42,7 @@ label{display:block;color:#b8c8dc;font-size:12px;margin:13px 0 6px}input{width:1
  <a href="#overview">Overview</a><a href="#devices">Devices</a><a href="#pool">Public Pool</a><a href="#core">Bitcoin Core</a><a href="#settings">Connection</a>
 </nav>
 <section id="overview" class="metrics" aria-label="Fleet overview">
- <article class="metric"><div class="metric-label">Enrolled devices</div><div class="metric-value" id="metricDevices">—</div><div class="metric-note">Active credentials in fleet</div></article>
+ <article class="metric"><div class="metric-label">Enrolled devices</div><div class="metric-value" id="metricDevices">—</div><div class="metric-note">Approved device credentials</div></article>
  <article class="metric"><div class="metric-label">Connected relays</div><div class="metric-value" id="metricRelays">—</div><div class="metric-note">Authenticated live sessions</div></article>
  <article class="metric"><div class="metric-label">Accepted shares</div><div class="metric-value" id="metricAccepted">—</div><div class="metric-note">Pool acknowledgements observed</div></article>
  <article class="metric"><div class="metric-label">Pending shares</div><div class="metric-value" id="metricPending">—</div><div class="metric-note">Awaiting definitive outcome</div></article>
@@ -50,8 +50,8 @@ label{display:block;color:#b8c8dc;font-size:12px;margin:13px 0 6px}input{width:1
 <div class="layout">
  <div class="column">
   <section class="panel" id="devices">
-   <div class="panel-head"><div><h3>Device fleet</h3><p class="panel-sub">See relay state and share activity for each active device.</p></div><span class="tag" id="fleetCount">0 / 100</span></div>
-   <div class="device-list" id="deviceList"><div class="empty">Connect to the V3 Worker and refresh the overview to load your fleet.</div></div>
+   <div class="panel-head"><div><h3>Approved devices</h3><p class="panel-sub">Every device listed here is approved to access V3. Each card shows its unique Device ID and live relay status.</p></div><span class="tag" id="fleetCount">0 / 100</span></div>
+   <div class="device-list" id="deviceList"><div class="empty">Sign in and refresh to load your approved device list.</div></div>
    <details class="details"><summary>Raw pool status response</summary><div class="result"><pre id="poolResult">No pool status loaded.</pre></div></details>
   </section>
   <section class="panel" id="pool">
@@ -70,7 +70,7 @@ label{display:block;color:#b8c8dc;font-size:12px;margin:13px 0 6px}input{width:1
  <aside class="column">
   <section class="panel" id="provision">
    <div class="panel-head"><div><h3>Add a device</h3><p class="panel-sub">Create a unique credential for a new V3 miner.</p></div><span class="tag">Fleet limit 100</span></div>
-   <label for="owner">Owner ID</label><input id="owner" autocomplete="off" placeholder="e.g. primary-owner">
+   <label for="owner">Device owner label</label><input id="owner" autocomplete="off" placeholder="e.g. primary-owner">
    <button class="btn full" id="create">Create device credential</button>
    <div class="help">The credential is shown once. Copy it and store it securely on the device before leaving this page.</div>
    <div id="deviceResult" class="result">No device provisioned in this session.</div>
