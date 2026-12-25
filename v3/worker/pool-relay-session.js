@@ -84,6 +84,8 @@ export class V3PoolRelaySession {
       const session = this.session;
       if (!session || session.closed) {
         try { await this.markPendingPoolSharesUnknown(deviceId); } catch {}
+      } else if (session.persistenceTasks?.size) {
+        await Promise.allSettled([...session.persistenceTasks]);
       }
       return json({
         ok: true,
