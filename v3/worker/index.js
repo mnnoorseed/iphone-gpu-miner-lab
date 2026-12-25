@@ -6,7 +6,7 @@ import { BitcoinBlockWorkPackage } from "../deep-core/bitcoin-block-work-package
 import { AdaptiveDeviceScheduler } from "../deep-core/adaptive-device-scheduler.js";
 import { V3TemplateService } from "./template-service.js";
 import { decodeBitcoinAddress } from "../deep-core/bitcoin-address.js";
-import { rewritePoolRelayRequest, splitStratumFrames } from "../pool/stratum-relay-policy.js";
+import { rewritePoolRelayRequest, splitStratumFrames, parseV3PoolWebSocketCredentials } from "../pool/stratum-relay-policy.js";
 
 const MAX_NONCE_SPACE = 0x100000000;
 // A client-reported benchmark is not trusted as proof of throughput. Bound each lease server-side.
@@ -109,10 +109,10 @@ async function coordinatorRequest(env, path, body, method = "POST") {
   }
   return payload;
 }
-async function authenticateDevice(request, env) {
-  const deviceId = request.headers.get("x-mini-miner-device");
-  const token = (request.headers.get("authorization") || "").startsWith("Bearer ")
-    ? request.headers.get("authorization").slice(7) : "";
+async function authenticateDevice(request, env, credentials = null) {
+  const deviceId = credentials?.deviceId ?? request.headers.get("x-mini-miner-device");
+  const token = credentials?.token ?? ((request.headers.get("authorization") || "").startsWith("Bearer ")
+    ? request.headers.get("authorization").slice(7) : "");
   if (!deviceId || deviceId.length > 128 || !token || token.length > 512) return null;
   const device = await env.DB.prepare(
     "SELECT device_id, owner_id, credential_hash, status, max_batch_size, backend, hardware_concurrency, measured_hps, ema_hps, thermal_state, last_seen_at, last_lease_at FROM v3_devices WHERE device_id = ? LIMIT 1"
@@ -518,7 +518,7 @@ async function openPoolSocket(request, env, device, ctx) {
     }
   })();
   ctx.waitUntil(upstreamPump);
-  return new Response(null, { status: 101, webSocket: client });
+  return new Response(null, { status: 101, webSocket: client, headers: { "Sec-WebSocket-Protocol": "mini-miner-v3" } });
 }
 
 async function enforceDeviceRateLimit(env, device, route, limit, windowMs = 60000) {
@@ -554,14 +554,19 @@ async function handle(request, env, ctx) {
     if (request.method !== "POST") return fail("Method not allowed", 405);
     return adminDevices(request, env, url.pathname);
   }
+  if (url.pathname === "/api/v3/device/pool/socket") {
+    let credentials;
+    try { credentials = parseV3PoolWebSocketCredentials(request.headers.get("sec-websocket-protocol")); }
+    catch { return fail("Invalid V3 pool WebSocket authentication", 401); }
+    const device = await authenticateDevice(request, env, credentials);
+    if (!device) return fail("Invalid or revoked device credential", 401);
+    const limited = await enforceDeviceRateLimit(env, device, "pool_socket", 4);
+    if (limited) return limited;
+    return openPoolSocket(request, env, device, ctx);
+  }
   if (url.pathname.startsWith("/api/v3/device/")) {
     const device = await authenticateDevice(request, env);
     if (!device) return fail("Invalid or revoked device credential", 401);
-    if (url.pathname === "/api/v3/device/pool/socket") {
-      const limited = await enforceDeviceRateLimit(env, device, "pool_socket", 4);
-      if (limited) return limited;
-      return openPoolSocket(request, env, device, ctx);
-    }
     const deviceRoutes = {
       "/api/v3/device/work": { method: "GET", key: "work", limit: 120 },
       "/api/v3/device/profile": { method: "POST", key: "profile", limit: 30 },
