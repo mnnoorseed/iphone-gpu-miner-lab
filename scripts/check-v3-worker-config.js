@@ -17,7 +17,7 @@ assert.match(poolPolicySource, /rewritePoolRelayRequest/);
 assert.match(workerSource, /response.status === 101/);
 const poolRelaySessionSource = readFileSync("v3/worker/pool-relay-session.js", "utf8");
 assert.match(poolRelaySessionSource, /rewritePoolRelayRequest/);
-assert.match(poolRelaySessionSource, /ROTATE_AFTER_MS = 14 \\* 60 \\* 1000/);
+assert.match(poolRelaySessionSource, /ROTATE_AFTER_MS = 14 \* 60 \* 1000/);
 assert.match(poolRelaySessionSource, /async alarm\\(\\)/);
 assert.match(workerSource, /POOL_RELAY\\.idFromName/);
 const deviceSource = readFileSync("v3/device/client.js", "utf8");
