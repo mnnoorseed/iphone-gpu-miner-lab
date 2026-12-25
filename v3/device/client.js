@@ -335,6 +335,12 @@ $("stop").addEventListener("click",stop);
 $("pool-connect").addEventListener("click",connectPool);
 $("pool-start").addEventListener("click",startPoolMining);
 $("pool-stop").addEventListener("click",stopPoolMining);
+document.addEventListener("visibilitychange",()=>{
+ if(document.hidden){
+  if(state.running)stop();
+  if(state.poolSession?.running)stopPoolMining();
+ }
+});
 try{
  $("api").value=localStorage.getItem("mini-miner-v3-api")||"";
  $("device").value=localStorage.getItem("mini-miner-v3-device")||"";
