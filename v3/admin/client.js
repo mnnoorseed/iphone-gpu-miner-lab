@@ -48,14 +48,7 @@ function node(tag, className, text) {
   if (text !== undefined) element.textContent = String(text);
   return element;
 }
-function renderPool(payload) {
-  lastPoolStatus = payload;
-  const devices = Array.isArray(payload.devices) ? payload.devices : [];
-  $("metricDevices").textContent = number(payload.deviceCount ?? devices.length);
-  $("metricRelays").textContent = number(payload.activeRelayCount ?? devices.filter(d => d.active).length);
-  $("metricAccepted").textContent = number(payload.acceptedShares);
-  $("metricPending").textContent = number(payload.pendingShares);
-  $("fleetCount").textContent = (payload.deviceCount ?? devices.length) + " / 100";
+function renderDeviceList(devices) {
   const list = $("deviceList");
   list.replaceChildren();
   if (!devices.length) {
@@ -102,6 +95,16 @@ function renderPool(payload) {
       list.append(card);
     }
   }
+}
+function renderPool(payload) {
+  lastPoolStatus = payload;
+  const devices = Array.isArray(payload.devices) ? payload.devices : [];
+  $("metricDevices").textContent = number(payload.deviceCount ?? devices.length);
+  $("metricRelays").textContent = number(payload.activeRelayCount ?? devices.filter(d => d.active).length);
+  $("metricAccepted").textContent = number(payload.acceptedShares);
+  $("metricPending").textContent = number(payload.pendingShares);
+  $("fleetCount").textContent = (payload.deviceCount ?? devices.length) + " / 100";
+  renderDeviceList(devices);
   show("poolResult", payload);
 }
 async function withButton(id, task) {
@@ -126,15 +129,21 @@ async function refreshPool() {
   setConnection(true, "Owner signed in");
   return result;
 }
+async function refreshDevices() {
+  const result = await request("/api/v3/admin/devices");
+  renderDeviceList(Array.isArray(result.devices) ? result.devices : []);
+  $("fleetCount").textContent = (result.deviceCount ?? result.devices?.length ?? 0) + " / 100";
+  return result;
+}
 async function refreshWork() {
   const result = await request("/api/v3/admin/work/status");
   show("workResult", result);
   return result;
 }
 async function refreshAll() {
-  const results = await Promise.allSettled([refreshPool(), refreshWork()]);
+  const results = await Promise.allSettled([refreshPool(), refreshDevices(), refreshWork()]);
   const failed = results.filter(item => item.status === "rejected");
-  if (failed.length === 2) throw failed[0].reason;
+  if (failed.length === results.length) throw failed[0].reason;
   if (failed.length) show("connectionResult", { ok: true, warning: "Connected, but one dashboard section could not refresh.", detail: failed[0].reason.message });
   return results;
 }
