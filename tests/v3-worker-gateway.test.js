@@ -671,3 +671,17 @@ test("device can complete only its own nonce lease and release the outstanding c
   const completion = coordinatorCalls.find(item => item.path === "/lease/complete");
   assert.equal(completion.body.owner, deviceId);
 });
+
+test("pool relay endpoint requires an authenticated device and WebSocket upgrade", async () => {
+  const { env } = makeEnv();
+  const denied = await call(env, "/api/v3/device/pool/socket");
+  assert.equal(denied.status, 401);
+  const created = await (await call(env, "/api/v3/admin/devices", {
+    method: "POST", token: ADMIN, body: { ownerId: "pool-relay-owner" }
+  })).json();
+  const response = await call(env, "/api/v3/device/pool/socket", {
+    method: "GET", token: created.credential, deviceId: created.device.deviceId
+  });
+  assert.equal(response.status, 426);
+  assert.match((await response.json()).error, /WebSocket upgrade required/);
+});
