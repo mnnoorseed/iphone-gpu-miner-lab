@@ -217,7 +217,10 @@ async function poolRelayStatus(request, env) {
       const stub = env.POOL_RELAY.get(env.POOL_RELAY.idFromName(device.device_id));
       const response = await stub.fetch("https://pool-relay.internal/status", {
         method: "GET",
-        headers: { "x-v3-internal-admin": "owner-console" }
+        headers: {
+          "x-v3-internal-admin": "owner-console",
+          "x-v3-device-id": device.device_id
+        }
       });
       const payload = await response.json();
       if (!response.ok || payload?.ok !== true) {
@@ -231,11 +234,33 @@ async function poolRelayStatus(request, env) {
       };
     }
   }));
+  const statsResult = await env.DB.prepare(
+    "SELECT device_id, accepted_shares, rejected_shares, unknown_shares, pending_shares, last_share_at, last_share_status FROM v3_pool_device_stats"
+  ).all();
+  const statsByDevice = new Map((statsResult.results || []).map(row => [row.device_id, {
+    accepted: row.accepted_shares,
+    rejected: row.rejected_shares,
+    unknown: row.unknown_shares,
+    pending: row.pending_shares,
+    lastShareAt: row.last_share_at,
+    lastShareStatus: row.last_share_status
+  }]));
+  const enriched = statuses.map(item => ({
+    ...item,
+    shareStats: statsByDevice.get(item.deviceId) || {
+      accepted: 0, rejected: 0, unknown: 0, pending: 0,
+      lastShareAt: null, lastShareStatus: null
+    }
+  }));
   return json({
     ok: true,
-    deviceCount: statuses.length,
-    activeRelayCount: statuses.filter(item => item.active).length,
-    devices: statuses
+    deviceCount: enriched.length,
+    activeRelayCount: enriched.filter(item => item.active).length,
+    acceptedShares: enriched.reduce((sum, item) => sum + item.shareStats.accepted, 0),
+    rejectedShares: enriched.reduce((sum, item) => sum + item.shareStats.rejected, 0),
+    unknownShares: enriched.reduce((sum, item) => sum + item.shareStats.unknown, 0),
+    pendingShares: enriched.reduce((sum, item) => sum + item.shareStats.pending, 0),
+    devices: enriched
   });
 }
 
