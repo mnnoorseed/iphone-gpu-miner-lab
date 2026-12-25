@@ -8,6 +8,7 @@ import { V3TemplateService } from "./template-service.js";
 import { decodeBitcoinAddress } from "../deep-core/bitcoin-address.js";
 import { parseV3PoolWebSocketCredentials } from "../pool/stratum-relay-policy.js";
 import { V3PoolRelaySession } from "./pool-relay-session.js";
+import { testPublicPoolSocket } from "./pool-network-diagnostic.js";
 
 // Fresh SQLite-backed Durable Object classes for the current Cloudflare plan.
 // Existing class names remain exported for compatibility; the active bindings
@@ -213,6 +214,23 @@ async function workStatus(request, env) {
   if (!await secretMatches(request, env.V3_ADMIN_TOKEN)) return fail("Unauthorized", 401);
   return json(await templateServiceRequest(env, "/status", null, "GET"));
 }
+async function poolNetworkDiagnostic(request, env) {
+  if (!await secretMatches(request, env.V3_ADMIN_TOKEN)) return fail("Unauthorized", 401);
+  const mainWorker = await testPublicPoolSocket();
+  let durableObject;
+  try {
+    const id = env.POOL_RELAY.idFromName("v3-network-diagnostic");
+    const response = await env.POOL_RELAY.get(id).fetch("https://pool-relay.internal/diagnostic", {
+      method: "GET",
+      headers: { "x-v3-internal-admin": "network-diagnostic" }
+    });
+    durableObject = await response.json();
+  } catch (error) {
+    durableObject = { ok: false, error: error instanceof Error ? error.message : String(error) };
+  }
+  return json({ ok: true, testedAt: new Date().toISOString(), mainWorker, durableObject });
+}
+
 async function poolRelayStatus(request, env) {
   if (!await secretMatches(request, env.V3_ADMIN_TOKEN)) return fail("Unauthorized", 401);
   if (!env.POOL_RELAY) return fail("The V3 pool relay Durable Object binding is unavailable", 503);
@@ -559,6 +577,7 @@ async function handle(request, env, ctx) {
   if (url.pathname === "/api/v3/admin/work/stop" && request.method === "POST") return stopWork(request, env);
   if (url.pathname === "/api/v3/admin/work/status" && request.method === "GET") return workStatus(request, env);
   if (url.pathname === "/api/v3/admin/pool/status" && request.method === "GET") return poolRelayStatus(request, env);
+  if (url.pathname === "/api/v3/admin/pool/diagnostic" && request.method === "GET") return poolNetworkDiagnostic(request, env);
   if (url.pathname.startsWith("/api/v3/admin/devices/") || url.pathname === "/api/v3/admin/devices") {
     if (request.method !== "POST") return fail("Method not allowed", 405);
     return adminDevices(request, env, url.pathname);
