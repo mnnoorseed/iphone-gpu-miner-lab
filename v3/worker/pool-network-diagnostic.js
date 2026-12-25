@@ -145,11 +145,15 @@ export async function testPublicPoolSocket(env) {
   const ipv4 = [...new Set((dns.a?.answers || []).map(answer => answer.address)
     .filter(address => /^\d{1,3}(?:\.\d{1,3}){3}$/.test(address)))].slice(0, MAX_DIRECT_IPS);
 
-  const [tls, tcp, rawHostnameTlsPort, rawHostnameTcpPort] = await Promise.all([
+  const [tls, tcp, rawHostnameTlsPort, rawHostnameTcpPort, control443] = await Promise.all([
     probeStratumEndpoint({ hostname, port: tlsPort, tls: true, connectSocket: connect }),
     probeStratumEndpoint({ hostname, port: tcpPort, tls: false, connectSocket: connect }),
     probeRawTcp({ hostname, port: tlsPort, connectSocket: connect }),
-    probeRawTcp({ hostname, port: tcpPort, connectSocket: connect })
+    probeRawTcp({ hostname, port: tcpPort, connectSocket: connect }),
+    Promise.all([
+      probeRawTcp({ hostname: "example.com", port: 443, connectSocket: connect }),
+      probeRawTcp({ hostname: "cloudflare.com", port: 443, connectSocket: connect })
+    ])
   ]);
 
   const directIpTcp = await Promise.all(ipv4.map(async address => {
@@ -166,6 +170,10 @@ export async function testPublicPoolSocket(env) {
     configuredProductionEndpoint: { host: hostname, port: tlsPort, transport: "TLS", protocol: "Stratum V1", poolMode: "PPLNS" },
     dns,
     rawTcp: { hostnameTlsPort: rawHostnameTlsPort, hostnameTcpPort: rawHostnameTcpPort, directIp: directIpTcp },
+    controlConnectivity: {
+      purpose: "Independent outbound TCP control checks; these do not carry mining traffic",
+      port443: control443
+    },
     tls,
     tcp
   };
