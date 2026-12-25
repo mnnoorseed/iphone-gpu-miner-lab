@@ -61,10 +61,16 @@ export class PoolShareSubmitter {
       record.accepted = result === true;
       return Object.freeze({ ...record });
     } catch (error) {
-      // A transport error cannot prove whether the pool processed the share.
-      record.status = "unknown";
-      record.accepted = null;
       record.error = error instanceof Error ? error.message : String(error);
+      if (error?.poolRejected === true) {
+        // An explicit Stratum JSON-RPC error is a confirmed pool rejection.
+        record.status = "rejected";
+        record.accepted = false;
+      } else {
+        // A timeout or transport error cannot prove whether the pool processed the share.
+        record.status = "unknown";
+        record.accepted = null;
+      }
       return Object.freeze({ ...record });
     }
   }
