@@ -33,10 +33,18 @@ export class V3PoolRelaySession {
   }
 
   async openSession(request, deviceId, workerName) {
-    if (this.session) this.closeSession(this.session, 1012, "Replaced by a newer device session");
+    if (this.session) await this.closeSession(this.session, 1012, "Replaced by a newer device session");
     const { connectPublicPoolTls } = await import("./pool-relay-socket.js");
     const upstream = connectPublicPoolTls();
-    try { await upstream.opened; }
+    let openTimer;
+    try {
+      await Promise.race([
+        upstream.opened,
+        new Promise((_, reject) => {
+          openTimer = setTimeout(() => reject(new Error("Public Pool TLS connection timed out")), 10000);
+        })
+      ]);
+    }
     catch (error) {
       try { upstream.close(); } catch {}
       console.error(JSON.stringify({
@@ -44,6 +52,8 @@ export class V3PoolRelaySession {
         error: error instanceof Error ? error.message : String(error)
       }));
       return fail("Could not establish a secure connection to Public Pool", 502);
+    } finally {
+      if (openTimer) clearTimeout(openTimer);
     }
 
     const pair = new WebSocketPair();
@@ -78,16 +88,16 @@ export class V3PoolRelaySession {
           message: "V3 pool relay rejected a device frame", deviceId,
           error: error instanceof Error ? error.message : String(error)
         }));
-        this.closeSession(session, 1008, "Invalid Stratum request");
+        void this.closeSession(session, 1008, "Invalid Stratum request");
       });
     });
-    server.addEventListener("close", () => this.closeSession(session, 1000, "Device disconnected"));
-    server.addEventListener("error", () => this.closeSession(session, 1011, "Pool relay transport error"));
+    server.addEventListener("close", () => { void this.closeSession(session, 1000, "Device disconnected"); });
+    server.addEventListener("error", () => { void this.closeSession(session, 1011, "Pool relay transport error"); });
 
     try {
       await this.state.storage.setAlarm(Date.now() + ROTATE_AFTER_MS);
     } catch (error) {
-      this.closeSession(session, 1011, "Could not schedule pool session rotation");
+      await this.closeSession(session, 1011, "Could not schedule pool session rotation");
       return fail("Could not schedule secure pool session rotation", 503);
     }
 
@@ -116,30 +126,30 @@ export class V3PoolRelaySession {
       }
       pending += session.decoder.decode();
       if (!session.closed && pending.trim()) session.server.send(pending);
-      this.closeSession(session, 1000, "Public Pool disconnected");
+      await this.closeSession(session, 1000, "Public Pool disconnected");
     } catch (error) {
       console.error(JSON.stringify({
         message: "V3 pool relay upstream stream failed", deviceId: session.deviceId,
         error: error instanceof Error ? error.message : String(error)
       }));
-      this.closeSession(session, 1011, "Pool upstream stream failed");
+      await this.closeSession(session, 1011, "Pool upstream stream failed");
     } finally {
       try { session.reader.releaseLock(); } catch {}
       try { session.writer.releaseLock(); } catch {}
     }
   }
 
-  closeSession(session, code = 1000, reason = "Pool session closed") {
+  async closeSession(session, code = 1000, reason = "Pool session closed") {
     if (!session || session.closed) return;
     session.closed = true;
     try { session.server.close(code, reason.slice(0, 120)); } catch {}
     try { session.upstream.close(); } catch {}
     if (this.session === session) this.session = null;
-    this.state.storage.deleteAlarm().catch(() => {});
+    try { await this.state.storage.deleteAlarm(); } catch {}
   }
 
   async alarm() {
-    if (this.session) this.closeSession(this.session, 1012, "Scheduled 14-minute pool relay rotation");
+    if (this.session) await this.closeSession(this.session, 1012, "Scheduled 14-minute pool relay rotation");
     await this.state.storage.deleteAlarm();
   }
 }
