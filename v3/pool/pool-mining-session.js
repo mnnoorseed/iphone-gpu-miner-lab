@@ -4,6 +4,13 @@ import { PoolShareSubmitter } from "./pool-share-submitter.js";
 const UINT32_SPACE = 0x100000000;
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
+function headerPrefixKey(prefix) {
+  if (!(prefix instanceof Uint8Array) || prefix.length !== 76) {
+    throw new TypeError("Pool work header prefix must be exactly 76 bytes");
+  }
+  return Array.from(prefix, byte => byte.toString(16).padStart(2, "0")).join("");
+}
+
 function equalBytes(a, b) {
   return a instanceof Uint8Array && b instanceof Uint8Array &&
     a.length === b.length && a.every((value, index) => value === b[index]);
@@ -12,7 +19,7 @@ function equalBytes(a, b) {
 export class PoolMiningSession {
   constructor({
     client, workManager, workerName, engineFactory, batchSize = 4096,
-    maxShareRecords = 10000, onEvent = () => {}
+    maxShareRecords = 10000, maxHeaderPrefixes = 10000, onEvent = () => {}
   } = {}) {
     if (!client || typeof client.connect !== "function" || typeof client.subscribe !== "function" ||
         typeof client.authorize !== "function" || typeof client.submit !== "function") {
@@ -31,7 +38,12 @@ export class PoolMiningSession {
     this.workerName = workerName || "v3-device";
     this.engineFactory = engineFactory;
     this.batchSize = batchSize;
+    if (!Number.isSafeInteger(maxHeaderPrefixes) || maxHeaderPrefixes < 1 || maxHeaderPrefixes > 100000) {
+      throw new RangeError("maxHeaderPrefixes must be between 1 and 100000");
+    }
     this.submitter = new PoolShareSubmitter({ client, workerName: this.workerName, maxRecords: maxShareRecords });
+    this.maxHeaderPrefixes = maxHeaderPrefixes;
+    this.usedHeaderPrefixes = new Set();
     this.onEvent = onEvent;
     this.connected = false;
     this.running = false;
@@ -79,6 +91,23 @@ export class PoolMiningSession {
     this.connected = false;
     this.client.close?.();
     this.emit("disconnected");
+  }
+
+  async buildUniqueWork(startCounter, jobId) {
+    let counter = startCounter;
+    while (Number.isSafeInteger(counter) && counter >= 0) {
+      const work = await this.workManager.buildWork(counter, jobId);
+      const key = headerPrefixKey(work.headerPrefix);
+      if (!this.usedHeaderPrefixes.has(key)) {
+        if (this.usedHeaderPrefixes.size >= this.maxHeaderPrefixes) {
+          throw new Error("Pool header-prefix ledger is full; refusing to reuse a nonce prefix");
+        }
+        this.usedHeaderPrefixes.add(key);
+        return { work, counter };
+      }
+      counter++;
+    }
+    throw new Error("Pool extranonce2 counter cannot advance safely");
   }
 
   isWorkRetained(work) {
@@ -146,12 +175,15 @@ export class PoolMiningSession {
           extranonceGeneration = latest.extranonceGeneration;
           extranonce2Counter = 0;
           nonce = 0;
-          let nextWork;
-          try { nextWork = await this.workManager.buildWork(extranonce2Counter, jobId); }
+          let built;
+          try { built = await this.buildUniqueWork(extranonce2Counter, jobId); }
           catch (error) {
-            if (this.workManager.job?.jobId !== jobId) continue;
+            if (this.workManager.job?.jobId !== jobId ||
+                this.workManager.job?.generation !== jobGeneration) continue;
             throw error;
           }
+          extranonce2Counter = built.counter;
+          const nextWork = built.work;
           await prepareWork(nextWork);
           this.emit("work-ready", {
             jobId, generation: jobGeneration, shareDifficulty: nextWork.shareDifficulty,
@@ -162,12 +194,15 @@ export class PoolMiningSession {
         if (nonce >= UINT32_SPACE) {
           extranonce2Counter++;
           nonce = 0;
-          let nextWork;
-          try { nextWork = await this.workManager.buildWork(extranonce2Counter, jobId); }
+          let built;
+          try { built = await this.buildUniqueWork(extranonce2Counter, jobId); }
           catch (error) {
-            if (this.workManager.job?.jobId !== jobId) continue;
+            if (this.workManager.job?.jobId !== jobId ||
+                this.workManager.job?.generation !== jobGeneration) continue;
             throw error;
           }
+          extranonce2Counter = built.counter;
+          const nextWork = built.work;
           await prepareWork(nextWork);
           this.emit("extranonce-rollover", { jobId, generation: jobGeneration, extranonce2: nextWork.extranonce2 });
         }
