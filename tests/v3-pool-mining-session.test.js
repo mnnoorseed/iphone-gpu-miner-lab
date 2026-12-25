@@ -1,0 +1,110 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { PoolMiningSession } from "../v3/pool/pool-mining-session.js";
+
+function makeFixture({ holdVerify = false } = {}) {
+  const events = [];
+  const calls = [];
+  let releaseVerify;
+  const verifyGate = new Promise(resolve => { releaseVerify = resolve; });
+  const digest = new Uint8Array(32);
+  const client = {
+    async connect() { calls.push("connect"); },
+    async subscribe() { calls.push("subscribe"); return [[], "aabb", 4]; },
+    async authorize(worker, password) { calls.push(["authorize", worker, password]); return true; },
+    async submit(...args) { calls.push(["submit", ...args]); return true; },
+    close() { calls.push("close"); }
+  };
+  const job = { jobId: "job-1", generation: 1, extranonceGeneration: 1, shareTargetHex: "f".repeat(64) };
+  const workManager = {
+    job, jobs: new Map([["job-1", job]]),
+    acceptSubscribe(value) { calls.push(["accepted-subscribe", value]); },
+    acceptNotification(method, params) {
+      if (method === "mining.notify") {
+        const next = { jobId: params[0], generation: job.generation + 1, extranonceGeneration: 1,
+          shareTargetHex: "f".repeat(64) };
+        this.job = next; this.jobs.set(next.jobId, next);
+        if (params[1] === true) for (const key of [...this.jobs.keys()]) if (key !== next.jobId) this.jobs.delete(key);
+        return { type: "job", jobId: next.jobId };
+      }
+      return { type: "difficulty" };
+    },
+    async buildWork(counter, jobId) {
+      const current = this.jobs.get(jobId);
+      if (!current) throw new Error("No active Stratum job");
+      return {
+        mode: "pool", jobId, generation: current.generation, extranonceGeneration: current.extranonceGeneration,
+        extranonce2: counter.toString(16).padStart(8, "0"), ntime: "65a0bc00",
+        headerPrefix: new Uint8Array(76), shareTargetHex: current.shareTargetHex,
+        networkTargetHex: "0".repeat(64), shareDifficulty: 1
+      };
+    }
+  };
+  let engineInstances = 0;
+  const engineFactory = ({ batchSize }) => {
+    engineInstances++;
+    let start = 0, emitted = false;
+    return {
+      count: batchSize,
+      setHeaderPrefix() {},
+      setTarget() {},
+      dispatch(nonce) { start = nonce; },
+      readbackHits() {},
+      getHits() {
+        if (emitted) return [];
+        emitted = true;
+        return [{ index: 0, nonce: start, digest }];
+      },
+      async verifyNonce() {
+        if (holdVerify) await verifyGate;
+        return digest;
+      },
+      dispose() {}
+    };
+  };
+  const session = new PoolMiningSession({
+    client, workManager, workerName: "test.worker", engineFactory, batchSize: 4,
+    onEvent: event => events.push(event)
+  });
+  return { session, events, calls, workManager, releaseVerify, get engineInstances() { return engineInstances; } };
+}
+
+test("connects, subscribes, authorizes, scans, CPU-verifies and submits a share once", async () => {
+  const fixture = makeFixture();
+  await fixture.session.connect();
+  assert.equal(fixture.session.connected, true);
+  const mining = fixture.session.start();
+  for (let i = 0; i < 50 && !fixture.events.some(event => event.type === "share-result"); i++) {
+    await new Promise(resolve => setTimeout(resolve, 5));
+  }
+  fixture.session.stop();
+  await mining;
+  assert.deepEqual(fixture.calls.slice(0, 3), [
+    "connect", "subscribe", ["authorize", "test.worker", "x"]
+  ]);
+  assert.equal(fixture.calls.filter(call => Array.isArray(call) && call[0] === "submit").length, 1);
+  assert.equal(fixture.events.find(event => event.type === "share-result").status, "accepted");
+  assert.equal(fixture.session.snapshot().acceptedShares, 1);
+});
+
+test("clean-job notification prevents an in-flight stale candidate from being submitted", async () => {
+  const fixture = makeFixture({ holdVerify: true });
+  await fixture.session.connect();
+  const mining = fixture.session.start();
+  for (let i = 0; i < 50 && !fixture.events.some(event => event.type === "work-ready"); i++) {
+    await new Promise(resolve => setTimeout(resolve, 5));
+  }
+  fixture.session.handleNotification({ type: "notification", method: "mining.notify", params: ["job-2", true] });
+  fixture.releaseVerify();
+  await new Promise(resolve => setTimeout(resolve, 20));
+  fixture.session.stop();
+  await mining;
+  assert.equal(fixture.calls.filter(call => Array.isArray(call) && call[0] === "submit").length, 0);
+  assert.ok(fixture.events.some(event => event.type === "stale-share-skipped"));
+});
+
+test("does not start before successful pool authorization", async () => {
+  const fixture = makeFixture();
+  fixture.session.connected = false;
+  await assert.rejects(fixture.session.start(), /Connect and authorize/);
+});
