@@ -3,7 +3,7 @@ let lastCredential = "";
 let lastPoolStatus = null;
 
 function connection() {
-  const api = $("api").value.trim().replace(/\\/+$/, "");
+  const api = $("api").value.trim().replace(/\/+$/, "");
   const token = $("token").value.trim();
   if (!/^https:\/\//i.test(api)) throw new Error("Worker API URL must use HTTPS.");
   if (token.length < 32) throw new Error("Enter the owner admin token (at least 32 characters).");
