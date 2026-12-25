@@ -82,7 +82,7 @@ export class V3PoolRelaySession {
       const deviceId = request.headers.get("x-v3-device-id") || "";
       if (!/^[0-9a-f-]{36}$/i.test(deviceId)) return fail("Internal device identity is invalid", 401);
       const session = this.session;
-      if (!session) {
+      if (!session || session.closed) {
         try { await this.markPendingPoolSharesUnknown(deviceId); } catch {}
       }
       return json({
