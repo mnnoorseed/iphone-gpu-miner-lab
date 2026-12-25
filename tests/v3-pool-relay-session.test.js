@@ -109,13 +109,15 @@ test("owner-only relay status reports idle and active device sessions", async ()
   relay.session = {
     closed: false, deviceId: "123e4567-e89b-12d3-a456-426614174000",
     workerName: "1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa.123e4567-e89b-12d3-a456-426614174000",
-    startedAt: 1000, rotateAt: 841000
+    startedAt: 1000, rotateAt: 841000,
+    pendingSubmissions: new Map([[1, {}], [2, {}]])
   };
   const active = await relay.fetch(request);
   const payload = await active.json();
   assert.equal(payload.active, true);
   assert.equal(payload.startedAt, 1000);
   assert.equal(payload.rotateAt, 841000);
+  assert.equal(payload.inFlightSubmissions, 2);
   const denied = await relay.fetch({
     url: "https://do.test/status", method: "GET", headers: { get: () => null }
   });
