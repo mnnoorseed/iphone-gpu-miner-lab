@@ -773,3 +773,60 @@ test("owner pool fleet status aggregates the full 100-device ceiling", async () 
   assert.equal(payload.activeRelayCount, 100);
   assert.equal(payload.devices.length, 100);
 });
+
+test("pool relay identity is derived from authenticated device and central payout, never client headers", async () => {
+  const { env } = makeEnv({ V3_PAYOUT_ADDRESS: "1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa" });
+  const created = await (await call(env, "/api/v3/admin/devices", {
+    method: "POST", token: ADMIN, body: { ownerId: "pool-central-owner" }
+  })).json();
+  let forwarded = null, selectedId = null;
+  env.POOL_RELAY = {
+    idFromName(id) { selectedId = id; return id; },
+    get(id) {
+      assert.equal(id, created.device.deviceId);
+      return { async fetch(request) {
+        forwarded = request;
+        return Response.json({ ok: true, relayed: true });
+      } };
+    }
+  };
+  const protocols = "mini-miner-v3, mini-miner-v3-auth." +
+    created.device.deviceId + "." + created.credential;
+  const request = new Request("https://v3.example.test/api/v3/device/pool/socket", {
+    method: "GET",
+    headers: {
+      origin: ORIGIN,
+      upgrade: "websocket",
+      "sec-websocket-protocol": protocols,
+      "x-v3-device-id": "attacker-device",
+      "x-v3-pool-worker": "attacker-payout.attacker-worker"
+    }
+  });
+  const response = await worker.fetch(request, env);
+  assert.equal(response.status, 200);
+  assert.equal(selectedId, created.device.deviceId);
+  assert.equal(forwarded.headers.get("x-v3-device-id"), created.device.deviceId);
+  assert.equal(forwarded.headers.get("x-v3-pool-worker"),
+    "1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa." + created.device.deviceId);
+});
+
+test("pool relay refuses to open when central payout address is absent or invalid", async () => {
+  const { env } = makeEnv();
+  const created = await (await call(env, "/api/v3/admin/devices", {
+    method: "POST", token: ADMIN, body: { ownerId: "pool-no-payout" }
+  })).json();
+  const protocols = "mini-miner-v3, mini-miner-v3-auth." +
+    created.device.deviceId + "." + created.credential;
+  const request = new Request("https://v3.example.test/api/v3/device/pool/socket", {
+    method: "GET", headers: {
+      origin: ORIGIN, upgrade: "websocket", "sec-websocket-protocol": protocols
+    }
+  });
+  const missing = await worker.fetch(request, env);
+  assert.equal(missing.status, 503);
+  assert.match((await missing.json()).error, /central V3 payout address/);
+  env.V3_PAYOUT_ADDRESS = "not-a-mainnet-address";
+  const invalid = await worker.fetch(request, env);
+  assert.equal(invalid.status, 503);
+  assert.match((await invalid.json()).error, /valid Bitcoin mainnet address/);
+});
