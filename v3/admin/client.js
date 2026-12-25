@@ -48,6 +48,51 @@ function node(tag, className, text) {
   if (text !== undefined) element.textContent = String(text);
   return element;
 }
+async function copyText(text) {
+  if (navigator.clipboard && window.isSecureContext) {
+    try { await navigator.clipboard.writeText(text); return true; } catch { /* Use the Safari fallback below. */ }
+  }
+  const field = document.createElement("textarea");
+  field.value = text;
+  field.setAttribute("readonly", "");
+  field.style.position = "fixed";
+  field.style.left = "-9999px";
+  field.style.top = "0";
+  field.style.opacity = "0";
+  document.body.append(field);
+  field.focus();
+  field.select();
+  field.setSelectionRange(0, field.value.length);
+  let copied = false;
+  try { copied = document.execCommand("copy"); } catch { copied = false; }
+  field.remove();
+  if (!copied) {
+    window.prompt("Copy this device ID:", text);
+    return false;
+  }
+  return true;
+}
+async function revokeDevice(deviceId, button) {
+  if (!deviceId) throw new Error("This device has no valid ID.");
+  if (!confirm("Revoke device " + deviceId + "? It will immediately lose permission to authenticate.")) return;
+  const original = button?.textContent;
+  if (button) { button.disabled = true; button.textContent = "Revoking…"; }
+  try {
+    const result = await request("/api/v3/admin/devices/revoke", { method: "POST", body: { deviceId } });
+    if (!result.revoked) throw new Error("No active device was revoked. It may already be revoked or the ID may be incorrect.");
+    show("revokeResult", { ok: true, revoked: true, deviceId });
+    if ($("revokeId")) $("revokeId").value = "";
+    if ($("credentialBox") && $("credentialBox").hidden === false) {
+      lastCredential = "";
+      $("credentialBox").hidden = true;
+      $("credentialValue").textContent = "";
+    }
+    await refreshDevices();
+    return result;
+  } finally {
+    if (button) { button.disabled = false; button.textContent = original || "Revoke"; }
+  }
+}
 function renderDeviceList(devices) {
   const list = $("deviceList");
   list.replaceChildren();
@@ -80,15 +125,25 @@ function renderDeviceList(devices) {
       const copyButton = node("button", "btn secondary small", "Copy Device ID");
       copyButton.type = "button";
       copyButton.addEventListener("click", async () => {
-        try { await navigator.clipboard.writeText(device.deviceId || ""); copyButton.textContent = "Copied"; }
-        catch { copyButton.textContent = "Copy unavailable"; }
+        const id = device.deviceId || "";
+        if (!id) { show("revokeResult", { ok: false, error: "Device ID is missing." }); return; }
+        const original = "Copy Device ID";
+        copyButton.disabled = true;
+        try {
+          const copied = await copyText(id);
+          copyButton.textContent = copied ? "Copied" : "Select ID to copy";
+          if (!copied) show("revokeResult", { ok: true, message: "If the copy prompt did not appear, select the device ID shown on the card and copy it manually.", deviceId: id });
+        } catch (error) {
+          show("revokeResult", { ok: false, error: error.message, deviceId: id });
+        } finally {
+          setTimeout(() => { copyButton.textContent = original; copyButton.disabled = false; }, 1800);
+        }
       });
       const revokeButton = node("button", "btn danger small", "Revoke");
       revokeButton.type = "button";
-      revokeButton.addEventListener("click", () => {
-        $("revokeId").value = device.deviceId || "";
-        $("revokeId").scrollIntoView({ behavior: "smooth", block: "center" });
-        $("revokeId").focus();
+      revokeButton.addEventListener("click", async () => {
+        try { await revokeDevice(device.deviceId, revokeButton); }
+        catch (error) { show("revokeResult", { ok: false, error: error.message, deviceId: device.deviceId }); }
       });
       actions.append(copyButton, revokeButton);
       card.append(top, meta, actions);
@@ -257,20 +312,7 @@ $("copyCredential").addEventListener("click", async () => {
 $("revoke").addEventListener("click", async () => {
   const deviceId = $("revokeId").value.trim();
   if (!deviceId) { show("revokeResult", { ok: false, error: "Enter a Device ID first." }); return; }
-  if (!confirm("Revoke this device credential? The device will no longer be able to authenticate.")) return;
-  await withButton("revoke", async () => {
-    const result = await request("/api/v3/admin/devices/revoke", { method: "POST", body: { deviceId } });
-    show("revokeResult", result);
-    if (result.revoked) {
-      if ($("credentialValue").textContent === lastCredential) {
-        lastCredential = "";
-        $("credentialBox").hidden = true;
-        $("credentialValue").textContent = "";
-      }
-      try { await refreshPool(); } catch { /* Revocation succeeded; refresh can be retried. */ }
-    }
-    return result;
-  }).catch(error => show("revokeResult", { ok: false, error: error.message }));
+  await withButton("revoke", () => revokeDevice(deviceId, $("revoke"))).catch(error => show("revokeResult", { ok: false, error: error.message }));
 });
 $("jumpProvision").addEventListener("click", () => {
   $("provision").scrollIntoView({ behavior: "smooth", block: "center" });
