@@ -54,6 +54,68 @@ async function secretMatches(request, expected) {
   const [actual, wanted] = await Promise.all([sha256(supplied), sha256(expected)]);
   return safeEqual(actual, wanted) && supplied.length === expected.length;
 }
+
+const OWNER_LOGIN_ATTEMPTS = new Map();
+const OWNER_SESSION_TTL_MS = 8 * 60 * 60 * 1000;
+function b64url(bytes) {
+  let binary = "";
+  for (const byte of bytes) binary += String.fromCharCode(byte);
+  return btoa(binary).replace(/=/g, "").replace(/\+/g, "-").replace(/\//g, "_");
+}
+function unb64url(value) {
+  const normalized = value.replace(/-/g, "+").replace(/_/g, "/");
+  const binary = atob(normalized + "=".repeat((4 - normalized.length % 4) % 4));
+  return Uint8Array.from(binary, char => char.charCodeAt(0));
+}
+async function ownerKey(env) {
+  if (typeof env.V3_ADMIN_TOKEN !== "string" || env.V3_ADMIN_TOKEN.length < 32) throw new Error("Owner session signing key is not configured");
+  return crypto.subtle.importKey("raw", encoder.encode(env.V3_ADMIN_TOKEN), { name: "HMAC", hash: "SHA-256" }, false, ["sign", "verify"]);
+}
+async function ownerLogin(request, env) {
+  if (typeof env.V3_OWNER_EMAIL !== "string" || !env.V3_OWNER_EMAIL.trim() ||
+      typeof env.V3_OWNER_PASSWORD !== "string" || env.V3_OWNER_PASSWORD.length < 12 ||
+      typeof env.V3_ADMIN_TOKEN !== "string" || env.V3_ADMIN_TOKEN.length < 32) return fail("Owner login is not configured correctly", 503);
+  const ip = request.headers.get("cf-connecting-ip") || "unknown";
+  const now = Date.now();
+  const attempts = (OWNER_LOGIN_ATTEMPTS.get(ip) || []).filter(at => now - at < 900000);
+  if (attempts.length >= 8) return fail("Too many login attempts. Try again later.", 429);
+  let body;
+  try { body = await readJson(request); } catch (error) { return fail(error.message || "Invalid login request", error.status || 400); }
+  const email = typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
+  const password = typeof body.password === "string" ? body.password : "";
+  const expectedEmail = env.V3_OWNER_EMAIL.trim().toLowerCase();
+  const hashes = await Promise.all([sha256(email), sha256(expectedEmail), sha256(password), sha256(env.V3_OWNER_PASSWORD)]);
+  const valid = email.length <= 254 && password.length >= 12 && password.length <= 1024 &&
+    safeEqual(hashes[0], hashes[1]) && safeEqual(hashes[2], hashes[3]);
+  if (!valid) {
+    attempts.push(now);
+    OWNER_LOGIN_ATTEMPTS.set(ip, attempts);
+    return fail("Invalid email or password", 401);
+  }
+  OWNER_LOGIN_ATTEMPTS.delete(ip);
+  const expiresAt = now + OWNER_SESSION_TTL_MS;
+  const payload = b64url(encoder.encode(JSON.stringify({ sub: expectedEmail, aud: "mini-miner-v3-owner", iat: now, exp: expiresAt })));
+  const signature = new Uint8Array(await crypto.subtle.sign("HMAC", await ownerKey(env), encoder.encode(payload)));
+  return json({ ok: true, token: payload + "." + b64url(signature), expiresAt });
+}
+async function ownerSessionValid(request, env) {
+  const header = request.headers.get("authorization") || "";
+  if (!header.startsWith("Bearer ")) return false;
+  const parts = header.slice(7).split(".");
+  if (parts.length !== 2) return false;
+  try {
+    const payload = JSON.parse(new TextDecoder().decode(unb64url(parts[0])));
+    if (payload.aud !== "mini-miner-v3-owner" ||
+        payload.sub !== String(env.V3_OWNER_EMAIL || "").trim().toLowerCase() ||
+        !Number.isFinite(payload.exp) || payload.exp <= Date.now() ||
+        payload.iat > Date.now() + 60000) return false;
+    return await crypto.subtle.verify("HMAC", await ownerKey(env), unb64url(parts[1]), encoder.encode(parts[0]));
+  } catch { return false; }
+}
+async function adminAuthorized(request, env) {
+  return await ownerSessionValid(request, env) || await secretMatches(request, env.V3_ADMIN_TOKEN);
+}
+
 async function readJson(request) {
   const declaredLength = Number(request.headers.get("content-length") || 0);
   if (declaredLength > 65536) throw Object.assign(new Error("Request body exceeds 64 KiB"), { status: 413 });
@@ -153,7 +215,7 @@ function corsHeaders(request, env) {
   };
 }
 async function adminDevices(request, env, path) {
-  if (!await secretMatches(request, env.V3_ADMIN_TOKEN)) return fail("Unauthorized", 401);
+  if (!await adminAuthorized(request, env)) return fail("Unauthorized", 401);
   const body = await readJson(request);
   if (path === "/api/v3/admin/devices") {
     const ownerId = validText(body.ownerId, "ownerId", 128);
@@ -198,7 +260,7 @@ async function templateServiceRequest(env, path, body = null, method = "POST") {
   return payload;
 }
 async function startWork(request, env) {
-  if (!await secretMatches(request, env.V3_ADMIN_TOKEN)) return fail("Unauthorized", 401);
+  if (!await adminAuthorized(request, env)) return fail("Unauthorized", 401);
   try {
     return json(await templateServiceRequest(env, "/start"));
   } catch (error) {
@@ -207,15 +269,15 @@ async function startWork(request, env) {
   }
 }
 async function stopWork(request, env) {
-  if (!await secretMatches(request, env.V3_ADMIN_TOKEN)) return fail("Unauthorized", 401);
+  if (!await adminAuthorized(request, env)) return fail("Unauthorized", 401);
   return json(await templateServiceRequest(env, "/stop"));
 }
 async function workStatus(request, env) {
-  if (!await secretMatches(request, env.V3_ADMIN_TOKEN)) return fail("Unauthorized", 401);
+  if (!await adminAuthorized(request, env)) return fail("Unauthorized", 401);
   return json(await templateServiceRequest(env, "/status", null, "GET"));
 }
 async function poolNetworkDiagnostic(request, env) {
-  if (!await secretMatches(request, env.V3_ADMIN_TOKEN)) return fail("Unauthorized", 401);
+  if (!await adminAuthorized(request, env)) return fail("Unauthorized", 401);
   const mainWorker = await testPublicPoolSocket(env);
   let durableObject;
   try {
@@ -232,7 +294,7 @@ async function poolNetworkDiagnostic(request, env) {
 }
 
 async function poolRelayStatus(request, env) {
-  if (!await secretMatches(request, env.V3_ADMIN_TOKEN)) return fail("Unauthorized", 401);
+  if (!await adminAuthorized(request, env)) return fail("Unauthorized", 401);
   if (!env.POOL_RELAY) return fail("The V3 pool relay Durable Object binding is unavailable", 503);
   const rows = await env.DB.prepare(
     "SELECT device_id, owner_id, created_at, last_seen_at FROM v3_devices WHERE status = 'active' ORDER BY created_at LIMIT 100"
@@ -569,6 +631,7 @@ async function enforceDeviceRateLimit(env, device, route, limit, windowMs = 6000
 async function handle(request, env, ctx) {
   const url = new URL(request.url);
   if (url.pathname === "/healthz" && request.method === "GET") return json({ ok: true, service: "mini-miner-v3-worker" });
+  if (url.pathname === "/api/v3/admin/login" && request.method === "POST") return ownerLogin(request, env);
   if (request.method === "OPTIONS") {
     const headers = corsHeaders(request, env);
     return new Response(null, { status: 204, headers });
