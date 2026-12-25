@@ -107,3 +107,16 @@ test("explicit Stratum JSON-RPC share rejection is not classified as an unknown 
   assert.equal((await submitter.submit(share)).duplicateAttempt, true);
   assert.equal(calls, 1);
 });
+
+test("non-boolean pool acknowledgement is unknown, not a confirmed rejection", async () => {
+  const submitter = new PoolShareSubmitter({
+    client: { async submit() { return null; } }, workerName: "device.1"
+  });
+  const result = await submitter.submit(share);
+  assert.equal(result.status, "unknown");
+  assert.equal(result.accepted, null);
+  assert.match(result.error, /non-boolean/);
+  assert.deepEqual(submitter.snapshot(), {
+    total: 1, maxRecords: 10000, submitting: 0, accepted: 0, rejected: 0, unknown: 1
+  });
+});
