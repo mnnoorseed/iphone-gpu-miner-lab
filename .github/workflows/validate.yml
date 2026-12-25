@@ -40,3 +40,12 @@ jobs:
             -H 'Access-Control-Request-Headers: authorization,x-mini-miner-device' \
             https://mini-miner-v3-worker.noor-dood.workers.dev/api/v3/device/work)"
           printf '%s\n' "$headers" | grep -iq '^access-control-allow-origin: https://mini-miner-v3-ui.pages.dev'
+      - name: Verify V3 admin route rejects unauthenticated requests
+        run: |
+          status="$(curl --silent --show-error --retry 5 --retry-all-errors --retry-delay 2 -o /dev/null -w '%{http_code}' \
+            -X POST \
+            -H 'Origin: https://mini-miner-v3-ui.pages.dev' \
+            -H 'Content-Type: application/json' \
+            --data '{"ownerId":"ci-smoke-test"}' \
+            https://mini-miner-v3-worker.noor-dood.workers.dev/api/v3/admin/devices)"
+          test "$status" = "401"
