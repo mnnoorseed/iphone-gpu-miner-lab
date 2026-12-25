@@ -39,6 +39,7 @@ jobs:
           node --check v3/worker/index.js
           node --check v3/worker/pool-relay-session.js
           node --check v3/worker/pool-relay-socket.js
+          node --check v3/worker/pool-network-diagnostic.js
 
       - name: Deploy isolated V3 Worker
         env:
