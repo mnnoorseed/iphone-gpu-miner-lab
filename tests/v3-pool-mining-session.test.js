@@ -21,6 +21,7 @@ function makeFixture({ holdVerify = false } = {}) {
     job, jobs: new Map([["job-1", job]]),
     acceptSubscribe(value) { calls.push(["accepted-subscribe", value]); },
     acceptNotification(method, params) {
+      calls.push(["notification", method]);
       if (method === "mining.notify") {
         const next = { jobId: params[0], generation: job.generation + 1, extranonceGeneration: 1,
           shareTargetHex: "f".repeat(64) };
@@ -246,4 +247,26 @@ test("preserves prefix history and can mine again after transport reauthorizatio
   assert.deepEqual(fixture.events.filter(event => event.type === "work-ready").map(event => event.extranonce2),
     ["00000000", "00000001"]);
   assert.equal(fixture.session.snapshot().usedHeaderPrefixes, 2);
+});
+
+test("notifications arriving before subscribe response are applied after subscription", async () => {
+  const fixture = makeFixture();
+  fixture.session.handleNotification({ type: "notification", method: "mining.set_difficulty", params: [2] });
+  await fixture.session.connect();
+  const subscribeIndex = fixture.calls.findIndex(call => Array.isArray(call) && call[0] === "accepted-subscribe");
+  const difficultyIndex = fixture.calls.findIndex(call => Array.isArray(call) && call[0] === "notification");
+  assert.ok(subscribeIndex >= 0);
+  assert.ok(difficultyIndex > subscribeIndex);
+  assert.equal(fixture.session.connected, true);
+});
+
+test("malformed live pool notification closes the transport and stops mining", async () => {
+  const fixture = makeFixture();
+  await fixture.session.connect();
+  fixture.workManager.acceptNotification = () => { throw new Error("Invalid mining.notify job"); };
+  fixture.session.handleNotification({ type: "notification", method: "mining.notify", params: [] });
+  assert.equal(fixture.session.connected, false);
+  assert.equal(fixture.session.running, false);
+  assert.ok(fixture.events.some(event => event.type === "protocol-error"));
+  assert.ok(fixture.calls.includes("close"));
 });
