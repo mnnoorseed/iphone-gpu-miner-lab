@@ -2,7 +2,7 @@
   "$schema": "https://developers.cloudflare.com/workers/wrangler/config-schema.json",
   "name": "mini-miner-v3-worker",
   "main": "index.js",
-  "compatibility_date": "2026-12-24",
+  "compatibility_date": "2026-12-14",
   "preview_urls": true,
   "observability": {
     "enabled": true,
