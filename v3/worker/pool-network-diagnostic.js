@@ -2,7 +2,7 @@ const OPEN_TIMEOUT_MS = 8000;
 const RESPONSE_TIMEOUT_MS = 5000;
 const MAX_RESPONSE_CHARS = 2048;
 
-export async function probeStratumEndpoint({ hostname, port, tls, connectSocket }) {
+export async function probeStratumEndpoint({ hostname, port, tls, connectSocket, responseTimeoutMs = RESPONSE_TIMEOUT_MS }) {
   let socket;
   let timer;
   let reader;
@@ -46,7 +46,7 @@ export async function probeStratumEndpoint({ hostname, port, tls, connectSocket 
     const read = await Promise.race([
       reader.read(),
       new Promise((_, reject) => {
-        timer = setTimeout(() => reject(new Error("No Stratum response within 5000ms")), RESPONSE_TIMEOUT_MS);
+        timer = setTimeout(() => reject(new Error("No Stratum response within " + responseTimeoutMs + "ms")), responseTimeoutMs);
       })
     ]);
     if (timer) clearTimeout(timer);
@@ -54,7 +54,7 @@ export async function probeStratumEndpoint({ hostname, port, tls, connectSocket 
     if (read.done) throw new Error("Pool closed the socket before a Stratum response");
     const text = new TextDecoder().decode(read.value).slice(0, MAX_RESPONSE_CHARS);
     result.responseReceived = text.trim().length > 0;
-    result.responsePreview = text.replace(/[\\r\\n]+/g, " ").slice(0, MAX_RESPONSE_CHARS);
+    result.responsePreview = text.replaceAll("\r", " ").replaceAll("\n", " ").slice(0, MAX_RESPONSE_CHARS);
     result.elapsedMs = Date.now() - startedAt;
     return result;
   } catch (error) {
