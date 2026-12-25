@@ -140,7 +140,12 @@ export class PoolMiningSession {
           extranonceGeneration = latest.extranonceGeneration;
           extranonce2Counter = 0;
           nonce = 0;
-          const nextWork = await this.workManager.buildWork(extranonce2Counter, jobId);
+          let nextWork;
+          try { nextWork = await this.workManager.buildWork(extranonce2Counter, jobId); }
+          catch (error) {
+            if (this.workManager.job?.jobId !== jobId) continue;
+            throw error;
+          }
           await prepareWork(nextWork);
           this.emit("work-ready", {
             jobId, generation: jobGeneration, shareDifficulty: nextWork.shareDifficulty,
@@ -151,15 +156,21 @@ export class PoolMiningSession {
         if (nonce >= UINT32_SPACE) {
           extranonce2Counter++;
           nonce = 0;
-          const nextWork = await this.workManager.buildWork(extranonce2Counter, jobId);
+          let nextWork;
+          try { nextWork = await this.workManager.buildWork(extranonce2Counter, jobId); }
+          catch (error) {
+            if (this.workManager.job?.jobId !== jobId) continue;
+            throw error;
+          }
           await prepareWork(nextWork);
           this.emit("extranonce-rollover", { jobId, generation: jobGeneration, extranonce2: nextWork.extranonce2 });
         }
 
-        const validCount = Math.min(engine.count, UINT32_SPACE - nonce);
+        let validCount = Math.min(engine.count, UINT32_SPACE - nonce);
         if (validCount < engine.count) {
           const nextWork = work;
           await prepareWork(nextWork, validCount);
+          validCount = engine.count;
         }
         engine.dispatch(nonce);
         engine.gl?.finish?.();
