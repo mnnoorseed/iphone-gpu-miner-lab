@@ -21,6 +21,7 @@ jobs:
       - run: npm run check
       - run: npx playwright install --with-deps chromium
       - run: npm run test:browser
+      - run: npm run test:deployed-ui
       - name: Smoke-test isolated V3 Worker
         run: |
           body="$(curl --fail --silent --show-error --retry 5 --retry-all-errors --retry-delay 2 https://mini-miner-v3-worker.noor-dood.workers.dev/healthz)"
