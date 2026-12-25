@@ -741,3 +741,35 @@ test("owner pool fleet status aggregates relay sessions and authoritative pool s
   assert.equal(payload.pendingShares, 1);
   assert.equal(payload.devices[0].shareStats.accepted, 12);
 });
+
+test("owner pool fleet status aggregates the full 100-device ceiling", async () => {
+  const { env } = makeEnv();
+  const devices = Array.from({ length: 100 }, (_, index) => ({
+    device_id: "00000000-0000-4000-8000-" + String(index + 1).padStart(12, "0"),
+    owner_id: "owner-" + index
+  }));
+  const originalPrepare = env.DB.prepare.bind(env.DB);
+  env.DB.prepare = sql => {
+    if (sql.includes("SELECT device_id, owner_id FROM v3_devices")) {
+      return { async all() { return { results: devices }; } };
+    }
+    if (sql.includes("FROM v3_pool_device_stats")) {
+      return { async all() { return { results: [] }; } };
+    }
+    return originalPrepare(sql);
+  };
+  env.POOL_RELAY = {
+    idFromName: id => id,
+    get: id => ({
+      async fetch() {
+        return Response.json({ ok: true, active: true, deviceId: id, startedAt: 1, rotateAt: 2 });
+      }
+    })
+  };
+  const response = await call(env, "/api/v3/admin/pool/status", { method: "GET", token: ADMIN });
+  assert.equal(response.status, 200);
+  const payload = await response.json();
+  assert.equal(payload.deviceCount, 100);
+  assert.equal(payload.activeRelayCount, 100);
+  assert.equal(payload.devices.length, 100);
+});
