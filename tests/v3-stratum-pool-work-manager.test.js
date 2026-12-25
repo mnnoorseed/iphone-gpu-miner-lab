@@ -103,3 +103,14 @@ test("difficulty changes apply to newly announced jobs without mutating retained
   const oldAgain = await pool.buildWork(3, "job-1");
   assert.equal(oldAgain.shareTargetHex, original.shareTargetHex);
 });
+
+test("a difficulty announced after a job applies only to the next job", async () => {
+  const pool = new StratumPoolWorkManager({ workerName: "late-difficulty.worker" });
+  pool.acceptSubscribe([[], "aabb", 4]);
+  pool.acceptNotification("mining.notify", jobParams("job-before-difficulty", true));
+  pool.acceptNotification("mining.set_difficulty", [1]);
+  await assert.rejects(pool.buildWork(0), /difficulty has not been set for this job/);
+  pool.acceptNotification("mining.notify", jobParams("job-after-difficulty", false));
+  const work = await pool.buildWork(1);
+  assert.equal(work.shareDifficulty, 1);
+});
