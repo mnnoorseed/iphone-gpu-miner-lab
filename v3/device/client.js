@@ -1,8 +1,11 @@
 import { GpuSha256dEngine } from "../../gpu-sha256d-midstate-engine-v3.js";
+import { createV3PoolWebSocketClient } from "../pool/v3-pool-ws-client.js";
+import { StratumPoolWorkManager } from "../pool/stratum-pool-work-manager.js";
+import { PoolMiningSession } from "../pool/pool-mining-session.js";
 
 const $ = id => document.getElementById(id);
 const MAX_NONCE_SPACE = 0x100000000;
-const state = { connected:false, running:false, api:"", deviceId:"", credential:"", maxTexture:0, maxBatchSize:0, renderer:"", currentWork:null, benchmarkHps:null };
+const state = { connected:false, running:false, api:"", deviceId:"", credential:"", maxTexture:0, maxBatchSize:0, renderer:"", currentWork:null, benchmarkHps:null, poolSession:null, poolConnected:false };
 const memoryBudget = () => Number($("memory").value);
 const hexToBytes = value => Uint8Array.from(value.match(/../g) || [], pair => Number.parseInt(pair,16));
 const bytesToHex = value => Array.from(value,byte=>byte.toString(16).padStart(2,"0")).join("");
@@ -114,6 +117,108 @@ async function connect(){
  }catch(error){log("Connection failed: "+error.message);state.connected=false;$("start").disabled=true;}
  finally{$("connect").disabled=false;}
 }
+function onPoolEvent(event){
+ if(event.type==="connected"){
+  state.poolConnected=true;
+  $("pool-state").textContent="Authorized";
+  $("pool-start").disabled=false;
+  log("Public Pool connection authorized through the V3 TLS relay.");
+ }else if(event.type==="difficulty"){
+  $("pool-difficulty").textContent=String(event.difficulty);
+  log("Pool share difficulty set to "+event.difficulty+".");
+ }else if(event.type==="job"){
+  log("Pool job "+event.jobId+" received; clean_jobs="+String(event.cleanJobs)+".");
+ }else if(event.type==="work-ready"){
+  log("Pool work ready for "+event.jobId+" at share difficulty "+event.shareDifficulty+".");
+ }else if(event.type==="share-result"){
+  const stats=state.poolSession?.snapshot();
+  $("pool-accepted").textContent=String(stats?.acceptedShares??0);
+  $("pool-other-shares").textContent=(stats?.rejectedShares??0)+" / "+(stats?.unknownShares??0);
+  log("Pool share "+event.status+" · job "+event.jobId+" · nonce "+event.nonce+
+      (event.error?" · "+event.error:""));
+ }else if(event.type==="progress"){
+  $("hashrate").textContent=(event.hashrate/1e6).toFixed(2)+" MH/s";
+ }else if(event.type==="protocol-error"){
+  log("Pool protocol error: "+event.message);
+ }else if(event.type==="gpu-false-positive"){
+  log("GPU share comparator false positive at nonce "+event.nonce.toString(16)+"; CPU check rejected it.");
+ }else if(event.type==="stale-share-skipped"){
+  log("Skipped stale pool candidate from job "+event.jobId+".");
+ }else if(event.type==="extranonce-rollover"){
+  log("Pool extranonce2 rolled to "+event.extranonce2+".");
+ }else if(event.type==="mining-started"){
+  $("pool-start").disabled=true;
+  $("pool-stop").disabled=false;
+  log("Public Pool mining started in foreground.");
+ }else if(event.type==="mining-stopped"){
+  $("pool-start").disabled=!state.poolConnected;
+  $("pool-stop").disabled=true;
+  log("Public Pool mining stopped.");
+ }
+}
+async function connectPool(){
+ $("pool-connect").disabled=true;
+ try{
+  credentials();saveCredentials();
+  const gpu=await probeGpu();
+  $("engine").textContent="WebGL2 · "+gpu.renderer;
+  if(state.poolSession)state.poolSession.disconnect();
+  const endpoint=state.api.replace(/^https:/i,"wss:")+"/api/v3/device/pool/socket";
+  const workerName="v3-"+state.deviceId.slice(0,8);
+  let session=null;
+  const manager=new StratumPoolWorkManager({workerName});
+  const client=createV3PoolWebSocketClient({
+   url:endpoint,deviceId:state.deviceId,credential:state.credential,
+   onNotification:message=>session?.handleNotification(message),
+   onState:(status,detail)=>{
+    if(status==="connecting")$("pool-state").textContent="Connecting";
+    if(status==="connected")$("pool-state").textContent="TLS connected";
+    if(status==="disconnected"||status==="error"||status==="protocol-error"){
+     state.poolConnected=false;
+     $("pool-state").textContent="Disconnected";
+     $("pool-start").disabled=true;
+     $("pool-stop").disabled=true;
+     session?.stop();
+     if(status==="disconnected")log("Public Pool relay disconnected.");
+    }
+   }
+  });
+  session=new PoolMiningSession({
+   client,workManager:manager,workerName,
+   batchSize:Math.min(16384,state.maxBatchSize),
+   engineFactory:({batchSize})=>{
+    const dims=dimensionsForCount(batchSize);
+    return new GpuSha256dEngine({
+     width:dims.width,height:dims.height,memoryBudgetBytes:memoryBudget()
+    });
+   },
+   onEvent:onPoolEvent
+  });
+  state.poolSession=session;
+  state.poolConnected=false;
+  $("pool-state").textContent="Connecting";
+  $("pool-difficulty").textContent="—";
+  await session.connect();
+ }catch(error){
+  state.poolConnected=false;
+  $("pool-state").textContent="Connection failed";
+  $("pool-start").disabled=true;
+  log("Public Pool connection failed: "+error.message);
+  state.poolSession?.disconnect();
+ }finally{$("pool-connect").disabled=false;}
+}
+async function startPoolMining(){
+ if(!state.poolSession||!state.poolConnected)return;
+ $("pool-start").disabled=true;
+ try{await state.poolSession.start();}
+ catch(error){log("Pool mining stopped: "+error.message);}
+}
+function stopPoolMining(){
+ state.poolSession?.stop();
+ $("pool-stop").disabled=true;
+ log("Public Pool stop requested; current GPU batch will finish.");
+}
+
 async function mine(){
  if(state.running)return;
  state.running=true;$("start").disabled=true;$("stop").disabled=false;
@@ -227,6 +332,9 @@ function stop(){state.running=false;$("stop").disabled=true;log("Stop requested;
 $("connect").addEventListener("click",connect);
 $("start").addEventListener("click",mine);
 $("stop").addEventListener("click",stop);
+$("pool-connect").addEventListener("click",connectPool);
+$("pool-start").addEventListener("click",startPoolMining);
+$("pool-stop").addEventListener("click",stopPoolMining);
 try{
  $("api").value=localStorage.getItem("mini-miner-v3-api")||"";
  $("device").value=localStorage.getItem("mini-miner-v3-device")||"";
