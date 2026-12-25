@@ -216,7 +216,7 @@ async function workStatus(request, env) {
 }
 async function poolNetworkDiagnostic(request, env) {
   if (!await secretMatches(request, env.V3_ADMIN_TOKEN)) return fail("Unauthorized", 401);
-  const mainWorker = await testPublicPoolSocket();
+  const mainWorker = await testPublicPoolSocket(env);
   let durableObject;
   try {
     const id = env.POOL_RELAY.idFromName("v3-network-diagnostic");
