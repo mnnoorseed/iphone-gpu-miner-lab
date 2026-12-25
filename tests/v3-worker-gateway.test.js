@@ -691,3 +691,11 @@ test("pool relay endpoint requires an authenticated device and WebSocket upgrade
   assert.equal(response.status, 426);
   assert.match((await response.json()).error, /WebSocket upgrade required/);
 });
+
+test("pool relay fleet status is protected by the V3 admin token", async () => {
+  const { env } = makeEnv();
+  const denied = await call(env, "/api/v3/admin/pool/status", { method: "GET" });
+  assert.equal(denied.status, 401);
+  const unavailable = await call(env, "/api/v3/admin/pool/status", { method: "GET", token: ADMIN });
+  assert.equal(unavailable.status, 503);
+});
