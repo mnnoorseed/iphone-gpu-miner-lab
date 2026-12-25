@@ -85,3 +85,20 @@ export function splitStratumFrames(buffer, chunk, maxFrameChars = MAX_FRAME_CHAR
   if (remainder.length > maxFrameChars) throw new StratumProtocolError("Upstream Stratum frame exceeds 64 KiB");
   return { frames, remainder };
 }
+
+export function parseV3PoolWebSocketCredentials(header) {
+  if (typeof header !== "string" || header.length > 1024) {
+    throw new StratumProtocolError("V3 pool WebSocket authentication protocols are missing");
+  }
+  const protocols = header.split(",").map(value => value.trim()).filter(Boolean);
+  if (!protocols.includes("mini-miner-v3")) {
+    throw new StratumProtocolError("V3 pool WebSocket protocol negotiation is invalid");
+  }
+  const credentials = protocols.filter(value => value.startsWith("mini-miner-v3-auth."));
+  if (credentials.length !== 1) {
+    throw new StratumProtocolError("Exactly one V3 pool authentication protocol is required");
+  }
+  const match = /^mini-miner-v3-auth\.([0-9a-f-]{36})\.([0-9a-f]{64})$/i.exec(credentials[0]);
+  if (!match) throw new StratumProtocolError("V3 pool WebSocket credential format is invalid");
+  return Object.freeze({ deviceId: match[1], token: match[2], acceptedProtocol: "mini-miner-v3" });
+}
