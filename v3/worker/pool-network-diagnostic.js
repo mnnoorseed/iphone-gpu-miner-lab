@@ -1,33 +1,95 @@
-export async function testPublicPoolSocket(env) {
+const OPEN_TIMEOUT_MS = 8000;
+const RESPONSE_TIMEOUT_MS = 5000;
+const MAX_RESPONSE_CHARS = 2048;
+
+async function probeStratumEndpoint({ hostname, port, tls }) {
   let socket;
   let timer;
+  let reader;
+  let writer;
   const startedAt = Date.now();
+  const result = {
+    host: hostname,
+    port,
+    transport: tls ? "TLS" : "TCP",
+    connected: false,
+    subscribeSent: false,
+    responseReceived: false,
+    elapsedMs: 0
+  };
   try {
     const { connect } = await import("cloudflare:sockets");
-    const hostname = String(env?.POOL_HOST || "").trim();
-    const port = Number(env?.POOL_PORT);
-    if (!hostname || !Number.isInteger(port) || port < 1 || port > 65535 || env?.POOL_TLS !== "true") {
-      throw new Error("Public Pool endpoint configuration is invalid; POOL_HOST, POOL_PORT, and POOL_TLS=true are required");
-    }
-    socket = connect({ hostname, port }, { secureTransport: "on", allowHalfOpen: true });
+    socket = connect(
+      { hostname, port },
+      { secureTransport: tls ? "on" : "off", allowHalfOpen: true }
+    );
     await Promise.race([
       socket.opened,
       new Promise((_, reject) => {
-        timer = setTimeout(() => reject(new Error("TCP/TLS open timed out after 8000ms")), 8000);
+        timer = setTimeout(() => reject(new Error("Socket open timed out")), OPEN_TIMEOUT_MS);
       })
     ]);
-    try { socket.close(); } catch {}
-    return { ok: true, elapsedMs: Date.now() - startedAt };
+    if (timer) clearTimeout(timer);
+    timer = null;
+    result.connected = true;
+
+    reader = socket.readable.getReader();
+    writer = socket.writable.getWriter();
+    const request = JSON.stringify({
+      id: 1,
+      method: "mining.subscribe",
+      params: ["MiniMinerV3-network-diagnostic/1.0"]
+    }) + "\n";
+    await writer.write(new TextEncoder().encode(request));
+    result.subscribeSent = true;
+
+    const read = await Promise.race([
+      reader.read(),
+      new Promise((_, reject) => {
+        timer = setTimeout(() => reject(new Error("No Stratum response within 5000ms")), RESPONSE_TIMEOUT_MS);
+      })
+    ]);
+    if (timer) clearTimeout(timer);
+    timer = null;
+    if (read.done) throw new Error("Pool closed the socket before a Stratum response");
+    const text = new TextDecoder().decode(read.value).slice(0, MAX_RESPONSE_CHARS);
+    result.responseReceived = text.trim().length > 0;
+    result.responsePreview = text.replace(/[\\r\\n]+/g, " ").slice(0, MAX_RESPONSE_CHARS);
+    result.elapsedMs = Date.now() - startedAt;
+    return result;
   } catch (error) {
-    try { socket?.close(); } catch {}
-    return {
-      ok: false,
-      elapsedMs: Date.now() - startedAt,
-      errorName: error?.name || "Error",
-      error: error instanceof Error ? error.message : String(error),
-      cause: error?.cause instanceof Error ? error.cause.message : (error?.cause == null ? null : String(error.cause))
-    };
+    result.elapsedMs = Date.now() - startedAt;
+    result.errorName = error?.name || "Error";
+    result.error = error instanceof Error ? error.message : String(error);
+    result.cause = error?.cause instanceof Error ? error.cause.message :
+      (error?.cause == null ? null : String(error.cause));
+    return result;
   } finally {
     if (timer) clearTimeout(timer);
+    try { await reader?.cancel(); } catch {}
+    try { reader?.releaseLock(); } catch {}
+    try { writer?.releaseLock(); } catch {}
+    try { socket?.close(); } catch {}
   }
+}
+
+export async function testPublicPoolSocket(env) {
+  const hostname = String(env?.POOL_HOST || "public-pool.io").trim();
+  const tlsPort = Number(env?.POOL_PORT || 14333);
+  const tcpPort = 13333;
+  if (!hostname || !Number.isInteger(tlsPort) || tlsPort < 1 || tlsPort > 65535) {
+    return { ok: false, error: "Public Pool endpoint configuration is invalid" };
+  }
+
+  const [tls, tcp] = await Promise.all([
+    probeStratumEndpoint({ hostname, port: tlsPort, tls: true }),
+    probeStratumEndpoint({ hostname, port: tcpPort, tls: false })
+  ]);
+  return {
+    ok: tls.connected && tls.subscribeSent,
+    testedAt: new Date().toISOString(),
+    configuredProductionEndpoint: { host: hostname, port: tlsPort, transport: "TLS", protocol: "Stratum V1", poolMode: "PPLNS" },
+    tls,
+    tcp
+  };
 }
