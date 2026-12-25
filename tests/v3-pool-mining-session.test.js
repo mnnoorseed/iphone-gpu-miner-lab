@@ -165,3 +165,22 @@ test("relay loss stops mining and allows a clean resubscribe on the same session
   assert.equal(fixture.calls.filter(call => call === "subscribe").length, 2);
   assert.equal(fixture.session.snapshot().usedHeaderPrefixes, 0);
 });
+
+test("stop and restart advances extranonce instead of reusing the previous header prefix", async () => {
+  const fixture = makeFixture();
+  await fixture.session.connect();
+  const firstRun = fixture.session.start();
+  for (let i = 0; i < 50 && !fixture.events.some(event => event.type === "work-ready"); i++) {
+    await new Promise(resolve => setTimeout(resolve, 5));
+  }
+  fixture.session.stop();
+  await firstRun;
+  const secondRun = fixture.session.start();
+  for (let i = 0; i < 50 && fixture.events.filter(event => event.type === "work-ready").length < 2; i++) {
+    await new Promise(resolve => setTimeout(resolve, 5));
+  }
+  fixture.session.stop();
+  await secondRun;
+  assert.deepEqual(fixture.events.filter(event => event.type === "work-ready").map(event => event.extranonce2),
+    ["00000000", "00000001"]);
+});
