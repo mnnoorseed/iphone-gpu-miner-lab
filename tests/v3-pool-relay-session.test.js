@@ -90,3 +90,29 @@ test("newer pool relay connection supersedes an older in-flight TCP handshake wi
   assert.equal(stale.status, 409);
   assert.equal(state.calls.includes("blockConcurrencyWhile"), false);
 });
+
+test("owner-only relay status reports idle and active device sessions", async () => {
+  const state = stateFixture();
+  const relay = new V3PoolRelaySession(state, {});
+  const request = {
+    url: "https://do.test/status", method: "GET",
+    headers: { get: name => name.toLowerCase() === "x-v3-internal-admin" ? "owner-console" : null }
+  };
+  const idle = await relay.fetch(request);
+  assert.equal(idle.status, 200);
+  assert.equal((await idle.json()).active, false);
+  relay.session = {
+    closed: false, deviceId: "123e4567-e89b-12d3-a456-426614174000",
+    workerName: "1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa.123e4567-e89b-12d3-a456-426614174000",
+    startedAt: 1000, rotateAt: 841000
+  };
+  const active = await relay.fetch(request);
+  const payload = await active.json();
+  assert.equal(payload.active, true);
+  assert.equal(payload.startedAt, 1000);
+  assert.equal(payload.rotateAt, 841000);
+  const denied = await relay.fetch({
+    url: "https://do.test/status", method: "GET", headers: { get: () => null }
+  });
+  assert.equal(denied.status, 401);
+});
