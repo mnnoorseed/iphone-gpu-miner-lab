@@ -16,6 +16,7 @@ export class V3PoolRelaySession {
     this.state = state;
     this.env = env;
     this.session = null;
+    this.openGeneration = 0;
   }
 
   async fetch(request) {
@@ -29,11 +30,12 @@ export class V3PoolRelaySession {
         !workerName.endsWith("." + deviceId)) {
       return fail("Internal pool relay identity is invalid", 401);
     }
-    return this.state.blockConcurrencyWhile(() => this.openSession(request, deviceId, workerName));
+    const generation = ++this.openGeneration;
+    if (this.session) await this.closeSession(this.session, 1012, "Replaced by a newer device session");
+    return this.openSession(request, deviceId, workerName, generation);
   }
 
-  async openSession(request, deviceId, workerName) {
-    if (this.session) await this.closeSession(this.session, 1012, "Replaced by a newer device session");
+  async openSession(request, deviceId, workerName, generation = this.openGeneration) {
     const { connectPublicPoolTls } = await import("./pool-relay-socket.js");
     const upstream = connectPublicPoolTls();
     let openTimer;
@@ -54,6 +56,11 @@ export class V3PoolRelaySession {
       return fail("Could not establish a secure connection to Public Pool", 502);
     } finally {
       if (openTimer) clearTimeout(openTimer);
+    }
+
+    if (generation !== this.openGeneration) {
+      try { upstream.close(); } catch {}
+      return fail("Pool relay connection was superseded by a newer session", 409);
     }
 
     const pair = new WebSocketPair();
@@ -103,6 +110,10 @@ export class V3PoolRelaySession {
 
     const pump = this.pumpUpstream(session);
     this.state.waitUntil?.(pump);
+    if (generation !== this.openGeneration || session.closed) {
+      await this.closeSession(session, 1012, "Pool relay connection was superseded");
+      return fail("Pool relay connection was superseded by a newer session", 409);
+    }
     return new Response(null, {
       status: 101,
       webSocket: client,
@@ -149,6 +160,7 @@ export class V3PoolRelaySession {
   }
 
   async alarm() {
+    this.openGeneration++;
     if (this.session) await this.closeSession(this.session, 1012, "Scheduled 14-minute pool relay rotation");
     await this.state.storage.deleteAlarm();
   }
