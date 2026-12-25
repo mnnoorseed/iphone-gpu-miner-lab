@@ -87,6 +87,7 @@ export class PoolMiningSession {
       const wasRunning = this.running;
       this.connected = false;
       this.stop();
+      this.client.close?.();
       this.emit("transport-lost", { status, wasRunning });
     }
   }
