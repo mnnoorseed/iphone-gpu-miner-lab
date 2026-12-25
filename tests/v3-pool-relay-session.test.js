@@ -133,3 +133,55 @@ test("stale Durable Object alarm reschedules instead of closing a newer relay se
   assert.equal(session.closed, false);
   assert.ok(state.calls.some(call => Array.isArray(call) && call[0] === "setAlarm" && call[1] === session.rotateAt));
 });
+
+test("relay persists pending and resolved share outcomes through bounded aggregate counters", async () => {
+  const writes = [];
+  const DB = {
+    prepare(sql) {
+      return {
+        bind(...values) {
+          return { async run() { writes.push({ sql, values }); return { success: true }; } };
+        }
+      };
+    }
+  };
+  const relay = new V3PoolRelaySession(stateFixture(), { DB });
+  const deviceId = "123e4567-e89b-12d3-a456-426614174000";
+  await relay.recordPoolSharePending(deviceId);
+  await relay.recordPoolShareOutcome(deviceId, "accepted");
+  await relay.recordPoolShareOutcome(deviceId, "rejected");
+  await relay.recordPoolShareOutcome(deviceId, "unknown");
+  await relay.markPendingPoolSharesUnknown(deviceId);
+  assert.equal(writes.length, 5);
+  assert.match(writes[0].sql, /pending_shares = pending_shares \+ 1/);
+  assert.match(writes[1].sql, /accepted_shares = accepted_shares \+ excluded\.accepted_shares/);
+  assert.match(writes[2].sql, /rejected_shares = rejected_shares \+ excluded\.rejected_shares/);
+  assert.match(writes[3].sql, /unknown_shares = unknown_shares \+ excluded\.unknown_shares/);
+  assert.match(writes[4].sql, /unknown_shares = unknown_shares \+ pending_shares/);
+  assert.deepEqual(writes.slice(1, 4).map(write => write.values[1]), [1, 0, 0]);
+  await assert.rejects(relay.recordPoolShareOutcome(deviceId, "invalid"), /Invalid pool share outcome/);
+});
+
+test("idle owner status recovers any pending shares left by an interrupted relay instance", async () => {
+  const writes = [];
+  const DB = {
+    prepare(sql) {
+      return {
+        bind(...values) {
+          return { async run() { writes.push({ sql, values }); return { success: true }; } };
+        }
+      };
+    }
+  };
+  const relay = new V3PoolRelaySession(stateFixture(), { DB });
+  const response = await relay.fetch({
+    url: "https://do.test/status", method: "GET",
+    headers: { get: name => ({
+      "x-v3-internal-admin": "owner-console",
+      "x-v3-device-id": "123e4567-e89b-12d3-a456-426614174000"
+    })[name.toLowerCase()] ?? null }
+  });
+  assert.equal(response.status, 200);
+  assert.equal(writes.length, 1);
+  assert.match(writes[0].sql, /pending_shares > 0/);
+});
