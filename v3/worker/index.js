@@ -9,6 +9,14 @@ import { decodeBitcoinAddress } from "../deep-core/bitcoin-address.js";
 import { parseV3PoolWebSocketCredentials } from "../pool/stratum-relay-policy.js";
 import { V3PoolRelaySession } from "./pool-relay-session.js";
 
+// Fresh SQLite-backed Durable Object classes for the current Cloudflare plan.
+// Existing class names remain exported for compatibility; the active bindings
+// use these new names and leave the old namespaces untouched.
+class DurableNonceCoordinatorV2 extends DurableNonceCoordinator {}
+class V3TemplateServiceV2 extends V3TemplateService {}
+class V3PoolRelaySessionV2 extends V3PoolRelaySession {}
+
+
 const MAX_NONCE_SPACE = 0x100000000;
 // A client-reported benchmark is not trusted as proof of throughput. Bound each lease server-side.
 const MAX_DEVICE_LEASE_NONCES = 100_000_000;
@@ -589,7 +597,7 @@ async function handle(request, env, ctx) {
   return fail("Not found", 404);
 }
 
-export { DurableNonceCoordinator, V3TemplateService, V3PoolRelaySession };
+export { DurableNonceCoordinator, V3TemplateService, V3PoolRelaySession, DurableNonceCoordinatorV2, V3TemplateServiceV2, V3PoolRelaySessionV2 };
 export default {
   async fetch(request, env, ctx) {
     let allowedHeaders = {};
