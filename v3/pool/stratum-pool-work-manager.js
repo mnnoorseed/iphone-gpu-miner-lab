@@ -99,7 +99,6 @@ export class StratumPoolWorkManager {
       throw new StratumProtocolError("No active Stratum job");
     }
     if (this.extranonce1 === null || this.extranonce2Size === null) throw new StratumProtocolError("Subscription is incomplete");
-    if (this.shareTargetHex === null) throw new StratumProtocolError("Pool share difficulty has not been set");
     if (!Number.isSafeInteger(extranonce2Counter) || extranonce2Counter < 0) throw new RangeError("Invalid extranonce2 counter");
     const extraGeneration = this.extranonceGeneration;
     const extranonce1 = this.extranonce1;
@@ -109,6 +108,7 @@ export class StratumPoolWorkManager {
     const extranonce2 = BigInt(extranonce2Counter).toString(16).padStart(extranonce2Size * 2, "0");
     decodeHex(extranonce2, "extranonce2", extranonce2Size);
     const job = this.jobs.get(jobId);
+    if (job.shareTargetHex === null) throw new StratumProtocolError("Pool share difficulty has not been set for this job");
     const headerPrefix = await buildBitcoinHeaderPrefix(job, extranonce1, extranonce2);
     // A clean job, extranonce change, or bounded-retention eviction invalidates this assembly.
     if (this.jobs.get(job.jobId) !== job || this.extranonceGeneration !== extraGeneration ||
