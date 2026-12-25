@@ -98,7 +98,10 @@ test("owner-only relay status reports idle and active device sessions", async ()
   const relay = new V3PoolRelaySession(state, {});
   const request = {
     url: "https://do.test/status", method: "GET",
-    headers: { get: name => name.toLowerCase() === "x-v3-internal-admin" ? "owner-console" : null }
+    headers: { get: name => ({
+      "x-v3-internal-admin": "owner-console",
+      "x-v3-device-id": "123e4567-e89b-12d3-a456-426614174000"
+    })[name.toLowerCase()] ?? null }
   };
   const idle = await relay.fetch(request);
   assert.equal(idle.status, 200);
