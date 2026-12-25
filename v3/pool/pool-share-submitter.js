@@ -57,8 +57,18 @@ export class PoolShareSubmitter {
         undefined, this.workerName, share.jobId, share.extranonce2.toLowerCase(),
         share.ntime.toLowerCase(), share.nonce.toLowerCase(), share.versionBits ?? null
       );
-      record.status = result === true ? "accepted" : "rejected";
-      record.accepted = result === true;
+      if (result === true) {
+        record.status = "accepted";
+        record.accepted = true;
+      } else if (result === false) {
+        record.status = "rejected";
+        record.accepted = false;
+      } else {
+        // A malformed/non-boolean response is not proof of pool rejection.
+        record.status = "unknown";
+        record.accepted = null;
+        record.error = "Pool returned a non-boolean mining.submit result";
+      }
       return Object.freeze({ ...record });
     } catch (error) {
       record.error = error instanceof Error ? error.message : String(error);
