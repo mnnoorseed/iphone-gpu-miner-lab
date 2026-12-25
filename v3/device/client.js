@@ -208,6 +208,7 @@ async function connectPool(){
   const manager=new StratumPoolWorkManager({workerName});
   const client=createV3PoolWebSocketClient({
    url:endpoint,deviceId:state.deviceId,credential:state.credential,
+    connectionTimeoutMs:40000,
    onNotification:message=>session?.handleNotification(message),
    onState:(status,detail)=>{
     if(status==="connecting")$("pool-state").textContent="Connecting";
