@@ -173,7 +173,7 @@ function makeEnv(overrides = {}) {
   };
   return {
     env: { DB, NONCE_COORDINATOR, TEMPLATE_SERVICE, COORDINATOR_TOKEN: "coordinator-token-0123456789abcdef",
-      V3_ADMIN_TOKEN: ADMIN, V3_ALLOWED_ORIGIN: ORIGIN, ...overrides },
+      V3_ADMIN_TOKEN: ADMIN, V3_OWNER_EMAIL: "owner@example.com", V3_OWNER_PASSWORD: "test-owner-password-123", V3_ALLOWED_ORIGIN: ORIGIN, ...overrides },
     DB, coordinatorCalls, templateServiceCalls
   };
 }
@@ -187,6 +187,24 @@ async function call(env, path, { method = "GET", body, token, deviceId, protocol
     method, headers, body: body === undefined ? undefined : JSON.stringify(body)
   }), env);
 }
+
+test("owner email and password login issues a signed session for admin endpoints", async () => {
+  const { env } = makeEnv();
+  const denied = await call(env, "/api/v3/admin/login", { method: "POST", body: { email: "owner@example.com", password: "incorrect-password-123" } });
+  assert.equal(denied.status, 401);
+  const login = await call(env, "/api/v3/admin/login", { method: "POST", body: { email: "OWNER@example.com", password: "test-owner-password-123" } });
+  assert.equal(login.status, 200);
+  const session = await login.json();
+  assert.equal(session.ok, true);
+  assert.ok(session.expiresAt > Date.now());
+  const status = await call(env, "/api/v3/admin/pool/status", { method: "GET", token: session.token });
+  assert.notEqual(status.status, 401);
+});
+test("owner login fails closed when owner secrets are missing", async () => {
+  const { env } = makeEnv({ V3_OWNER_EMAIL: "", V3_OWNER_PASSWORD: "" });
+  const response = await call(env, "/api/v3/admin/login", { method: "POST", body: { email: "owner@example.com", password: "test-owner-password-123" } });
+  assert.equal(response.status, 503);
+});
 
 test("admin provisions a device credential once and stores only its hash", async () => {
   const { env, DB } = makeEnv();
