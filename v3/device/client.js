@@ -401,7 +401,7 @@ document.addEventListener("visibilitychange",()=>{
  }
 });
 try{
- $("api").value=localStorage.getItem("mini-miner-v3-api")||"";
+ $("api").value=localStorage.getItem("mini-miner-v3-api")||$("api").value;
  $("device").value=localStorage.getItem("mini-miner-v3-device")||"";
  const saved=localStorage.getItem("mini-miner-v3-credential");
  if(saved){$("credential").value=saved;$("remember").checked=true;}
