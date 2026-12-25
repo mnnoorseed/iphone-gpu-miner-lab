@@ -43,3 +43,12 @@ test("upstream Stratum framing preserves partial lines and emits complete messag
   assert.equal(second.remainder, "part");
   assert.throws(() => splitStratumFrames("", "x".repeat(65537)), /exceeds 64 KiB/);
 });
+
+test("V3 WebSocket authentication rejects extra or duplicate subprotocols", async () => {
+  const { parseV3PoolWebSocketCredentials } = await import("../v3/pool/stratum-relay-policy.js");
+  const auth = "mini-miner-v3-auth.12345678-1234-1234-1234-123456789abc." + "a".repeat(64);
+  assert.equal(parseV3PoolWebSocketCredentials("mini-miner-v3, " + auth).deviceId,
+    "12345678-1234-1234-1234-123456789abc");
+  assert.throws(() => parseV3PoolWebSocketCredentials("mini-miner-v3, " + auth + ", extra"));
+  assert.throws(() => parseV3PoolWebSocketCredentials("mini-miner-v3, " + auth + ", " + auth));
+});
