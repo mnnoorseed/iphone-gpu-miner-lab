@@ -126,7 +126,7 @@ export class V3PoolRelaySession {
       await Promise.race([
         upstream.opened,
         new Promise((_, reject) => {
-          openTimer = setTimeout(() => reject(new Error("Public Pool TLS connection timed out")), 10000);
+          openTimer = setTimeout(() => reject(new Error("Public Pool TLS connection timed out")), 30000);
         })
       ]);
     }
