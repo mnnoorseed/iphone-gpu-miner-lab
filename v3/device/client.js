@@ -178,7 +178,11 @@ function schedulePoolReconnect(){
   state.poolReconnectTimer=null;
   if(!state.poolAutoReconnect||document.hidden||!state.poolSession)return;
   $("pool-state").textContent="Reconnecting";
-  try{await state.poolSession.connect();}
+  try{
+   if(state.poolWasMining&&state.poolMiningPromise)await state.poolMiningPromise.catch(()=>{});
+   if(!state.poolAutoReconnect||document.hidden)return;
+   await state.poolSession.connect();
+  }
   catch(error){
    log("Pool relay reconnect failed: "+error.message);
    schedulePoolReconnect();
