@@ -20,6 +20,7 @@ This Worker is isolated from the V1 and V2 deployments. It is not deployed by th
 ## Files
 
 - `index.js`: authenticated Worker gateway and exported Durable Object classes.
+- `pool-relay-socket.js`: fixed-destination Cloudflare TCP/TLS connector for Public Pool, loaded only when a device opens the pool WebSocket.
 - `template-service.js`: alarm-driven Durable Object that maintains Bitcoin Core long-poll template state, detects changed templates, publishes new work epochs, rolls exhausted nonce ranges with fresh coinbase extranonces, and invalidates active work when stopped or when the node leaves mainnet.
 - `../device/index.html` and `../device/client.js`: standalone Safari/WebGL2 device client. The credential is kept in page memory by default; optional browser storage is explicitly user-controlled.
 - `../admin/index.html` and `../admin/client.js`: separate owner console for device provisioning/revocation, template watcher control, and work status.
