@@ -249,12 +249,12 @@ export class V3PoolRelaySession {
               const status = response.error ? "rejected" :
                 response.result === true ? "accepted" :
                 response.result === false ? "rejected" : "unknown";
-              try { await this.recordPoolShareOutcome(session.deviceId, status); }
-              catch (error) {
+              const persist = this.recordPoolShareOutcome(session.deviceId, status).catch(error => {
                 console.error(JSON.stringify({ message: "Could not persist pool share outcome",
                   deviceId: session.deviceId, status,
                   error: error instanceof Error ? error.message : String(error) }));
-              }
+              });
+              this.state.waitUntil?.(persist);
             }
           }
           session.server.send(frame);
