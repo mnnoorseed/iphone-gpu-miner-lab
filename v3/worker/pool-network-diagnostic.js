@@ -2,7 +2,7 @@ const OPEN_TIMEOUT_MS = 8000;
 const RESPONSE_TIMEOUT_MS = 5000;
 const MAX_RESPONSE_CHARS = 2048;
 
-async function probeStratumEndpoint({ hostname, port, tls }) {
+export async function probeStratumEndpoint({ hostname, port, tls, connectSocket }) {
   let socket;
   let timer;
   let reader;
@@ -18,8 +18,8 @@ async function probeStratumEndpoint({ hostname, port, tls }) {
     elapsedMs: 0
   };
   try {
-    const { connect } = await import("cloudflare:sockets");
-    socket = connect(
+    if (typeof connectSocket !== "function") throw new TypeError("A socket connector is required");
+    socket = connectSocket(
       { hostname, port },
       { secureTransport: tls ? "on" : "off", allowHalfOpen: true }
     );
@@ -81,12 +81,13 @@ export async function testPublicPoolSocket(env) {
     return { ok: false, error: "Public Pool endpoint configuration is invalid" };
   }
 
+  const { connect } = await import("cloudflare:sockets");
   const [tls, tcp] = await Promise.all([
-    probeStratumEndpoint({ hostname, port: tlsPort, tls: true }),
-    probeStratumEndpoint({ hostname, port: tcpPort, tls: false })
+    probeStratumEndpoint({ hostname, port: tlsPort, tls: true, connectSocket: connect }),
+    probeStratumEndpoint({ hostname, port: tcpPort, tls: false, connectSocket: connect })
   ]);
   return {
-    ok: tls.connected && tls.subscribeSent,
+    ok: tls.connected && tls.responseReceived,
     testedAt: new Date().toISOString(),
     configuredProductionEndpoint: { host: hostname, port: tlsPort, transport: "TLS", protocol: "Stratum V1", poolMode: "PPLNS" },
     tls,
