@@ -18,12 +18,12 @@ assert.match(networkDiagnosticSource, /responseReceived/);
 const poolRelaySource = readFileSync("v3/worker/pool-relay-socket.js", "utf8");
 assert.match(poolRelaySource, /env\?\.POOL_HOST/);
 assert.match(poolRelaySource, /env\?\.POOL_PORT/);
-assert.match(poolRelaySource, /env\?\.POOL_TLS === "true"/);
-assert.match(poolRelaySource, /secureTransport: "on"/);
+assert.match(poolRelaySource, /resolvePoolTransport/);
+assert.match(poolRelaySource, /secureTransport/);
 assert.equal(config.vars?.POOL_HOST, "public-pool.io");
-assert.equal(config.vars?.POOL_PORT, "14333");
-assert.equal(config.vars?.POOL_TLS, "true");
-const poolPolicySource = readFileSync("v3/pool/stratum-relay-policy.js", "utf8");
+assert.equal(config.vars?.POOL_PORT, "13333");
+assert.equal(config.vars?.POOL_TLS, "false");
+const poolTransportConfigSource = readFileSync("v3/worker/pool-relay-config.js", "utf8");\nassert.match(poolTransportConfigSource, /secureTransport: tlsValue === "true" \? "on" : "off"/);\nconst poolPolicySource = readFileSync("v3/pool/stratum-relay-policy.js", "utf8");
 assert.match(poolPolicySource, /rewritePoolRelayRequest/);
 assert.match(workerSource, /response.status === 101/);
 const poolRelaySessionSource = readFileSync("v3/worker/pool-relay-session.js", "utf8");
@@ -65,8 +65,8 @@ assert.equal(config.vars?.V3_ALLOWED_ORIGIN, "https://mini-miner-v3-ui.pages.dev
 assert.deepEqual(config.durable_objects.bindings.map(binding => binding.class_name), ["DurableNonceCoordinatorV2", "V3TemplateServiceV2", "V3PoolRelaySessionV2"]);
 assert.deepEqual(config.migrations[0].new_sqlite_classes, ["DurableNonceCoordinatorV2", "V3TemplateServiceV2", "V3PoolRelaySessionV2"]);
 assert.equal(config.vars?.POOL_HOST, "public-pool.io");
-assert.equal(config.vars?.POOL_PORT, "14333");
-assert.equal(config.vars?.POOL_TLS, "true");
+assert.equal(config.vars?.POOL_PORT, "13333");
+assert.equal(config.vars?.POOL_TLS, "false");
 assert.equal(schema, migration.trimEnd() + "\n\n" + poolStatsMigration, "Readable V3 schema must equal the ordered D1 migrations");
 assert.match(poolStatsMigration, /CREATE TABLE IF NOT EXISTS v3_pool_device_stats/);
 assert.match(config.d1_databases[0].database_id,
