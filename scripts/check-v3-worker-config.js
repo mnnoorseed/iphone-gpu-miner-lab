@@ -26,6 +26,12 @@ assert.match(deviceSource, /Stop Public Pool mining before starting Deep Core bl
 assert.match(deviceSource, /state.poolAutoReconnect=true/);
 assert.match(deviceSource, /state.poolWasMining/);
 assert.match(deviceSource, /poolReconnectAttempts>=8/);
+const adminSource = readFileSync("v3/admin/client.js", "utf8");
+const adminHtml = readFileSync("v3/admin/index.html", "utf8");
+assert.ok(workerSource.includes("/api/v3/admin/pool/status"));
+assert.ok(adminSource.includes("/api/v3/admin/pool/status"));
+assert.ok(adminHtml.includes('id="poolStatus"'));
+assert.ok(adminHtml.includes('id="poolResult"'));
 const poolSessionSource = readFileSync("v3/pool/pool-mining-session.js", "utf8");
 assert.match(poolSessionSource, /maxHeaderPrefixes = 10000/);
 assert.match(poolSessionSource, /refusing to reuse a nonce prefix/);
