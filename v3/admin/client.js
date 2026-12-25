@@ -1,74 +1,223 @@
-const $=id=>document.getElementById(id);
-function connection(){
- const api=$("api").value.trim().replace(/\/+$/,"");
- const token=$("token").value.trim();
- if(!/^https:\/\//i.test(api))throw new Error("Worker API must use HTTPS");
- if(token.length<32)throw new Error("Admin token must contain at least 32 characters");
- return {api,token};
-}
-async function request(path,{method="POST",body}={}){
- const {api,token}=connection();
- const headers={authorization:"Bearer "+token};
- if(body!==undefined)headers["content-type"]="application/json";
- const response=await fetch(api+path,{method,headers,body:body===undefined?undefined:JSON.stringify(body),cache:"no-store"});
- let payload;
- try{payload=await response.json();}catch{throw new Error("Worker returned invalid JSON (HTTP "+response.status+")");}
- if(!response.ok)throw new Error(payload.error||payload.message||"Request failed (HTTP "+response.status+")");
- return payload;
-}
-function show(id,value){$(id).textContent=JSON.stringify(value,null,2);}
-$("create").addEventListener("click",async()=>{
- const button=$("create");button.disabled=true;
- try{
-  const ownerId=$("owner").value.trim();
-  if(!ownerId)throw new Error("Owner ID is required");
-  const result=await request("/api/v3/admin/devices",{body:{ownerId}});
-  show("deviceResult",result);
-  $("revokeId").value=result.device.deviceId;
- }catch(error){show("deviceResult",{ok:false,error:error.message});}
- finally{button.disabled=false;}
-});
-$("start").addEventListener("click",async()=>{
- const button=$("start");button.disabled=true;
- try{
-  const result=await request("/api/v3/admin/work/start");
-  show("workResult",result);
- }catch(error){show("workResult",{ok:false,error:error.message});}
- finally{button.disabled=false;}
-});
-$("revoke").addEventListener("click",async()=>{
- const button=$("revoke");button.disabled=true;
- try{
-  const deviceId=$("revokeId").value.trim();
-  if(!deviceId)throw new Error("Device ID is required");
-  const result=await request("/api/v3/admin/devices/revoke",{body:{deviceId}});
-  show("revokeResult",result);
- }catch(error){show("revokeResult",{ok:false,error:error.message});}
- finally{button.disabled=false;}
-});
-$("status").addEventListener("click",async()=>{
- const button=$("status");button.disabled=true;
- try{show("workResult",await request("/api/v3/admin/work/status",{method:"GET"}));}
- catch(error){show("workResult",{ok:false,error:error.message});}
- finally{button.disabled=false;}
-});
-$("stop").addEventListener("click",async()=>{
- const button=$("stop");button.disabled=true;
- try{show("workResult",await request("/api/v3/admin/work/stop"));}
- catch(error){show("workResult",{ok:false,error:error.message});}
- finally{button.disabled=false;}
-});
+const $ = id => document.getElementById(id);
+let lastCredential = "";
+let lastPoolStatus = null;
 
-$("poolStatus").addEventListener("click",async()=>{
- const button=$("poolStatus");button.disabled=true;
- try{show("poolResult",await request("/api/v3/admin/pool/status",{method:"GET"}));}
- catch(error){show("poolResult",{ok:false,error:error.message});}
- finally{button.disabled=false;}
-});
+function connection() {
+  const api = $("api").value.trim().replace(/\\/+$/, "");
+  const token = $("token").value.trim();
+  if (!/^https:\/\//i.test(api)) throw new Error("Worker API URL must use HTTPS.");
+  if (token.length < 32) throw new Error("Enter the owner admin token (at least 32 characters).");
+  return { api, token };
+}
+async function request(path, { method, body } = {}) {
+  const { api, token } = connection();
+  const verb = method || (body === undefined ? "GET" : "POST");
+  const headers = { authorization: "Bearer " + token };
+  if (body !== undefined) headers["content-type"] = "application/json";
+  const response = await fetch(api + path, {
+    method: verb, headers,
+    body: body === undefined ? undefined : JSON.stringify(body),
+    cache: "no-store"
+  });
+  let payload;
+  try { payload = await response.json(); }
+  catch { throw new Error("Worker returned invalid JSON (HTTP " + response.status + ")."); }
+  if (!response.ok || payload?.ok === false) {
+    throw new Error(payload?.error || payload?.message || "Request failed (HTTP " + response.status + ").");
+  }
+  return payload;
+}
+function setConnection(ok, message) {
+  $("connectionDot").className = "dot " + (ok ? "good" : "bad");
+  $("connectionText").textContent = message;
+}
+function show(id, value) {
+  $(id).textContent = typeof value === "string" ? value : JSON.stringify(value, null, 2);
+}
+function number(value) {
+  const n = Number(value || 0);
+  return Number.isFinite(n) ? n.toLocaleString() : "—";
+}
+function date(value) {
+  if (!value) return "No share recorded";
+  const parsed = typeof value === "number" ? new Date(value) : new Date(value);
+  return Number.isNaN(parsed.getTime()) ? String(value) : parsed.toLocaleString();
+}
+function node(tag, className, text) {
+  const element = document.createElement(tag);
+  if (className) element.className = className;
+  if (text !== undefined) element.textContent = String(text);
+  return element;
+}
+function renderPool(payload) {
+  lastPoolStatus = payload;
+  const devices = Array.isArray(payload.devices) ? payload.devices : [];
+  $("metricDevices").textContent = number(payload.deviceCount ?? devices.length);
+  $("metricRelays").textContent = number(payload.activeRelayCount ?? devices.filter(d => d.active).length);
+  $("metricAccepted").textContent = number(payload.acceptedShares);
+  $("metricPending").textContent = number(payload.pendingShares);
+  $("fleetCount").textContent = (payload.deviceCount ?? devices.length) + " / 100";
+  const list = $("deviceList");
+  list.replaceChildren();
+  if (!devices.length) {
+    list.append(node("div", "empty", "No active devices are registered yet. Provision a device to begin building your fleet."));
+  } else {
+    for (const device of devices) {
+      const card = node("article", "device-card");
+      const top = node("div", "device-top");
+      const identity = node("div", "device-id", device.deviceId || "Unknown device");
+      const status = node("span", "status-pill " + (device.active ? "" : "off"), device.active ? "Relay active" : "Offline");
+      top.append(identity, status);
+      const stats = device.shareStats || {};
+      const meta = node("div", "device-meta",
+        "Owner: " + (device.ownerId || "—") +
+        " · Accepted " + number(stats.accepted) +
+        " · Rejected " + number(stats.rejected) +
+        " · Pending " + number(stats.pending) +
+        " · Unknown " + number(stats.unknown) +
+        "\\nLast share: " + date(stats.lastShareAt) +
+        (device.error ? "\\nRelay note: " + device.error : ""));
+      const actions = node("div", "inline-actions");
+      const revokeButton = node("button", "btn danger small", "Revoke");
+      revokeButton.type = "button";
+      revokeButton.addEventListener("click", () => {
+        $("revokeId").value = device.deviceId || "";
+        $("revokeId").scrollIntoView({ behavior: "smooth", block: "center" });
+        $("revokeId").focus();
+      });
+      actions.append(revokeButton);
+      card.append(top, meta, actions);
+      list.append(card);
+    }
+  }
+  show("poolResult", payload);
+}
+async function withButton(id, task) {
+  const button = $(id);
+  button.disabled = true;
+  const original = button.textContent;
+  button.textContent = "Working…";
+  try { return await task(); }
+  catch (error) {
+    setConnection(false, "Needs attention");
+    show("connectionResult", { ok: false, error: error.message });
+    throw error;
+  } finally {
+    button.disabled = false;
+    button.textContent = original;
+  }
+}
+async function refreshPool() {
+  const result = await request("/api/v3/admin/pool/status");
+  renderPool(result);
+  setConnection(true, "Connected");
+  show("connectionResult", { ok: true, message: "Authenticated with the V3 Worker.", checkedAt: new Date().toISOString() });
+  return result;
+}
+async function refreshWork() {
+  const result = await request("/api/v3/admin/work/status");
+  show("workResult", result);
+  return result;
+}
+async function refreshAll() {
+  const results = await Promise.allSettled([refreshPool(), refreshWork()]);
+  const failed = results.filter(item => item.status === "rejected");
+  if (failed.length === 2) throw failed[0].reason;
+  if (failed.length) show("connectionResult", { ok: true, warning: "Connected, but one dashboard section could not refresh.", detail: failed[0].reason.message });
+  return results;
+}
 
-$("poolDiagnostic").addEventListener("click",async()=>{
- const button=$("poolDiagnostic");button.disabled=true;
- try{show("diagnosticResult",await request("/api/v3/admin/pool/diagnostic",{method:"GET"}));}
- catch(error){show("diagnosticResult",{ok:false,error:error.message});}
- finally{button.disabled=false;}
+$("connect").addEventListener("click", async () => {
+  await withButton("connect", async () => {
+    try {
+      connection();
+      await refreshAll();
+    } catch (error) {
+      setConnection(false, "Connection failed");
+      show("connectionResult", { ok: false, error: error.message });
+      throw error;
+    }
+  }).catch(() => {});
 });
+$("refreshAll").addEventListener("click", async () => {
+  await withButton("refreshAll", refreshAll).catch(() => {});
+});
+$("poolStatus").addEventListener("click", async () => {
+  await withButton("poolStatus", refreshPool).catch(error => show("poolResult", { ok: false, error: error.message }));
+});
+$("poolDiagnostic").addEventListener("click", async () => {
+  await withButton("poolDiagnostic", async () => {
+    const result = await request("/api/v3/admin/pool/diagnostic");
+    show("diagnosticResult", result);
+    return result;
+  }).catch(error => show("diagnosticResult", { ok: false, error: error.message }));
+});
+$("status").addEventListener("click", async () => {
+  await withButton("status", refreshWork).catch(error => show("workResult", { ok: false, error: error.message }));
+});
+$("start").addEventListener("click", async () => {
+  if (!confirm("Start the Bitcoin Core template watcher? Confirm that mainnet RPC and payout configuration are correct.")) return;
+  await withButton("start", async () => {
+    const result = await request("/api/v3/admin/work/start", { method: "POST", body: {} });
+    show("workResult", result);
+    return result;
+  }).catch(error => show("workResult", { ok: false, error: error.message }));
+});
+$("stop").addEventListener("click", async () => {
+  if (!confirm("Stop the Bitcoin Core watcher and invalidate its active work?")) return;
+  await withButton("stop", async () => {
+    const result = await request("/api/v3/admin/work/stop", { method: "POST", body: {} });
+    show("workResult", result);
+    return result;
+  }).catch(error => show("workResult", { ok: false, error: error.message }));
+});
+$("create").addEventListener("click", async () => {
+  await withButton("create", async () => {
+    const ownerId = $("owner").value.trim();
+    if (!ownerId) throw new Error("Enter an Owner ID first.");
+    const result = await request("/api/v3/admin/devices", { method: "POST", body: { ownerId } });
+    if (!result.device?.deviceId || !result.credential) throw new Error("Provisioning response was incomplete. Check Worker logs before retrying.");
+    $("revokeId").value = result.device.deviceId;
+    lastCredential = result.credential;
+    $("credentialValue").textContent = lastCredential;
+    $("credentialBox").hidden = false;
+    show("deviceResult", { ok: true, device: result.device, credential: "Shown separately once below." });
+    $("credentialBox").scrollIntoView({ behavior: "smooth", block: "nearest" });
+    try { await refreshPool(); } catch { /* Provisioning succeeded; refresh can be retried separately. */ }
+    return result;
+  }).catch(error => show("deviceResult", { ok: false, error: error.message }));
+});
+$("copyCredential").addEventListener("click", async () => {
+  if (!lastCredential) return;
+  const button = $("copyCredential");
+  try {
+    await navigator.clipboard.writeText(lastCredential);
+    button.textContent = "Copied";
+    setTimeout(() => { button.textContent = "Copy credential"; }, 1800);
+  } catch {
+    show("deviceResult", { ok: false, error: "Clipboard access was blocked. Select and copy the credential manually." });
+  }
+});
+$("revoke").addEventListener("click", async () => {
+  const deviceId = $("revokeId").value.trim();
+  if (!deviceId) { show("revokeResult", { ok: false, error: "Enter a Device ID first." }); return; }
+  if (!confirm("Revoke this device credential? The device will no longer be able to authenticate.")) return;
+  await withButton("revoke", async () => {
+    const result = await request("/api/v3/admin/devices/revoke", { method: "POST", body: { deviceId } });
+    show("revokeResult", result);
+    if (result.revoked) {
+      if ($("credentialValue").textContent === lastCredential) {
+        lastCredential = "";
+        $("credentialBox").hidden = true;
+        $("credentialValue").textContent = "";
+      }
+      try { await refreshPool(); } catch { /* Revocation succeeded; refresh can be retried. */ }
+    }
+    return result;
+  }).catch(error => show("revokeResult", { ok: false, error: error.message }));
+});
+$("jumpProvision").addEventListener("click", () => {
+  $("provision").scrollIntoView({ behavior: "smooth", block: "center" });
+  $("owner").focus();
+});
+$("jumpPool").addEventListener("click", () => $("pool").scrollIntoView({ behavior: "smooth", block: "start" }));
