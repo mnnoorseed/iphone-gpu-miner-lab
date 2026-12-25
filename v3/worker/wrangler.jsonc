@@ -3,6 +3,7 @@
   "name": "mini-miner-v3-worker",
   "main": "index.js",
   "compatibility_date": "2026-12-24",
+  "preview_urls": true,
   "observability": {
     "enabled": true,
     "logs": {
@@ -41,7 +42,7 @@
   "migrations": [
     {
       "tag": "v1",
-      "new_sqlite_classes": [
+      "new_classes": [
         "DurableNonceCoordinator",
         "V3TemplateService"
       ]
