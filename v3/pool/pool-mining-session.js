@@ -200,7 +200,7 @@ export class PoolMiningSession {
             this.emit("gpu-false-positive", { jobId, nonce: hit.nonce });
             continue;
           }
-          if (!this.workManager.jobs?.has(jobId)) {
+          if (!this.isWorkRetained(work)) {
             this.emit("stale-share-skipped", { jobId, generation: jobGeneration, nonce: hit.nonce });
             continue;
           }
