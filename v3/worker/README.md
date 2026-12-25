@@ -27,8 +27,8 @@ This Worker is isolated from the V1 and V2 deployments. It is not deployed by th
 - `../admin/index.html` and `../admin/client.js`: separate owner console for device provisioning/revocation, template watcher control, and work status.
 - `../pool/`: authenticated WSS client, fixed-destination TLS relay policy, Stratum job manager, one-shot share submitter, and GPU pool-mining session used by the optional Public Pool mode. The admin token is memory-only.
 - `schema.sql`: readable schema source, including bounded per-device rate-limit counters.
-- `migrations/0001_v3_core.sql`: D1 migration.
-- `wrangler.jsonc`: isolated Worker configuration. Its D1 ID is deliberately a placeholder; create a new V3 D1 database and replace it before deployment.
+- `migrations/0001_v3_core.sql` and `migrations/0002_v3_pool_share_stats.sql`: ordered D1 migrations.
+- `wrangler.jsonc`: isolated Worker configuration. Its D1 binding points to the separately provisioned `mini-miner-v3` database; V1/V2 databases are not referenced.
 
 ## Required bindings and secrets
 
@@ -53,13 +53,13 @@ Do not reuse the V2 D1 database, V2 Worker secrets, V2 coordinator token, or V2 
 ## Bootstrap (not executed)
 
 1. A new isolated D1 database named `mini-miner-v3` has been provisioned in the Cloudflare account (APAC region); its UUID is recorded in `wrangler.jsonc`. It is separate from the V2 database.
-2. Both V3 D1 schema migrations (`0001_v3_core.sql` and `0002_v3_pool_share_stats.sql`) have been applied and the resulting tables/indexes verified. The Wrangler Durable Object migration still needs to be applied by deploying the V3 Worker; it creates `DurableNonceCoordinator`, `V3TemplateService`, and `V3PoolRelaySession`.
-3. Set the secrets above using Wrangler secret commands. Confirm the Bitcoin Core endpoint is trusted and mainnet-only before enabling block-template mode.
-4. Deploy only after the user explicitly authorizes V3 deployment and required runtime configuration is ready.
-4. Use `v3/admin/index.html` after the V3 static files are published, or call `POST /api/v3/admin/devices` with an admin bearer token and body `{"ownerId":"your-owner-id"}`. Save the returned device credential securely; it is displayed only once.
-5. Device sends its credential as `Authorization: Bearer ...` and its assigned ID in `X-Mini-Miner-Device`. Submit a capability profile before requesting leases.
-6. Start work with `POST /api/v3/admin/work/start`. This obtains a fresh GBT template, verifies the node is synced to mainnet, constructs the coinbase/header prefix, starts a durable nonce epoch, and starts the template watcher.
-7. Submit a device profile to `POST /api/v3/device/profile`, for example:
+2. Both V3 D1 schema migrations (`0001_v3_core.sql` and `0002_v3_pool_share_stats.sql`) have been applied to the isolated V3 database and the resulting tables/indexes verified. They use `IF NOT EXISTS`; however, they were applied directly through the D1 API, so Wrangler's migration-history table has not yet been populated. Before using `wrangler d1 migrations apply`, reconcile this history deliberately rather than assuming Wrangler knows these migrations ran. The Wrangler Durable Object migration still needs to be applied by deploying the V3 Worker; it creates `DurableNonceCoordinator`, `V3TemplateService`, and `V3PoolRelaySession`.
+3. Set the required Worker secrets through the Cloudflare secret API or Wrangler; never commit them. Configure `V3_PAYOUT_ADDRESS` as a non-secret Worker variable only after the owner supplies a V3-specific mainnet address. Bitcoin Core RPC secrets are needed only for block-template mode; the optional Public Pool path uses the central payout address and relay secrets/configuration.
+4. Deploy the isolated V3 Worker only after its release gate is approved and the required runtime configuration is ready. Deployment applies the Durable Object class migrations; it must not modify the V1 or V2 Workers.
+5. Use `v3/admin/index.html` after the V3 static files are published, or call `POST /api/v3/admin/devices` with an admin bearer token and body `{"ownerId":"your-owner-id"}`. Save the returned device credential securely; it is displayed only once.
+6. Device sends its credential as `Authorization: Bearer ...` and its assigned ID in `X-Mini-Miner-Device`. Submit a capability profile before requesting leases.
+7. Start work with `POST /api/v3/admin/work/start`. This obtains a fresh GBT template, verifies the node is synced to mainnet, constructs the coinbase/header prefix, starts a durable nonce epoch, and starts the template watcher.
+8. Submit a device profile to `POST /api/v3/device/profile`, for example:
    ```json
    {
      "maxBatchSize": 131072,
@@ -70,10 +70,10 @@ Do not reuse the V2 D1 database, V2 Worker secrets, V2 coordinator token, or V2 
    }
    ```
    The Worker persists raw throughput and a smoothed EMA, then applies thermal adjustment when planning work. Treat the sample as a scheduling hint, not attested hardware telemetry.
-8. Request a lease with `POST /api/v3/device/lease` and body `{"workId":"<64-hex>","generation":1,"clientRequestId":"unique-request-key"}`. The server selects lease size from the device profile and remaining nonce budget; the client cannot choose another owner. Repeating the same request ID returns the same persisted lease.
-9. In parallel, the durable template watcher long-polls Bitcoin Core, detects changed transaction/block templates, invalidates stale nonce epochs, and publishes fresh work. Check its state from the owner console; stopping it also invalidates the active work epoch.
-10. When a device finishes its full lease without finding a candidate, it reports completion with `POST /api/v3/device/lease/complete` and the work ID, generation, and lease ID. Abandoned leases expire after five minutes. The template watcher does not roll an exhausted nonce range while any lease remains active.
-11. Submit a candidate with `POST /api/v3/device/candidate` and body `{"workId":"<64-hex>","generation":1,"leaseId":"<lease-id>","nonce":123}`. The Worker first confirms the lease is still active in the coordinator, then reconstructs and independently verifies the complete block before it can call `submitblock`.
+9. Request a lease with `POST /api/v3/device/lease` and body `{"workId":"<64-hex>","generation":1,"clientRequestId":"unique-request-key"}`. The server selects lease size from the device profile and remaining nonce budget; the client cannot choose another owner. Repeating the same request ID returns the same persisted lease.
+10. In parallel, the durable template watcher long-polls Bitcoin Core, detects changed transaction/block templates, invalidates stale nonce epochs, and publishes fresh work. Check its state from the owner console; stopping it also invalidates the active work epoch.
+11. When a device finishes its full lease without finding a candidate, it reports completion with `POST /api/v3/device/lease/complete` and the work ID, generation, and lease ID. Abandoned leases expire after five minutes. The template watcher does not roll an exhausted nonce range while any lease remains active.
+12. Submit a candidate with `POST /api/v3/device/candidate` and body `{"workId":"<64-hex>","generation":1,"leaseId":"<lease-id>","nonce":123}`. The Worker first confirms the lease is still active in the coordinator, then reconstructs and independently verifies the complete block before it can call `submitblock`.
 
 ## Public Pool relay
 
@@ -88,6 +88,6 @@ The transport relay, authentication policy, framing, browser wrapper, Stratum wo
 - The owner action starts the durable template watcher. It uses bounded Bitcoin Core long-poll requests and Durable Object alarms to recover after Worker restarts, publish changed templates, and roll exhausted nonce space only after all issued leases complete or expire after five minutes. This is implemented and unit-tested but has not been exercised in a live Cloudflare Durable Object or against a real node.
 - Device capability and benchmark samples are device-reported, persisted in V3 D1, and used by the V3 adaptive scheduler to select lease duration/size and dispatch ceilings. Treat these measurements as scheduling hints, not proof of device performance. Fleet weights are median-clamped; benchmark telemetry is still not cryptographically attested.
 - Device credential issuance is currently an admin operation; a user-facing invite/enrollment flow and credential rotation endpoint remain future work.
-- No actual D1 database, Worker secrets, Bitcoin Core endpoint, or payout address has been configured here. No deployment, live node request, candidate submission, pool TLS handshake, accepted pool share, or payout has occurred.
+- The isolated V3 D1 database exists and both SQL migrations have been applied and schema-verified. Wrangler migration history is not yet reconciled. Worker secrets, a V3-specific payout address, and a Bitcoin Core endpoint have not been configured. The full V3 Worker and its Durable Object classes are not deployed; no live node request, candidate submission, pool TLS handshake, accepted pool share, or payout has occurred.
 - Bitcoin Core `submitblock` remains the final consensus authority. A GPU result or local candidate verification alone is not proof of a valid block.
 - Ambiguous `submitblock` transport timeouts must not be retried automatically. Check node state/logs before any manual retry.
