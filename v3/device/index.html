@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0b1220">
+<title>Mini Miner V3 — Device</title>
+<style>
+:root{color-scheme:dark;font:15px -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;background:#0b1220;color:#e8eef8}
+*{box-sizing:border-box}body{margin:0;padding:20px 16px 36px;max-width:720px;margin-inline:auto}
+h1{font-size:23px;margin:0 0 6px}.muted{color:#9fb0c8;line-height:1.5}
+.panel{background:#121e31;border:1px solid #263a57;border-radius:14px;padding:16px;margin:14px 0}
+label{display:block;font-size:13px;color:#b8c8df;margin:12px 0 6px}
+input,select,button{width:100%;font:inherit;color:#edf4ff;background:#0d1728;border:1px solid #344b6b;border-radius:9px;padding:12px}
+button{background:#245da8;border:0;font-weight:650;margin-top:10px}
+button.secondary{background:#25364f}button.danger{background:#7a303c}
+button:disabled{opacity:.45}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.metric{background:#0b1525;border-radius:10px;padding:12px;min-width:0}
+.metric small{display:block;color:#91a4bf;font-size:12px}.metric strong{display:block;font-size:17px;margin-top:5px;overflow-wrap:anywhere}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#080e18;border-radius:10px;padding:12px;color:#c8dcf6;min-height:110px;max-height:260px;overflow:auto;font-size:12px}
+.notice{font-size:12px;color:#93a7c2}.row{display:flex;align-items:center;gap:8px}.row input{width:auto}
+@media(max-width:430px){.grid{grid-template-columns:1fr 1fr}body{padding-inline:12px}}
+</style>
+</head>
+<body>
+<h1>Mini Miner V3</h1>
+<p class="muted">Deep Core device client · WebGL2 SHA-256d · foreground operation only.</p>
+
+<section class="panel">
+<strong>Device connection</strong>
+<label for="api">V3 Worker API base URL</label>
+<input id="api" inputmode="url" value="https://mini-miner-v3-worker.noor-dood.workers.dev" placeholder="https://your-v3-worker.workers.dev">
+<label for="device">Device ID</label>
+<input id="device" autocomplete="off" placeholder="Provision this device in the V3 admin API">
+<label for="credential">Device credential</label>
+<input id="credential" type="password" autocomplete="off" placeholder="One-time credential from device provisioning">
+<label for="memory">GPU memory budget</label>
+<select id="memory"><option value="33554432">32 MiB · conservative</option><option value="67108864" selected>64 MiB · balanced</option><option value="134217728">128 MiB · higher throughput</option></select>
+<div class="row"><input id="remember" type="checkbox"><label for="remember" style="margin:8px 0">Remember credentials in this browser</label></div>
+<button id="connect">Connect and benchmark</button>
+<p class="notice">Credentials are held in this page's memory unless you enable browser storage. Only connect to your own V3 Worker. Never share the device credential.</p>
+</section>
+
+<section class="panel">
+<strong>Live status</strong>
+<div class="grid" style="margin-top:12px">
+ <div class="metric"><small>Engine</small><strong id="engine">Not connected</strong></div>
+ <div class="metric"><small>Hashrate</small><strong id="hashrate">—</strong></div>
+ <div class="metric"><small>Work height</small><strong id="height">—</strong></div>
+ <div class="metric"><small>Nonce lease</small><strong id="lease">—</strong></div>
+</div>
+<button id="start" disabled>Start mining</button>
+<button id="stop" class="danger" disabled>Stop mining</button>
+</section>
+
+<section class="panel">
+<strong>Public Pool · PPLNS</strong>
+<p class="muted">Optional Stratum V1 pool mode. Safari connects through the authenticated V3 TLS relay; the central payout address and pool worker identity are enforced by the server.</p>
+<div class="grid" style="margin-top:12px">
+ <div class="metric"><small>Pool connection</small><strong id="pool-state">Not connected</strong></div>
+ <div class="metric"><small>Share difficulty</small><strong id="pool-difficulty">—</strong></div>
+ <div class="metric"><small>Accepted shares</small><strong id="pool-accepted">0</strong></div>
+ <div class="metric"><small>Rejected / unknown</small><strong id="pool-other-shares">0 / 0</strong></div>
+</div>
+<button id="pool-connect" class="secondary">Connect to Public Pool</button>
+<button id="pool-start" disabled>Start Pool mining</button>
+<button id="pool-stop" class="danger" disabled>Stop Pool mining</button>
+<p class="notice">Pool mining uses the same GPU engine but a separate Stratum work loop. Pool-accepted shares are not the same as a confirmed Bitcoin block or settled payout.</p>
+</section>
+
+<section class="panel">
+<strong>Event log</strong>
+<pre id="log">Ready. Provision the device, enter its credentials and connect.</pre>
+</section>
+
+<script type="module" src="./client.js"></script>
+</body>
+</html>

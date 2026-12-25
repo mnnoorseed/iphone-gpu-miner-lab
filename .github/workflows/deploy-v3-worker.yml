@@ -1,0 +1,51 @@
+name: Deploy Mini Miner V3 Worker
+
+on:
+  push:
+    branches:
+      - v3/deep-core-validation
+    paths:
+      - "v3/worker/**"
+      - "v3/deep-core/**"
+      - "v3/pool/**"
+      - "v3/device/**"
+      - "stratum-ws-client.js"
+      - ".github/workflows/deploy-v3-worker.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mini-miner-v3-worker-deploy
+  cancel-in-progress: false
+
+jobs:
+  deploy-v3-worker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out V3 branch
+        uses: actions/checkout@v4
+        with:
+          ref: v3/deep-core-validation
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Validate V3 Worker entry point
+        run: |
+          node --check v3/worker/index.js
+          node --check v3/worker/pool-relay-session.js
+          node --check v3/worker/pool-relay-socket.js
+          node --check v3/worker/pool-network-diagnostic.js
+
+      - name: Deploy isolated V3 Worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          test -n "$CLOUDFLARE_API_TOKEN"
+          test -n "$CLOUDFLARE_ACCOUNT_ID"
+          npx --yes wrangler@4 deploy --config v3/worker/wrangler.jsonc

@@ -1,0 +1,58 @@
+{
+  "$schema": "https://developers.cloudflare.com/workers/wrangler/config-schema.json",
+  "name": "mini-miner-v3-worker",
+  "main": "index.js",
+  "compatibility_date": "2026-12-14",
+  "preview_urls": true,
+  "observability": {
+    "enabled": true,
+    "logs": {
+      "enabled": true,
+      "head_sampling_rate": 1
+    },
+    "traces": {
+      "enabled": true,
+      "head_sampling_rate": 0.01
+    }
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "mini-miner-v3",
+      "database_id": "dae44914-3aa6-4e31-bd36-d2ea6aab681e",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "NONCE_COORDINATOR",
+        "class_name": "DurableNonceCoordinatorV2"
+      },
+      {
+        "name": "TEMPLATE_SERVICE",
+        "class_name": "V3TemplateServiceV2"
+      },
+      {
+        "name": "POOL_RELAY",
+        "class_name": "V3PoolRelaySessionV2"
+      }
+    ]
+  },
+  "migrations": [
+    {
+      "tag": "v3-sqlite",
+      "new_sqlite_classes": [
+        "DurableNonceCoordinatorV2",
+        "V3TemplateServiceV2",
+        "V3PoolRelaySessionV2"
+      ]
+    }
+  ],
+  "vars": {
+    "V3_ALLOWED_ORIGIN": "https://mini-miner-v3-ui.pages.dev",
+    "POOL_HOST": "public-pool.io",
+    "POOL_PORT": "13333",
+    "POOL_TLS": "false"
+  }
+}

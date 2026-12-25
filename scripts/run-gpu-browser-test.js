@@ -36,6 +36,158 @@ try {
   assert.deepEqual(selfTestErrors, [], "GPU self-test page raised browser runtime errors");
   await page.close(); // Release the first WebGL context before the next GPU test.
 
+  const v3Page = await browser.newPage();
+  const v3Errors = [];
+  v3Page.on("pageerror", error => v3Errors.push(error.message));
+  await v3Page.goto("http://127.0.0.1:" + address.port + "/v3/deep-core/gpu-selftest.html");
+  await v3Page.waitForFunction(() => window.__V3_GPU_TEST_RESULT__ !== undefined, null, { timeout: 45000 });
+  const v3Result = await v3Page.evaluate(() => window.__V3_GPU_TEST_RESULT__);
+  console.log("V3 GPU midstate self-test:", JSON.stringify(v3Result, null, 2));
+  assert.equal(v3Result.pass, true, "V3 midstate GPU engine failed the Bitcoin genesis vector, target-boundary checks, or expanded-batch validation");
+  assert.equal(v3Result.largeBatchSupported, true, "V3 GPU engine still enforces a fixed 65,536-nonce ceiling");
+  assert.ok(v3Result.largeBatchCount > 65536, "V3 expanded GPU batch did not exceed 65,536 nonces");
+  assert.deepEqual(v3Errors, [], "V3 GPU self-test page raised browser runtime errors");
+  await v3Page.close(); // Release V3 context before existing GPU lab/console tests.
+
+  const devicePage = await browser.newPage();
+  const deviceErrors = [];
+  const deviceApiCalls = [];
+  devicePage.on("pageerror", error => deviceErrors.push(error.message));
+  await devicePage.route("https://mock-v3.invalid/**", async route => {
+    const request = route.request();
+    const url = new URL(request.url());
+    const origin = "http://127.0.0.1:" + address.port;
+    const headers = {
+      "access-control-allow-origin": origin,
+      "access-control-allow-methods": "GET, POST, OPTIONS",
+      "access-control-allow-headers": "authorization, content-type, x-mini-miner-device",
+      "content-type": "application/json"
+    };
+    if (request.method() === "OPTIONS") {
+      await route.fulfill({ status: 204, headers: { ...headers, "access-control-max-age": "600" } });
+      return;
+    }
+    const body = request.postDataJSON?.() ?? null;
+    deviceApiCalls.push({ method: request.method(), path: url.pathname, body, device: request.headers()["x-mini-miner-device"] });
+    let payload;
+    if (url.pathname === "/api/v3/device/work" && request.method() === "GET") {
+      payload = { ok: true, work: {
+        workId: "a".repeat(64), generation: 1, height: 1, bits: "1d00ffff",
+        target: "00000000ffff0000000000000000000000000000000000000000000000000000",
+        headerPrefix: "01000000" + "00".repeat(32) +
+          "3ba3edfd7a7b12b27ac72c3e67768f617fc81bc3888a51323a9fb8aa4b1e5e4a" +
+          "29ab5f49ffff001d",
+        remainingNonces: 100
+      } };
+    } else if (url.pathname === "/api/v3/device/profile") {
+      payload = { ok: true };
+    } else if (url.pathname === "/api/v3/device/lease") {
+      const nonce = 0x7c2bac1d;
+      payload = { ok: true, lease: {
+        leaseId: "browser-genesis-lease", workId: body.workId, generation: body.generation,
+        owner: "browser-device", startNonce: nonce, endExclusive: nonce + 1,
+        batchSize: 1, issuedAt: 1
+      }, plan: { dispatchBatchSize: 1 } };
+    } else if (url.pathname === "/api/v3/device/candidate") {
+      payload = { ok: true, submitted: true, accepted: true, blockHash: "000000000019d6689c085ae165831e934ff763ae46a2a6c172b3f1b60a8ce26f" };
+    } else {
+      payload = { ok: false, error: "unexpected device API route" };
+      await route.fulfill({ status: 404, headers, body: JSON.stringify(payload) });
+      return;
+    }
+    await route.fulfill({ status: 200, headers, body: JSON.stringify(payload) });
+  });
+  await devicePage.addInitScript(() => {
+    window.__poolWsConnections = []; window.__poolSubmits = [];
+    class MockPoolWebSocket extends EventTarget {
+      static CONNECTING = 0; static OPEN = 1; static CLOSING = 2; static CLOSED = 3;
+      constructor(url, protocols) {
+        super(); this.url = url; this.protocols = protocols; this.readyState = MockPoolWebSocket.CONNECTING;
+        window.__poolWsConnections.push({ url, protocols });
+        queueMicrotask(() => { this.readyState = MockPoolWebSocket.OPEN; this.dispatchEvent(new Event("open")); });
+      }
+      send(raw) {
+        const request = JSON.parse(raw);
+        const sendMessage = payload => this.dispatchEvent(new MessageEvent("message", { data: JSON.stringify(payload) }));
+        if (request.method === "mining.subscribe") {
+          // Exercise a difficulty notification arriving before the subscribe response.
+          sendMessage({ method: "mining.set_difficulty", params: [0.000001] });
+          sendMessage({ id: request.id, result: [[], "aabb", 4], error: null });
+          sendMessage({ method: "mining.notify", params: [
+            "browser-pool-job", "00".repeat(32), "01000000", "02", [],
+            "20000000", "207fffff", "65a0bc00", true
+          ] });
+        } else if (request.method === "mining.authorize") {
+          sendMessage({ id: request.id, result: true, error: null });
+        } else if (request.method === "mining.submit") {
+          window.__poolSubmits.push(request);
+          sendMessage({ id: request.id, result: true, error: null });
+        }
+      }
+      close() {
+        if (this.readyState === MockPoolWebSocket.CLOSED) return;
+        this.readyState = MockPoolWebSocket.CLOSED;
+        this.dispatchEvent(new Event("close"));
+      }
+    }
+    Object.defineProperty(window, "WebSocket", { configurable: true, writable: true, value: MockPoolWebSocket });
+  });
+  await devicePage.goto("http://127.0.0.1:" + address.port + "/v3/device/index.html");
+  await devicePage.locator("#api").fill("https://mock-v3.invalid");
+  await devicePage.locator("#device").fill("browser-device");
+  await devicePage.locator("#credential").fill("browser-device-secret");
+  await devicePage.click("#connect");
+  await devicePage.waitForFunction(() => document.getElementById("log")?.textContent.includes("GPU benchmark recorded"), null, { timeout: 30000 });
+  await devicePage.click("#start");
+  await devicePage.waitForFunction(() => document.getElementById("log")?.textContent.includes("Bitcoin Core accepted the candidate block"), null, { timeout: 30000 });
+  assert.ok(deviceApiCalls.some(call => call.path === "/api/v3/device/profile" && call.body?.benchmark?.hashes > 0),
+    "V3 device client did not upload a real GPU benchmark");
+  assert.ok(deviceApiCalls.some(call => call.path === "/api/v3/device/lease" && call.body?.owner === undefined),
+    "Device must not choose the nonce lease owner");
+  assert.ok(deviceApiCalls.some(call => call.path === "/api/v3/device/candidate" && call.body?.nonce === 0x7c2bac1d),
+    "V3 device client did not submit the independently CPU-verified Genesis nonce");
+  assert.ok(deviceApiCalls.every(call => call.device === "browser-device"), "Device ID header missing from an authenticated API request");
+  assert.deepEqual(deviceErrors, [], "V3 device client raised browser runtime errors");
+  console.log("V3 Safari device client mock-Worker end-to-end test: PASS (GPU benchmark → adaptive lease → GPU hit → CPU verification → candidate submit)");
+
+  await devicePage.waitForFunction(() => document.getElementById("stop")?.disabled === true,
+    null, { timeout: 15000 });
+  await devicePage.locator("#device").fill("123e4567-e89b-12d3-a456-426614174000");
+  await devicePage.locator("#credential").fill("a".repeat(64));
+  await devicePage.click("#pool-connect");
+  await devicePage.waitForFunction(() => document.getElementById("pool-state")?.textContent === "Authorized", null, { timeout: 15000 });
+  assert.equal(await devicePage.locator("#pool-difficulty").textContent(), "0.000001",
+    "V3 pool client did not apply the early Stratum difficulty notification");
+  assert.ok((await devicePage.locator("#log").textContent()).includes("Pool job browser-pool-job received"),
+    "V3 pool client did not process the Stratum job notification");
+  const poolSocket = await devicePage.evaluate(() => window.__poolWsConnections[0]);
+  assert.match(poolSocket.url, /^wss:\/\/mock-v3\.invalid\/api\/v3\/device\/pool\/socket$/);
+  assert.equal(poolSocket.protocols[0], "mini-miner-v3");
+  assert.match(poolSocket.protocols[1], /^mini-miner-v3-auth\.123e4567-e89b-12d3-a456-426614174000\.[a-f0-9]{64}$/);
+  await devicePage.click("#pool-start");
+  try {
+    await devicePage.waitForFunction(() => Number(document.getElementById("pool-accepted")?.textContent || 0) > 0,
+      null, { timeout: 30000 });
+  } catch (error) {
+    const diagnostic = await devicePage.evaluate(() => ({
+      poolState: document.getElementById("pool-state")?.textContent,
+      difficulty: document.getElementById("pool-difficulty")?.textContent,
+      accepted: document.getElementById("pool-accepted")?.textContent,
+      otherShares: document.getElementById("pool-other-shares")?.textContent,
+      log: document.getElementById("log")?.textContent,
+      submitted: window.__poolSubmits?.length,
+      startDisabled: document.getElementById("pool-start")?.disabled,
+      stopDisabled: document.getElementById("pool-stop")?.disabled
+    }));
+    throw new Error("V3 pool GPU share diagnostic: " + JSON.stringify(diagnostic) + "; " + error.message);
+  }
+  const submittedPoolShares = await devicePage.evaluate(() => window.__poolSubmits.length);
+  assert.ok(submittedPoolShares > 0, "V3 pool GPU loop did not submit a CPU-verified share");
+  await devicePage.click("#pool-stop");
+  assert.deepEqual(deviceErrors, [], "V3 Public Pool device mode raised browser runtime errors");
+  console.log("V3 Public Pool Safari GPU integration: PASS (authenticated WSS → Stratum job → GPU search → CPU verification → accepted share)");
+  await devicePage.close(); // Release the device client's WebGL context.
+
   const labPage = await browser.newPage();
   const labErrors = [];
   labPage.on("pageerror", error => labErrors.push(error.message));
@@ -157,9 +309,9 @@ try {
     "Pool API diagnostic must use payout-address identity only");
   assert.match(apiDiagnostic || "", /active-worker pool-reported rate=unavailable/, "An empty active-worker list must not be presented as a measured 0 H/s pool rate");
   assert.match(apiDiagnostic || "", /addressChart=points=0/, "Address chart endpoint must be queried and diagnosed");
-  assert.match(apiDiagnostic || "", /defaultWorkerGroup=\{name=worker, bestDifficulty=1, chartPoints=0\}/, "Public Pool default worker group must be checked without inventing a user-configured worker name");
+  assert.match(apiDiagnostic || "", /defaultWorkerGroup=\{name=iphone11pro, bestDifficulty=1, chartPoints=0\}/, "Public Pool default worker group must match the current default worker identity");
   const stratumIdentity = await consolePage.evaluate(() => ({authorized:window.__stratumAuthUsernames,submitted:window.__stratumSubmitUsernames}));
-  assert.ok(stratumIdentity.authorized.includes("test-payout-address"), "Stratum authorization must use the bare payout address");
+  assert.ok(stratumIdentity.authorized.includes("test-payout-address.iphone11pro"), "Stratum authorization must use the current payout-address.worker identity");
   assert.ok(stratumIdentity.submitted.length===0, "No share should be submitted before mining starts");
   assert.doesNotMatch(apiDiagnostic || "", /worker=worker|workerChartPoints|worker probe/i, "Address-only diagnostics must not invent or query a worker name");
   await consolePage.waitForFunction(() => document.getElementById("log")?.textContent.includes("JOB INVALIDATED: ci-job-2 by clean_jobs=true"), null, { timeout: 10000 });
@@ -173,7 +325,7 @@ try {
   await consolePage.waitForFunction(() => document.getElementById("log")?.textContent.includes("POOL ACCEPTED share #"), null, { timeout: 30000 });
   await consolePage.waitForFunction(() => document.getElementById("poolStatsStatus")?.textContent.includes("Stratum accepted shares"), null, { timeout: 10000 });
   const stratumIdentityAfterMining = await consolePage.evaluate(() => ({submitted:window.__stratumSubmitUsernames}));
-  assert.ok(stratumIdentityAfterMining.submitted.length>0 && stratumIdentityAfterMining.submitted.every(name=>name==="test-payout-address"), "Every Stratum share submission must use the same bare payout address");
+  assert.ok(stratumIdentityAfterMining.submitted.length>0 && stratumIdentityAfterMining.submitted.every(name=>name==="test-payout-address.iphone11pro"), "Every Stratum share submission must use the same payout-address.worker identity");
   await consolePage.waitForFunction(() => document.getElementById("log")?.textContent.includes("BITCOIN BLOCK-TARGET CANDIDATE"), null, { timeout: 30000 });
   const beforeHide = await consolePage.locator("#stop").isDisabled();
   assert.equal(beforeHide, false, "Mining was not active before the hidden-page safety check");
