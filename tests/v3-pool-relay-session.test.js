@@ -21,6 +21,7 @@ test("V3 pool relay Durable Object rejects non-upgrade and missing internal iden
   const ordinary = await relay.fetch(new Request("https://do.test/pool"));
   assert.equal(ordinary.status, 426);
   const invalid = await relay.fetch({
+    url: "https://do.test/pool",
     method: "GET",
     headers: { get: name => name.toLowerCase() === "upgrade" ? "websocket" : null }
   });
@@ -54,6 +55,7 @@ test("new pool relay session identity must bind worker name to the authenticated
     ["x-v3-pool-worker", "1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa.other-device"]
   ]);
   const request = {
+    url: "https://do.test/pool",
     method: "GET",
     headers: { get: name => headers.get(name.toLowerCase()) ?? null }
   };
@@ -69,7 +71,7 @@ test("newer pool relay connection supersedes an older in-flight TCP handshake wi
     ["x-v3-device-id", deviceId],
     ["x-v3-pool-worker", "1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa." + deviceId]
   ]);
-  const request = { method: "GET", headers: { get: name => headers.get(name.toLowerCase()) ?? null } };
+  const request = { url: "https://do.test/pool", method: "GET", headers: { get: name => headers.get(name.toLowerCase()) ?? null } };
   const gates = new Map();
   relay.openSession = async (_request, _deviceId, _workerName, generation) => {
     await new Promise(resolve => gates.set(generation, resolve));
