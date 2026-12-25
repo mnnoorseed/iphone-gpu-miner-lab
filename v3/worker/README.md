@@ -22,7 +22,8 @@ This Worker is isolated from the V1 and V2 deployments. It is not deployed by th
 - `index.js`: authenticated Worker gateway and exported Durable Object classes.
 - `template-service.js`: alarm-driven Durable Object that maintains Bitcoin Core long-poll template state, detects changed templates, publishes new work epochs, rolls exhausted nonce ranges with fresh coinbase extranonces, and invalidates active work when stopped or when the node leaves mainnet.
 - `../device/index.html` and `../device/client.js`: standalone Safari/WebGL2 device client. The credential is kept in page memory by default; optional browser storage is explicitly user-controlled.
-- `../admin/index.html` and `../admin/client.js`: separate owner console for device provisioning/revocation, template watcher control, and work status. The admin token is memory-only.
+- `../admin/index.html` and `../admin/client.js`: separate owner console for device provisioning/revocation, template watcher control, and work status.
+- `../pool/`: authenticated WSS client, fixed-destination TLS relay policy, Stratum job manager, one-shot share submitter, and GPU pool-mining session used by the optional Public Pool mode. The admin token is memory-only.
 - `schema.sql`: readable schema source, including bounded per-device rate-limit counters.
 - `migrations/0001_v3_core.sql`: D1 migration.
 - `wrangler.jsonc`: isolated Worker configuration. Its D1 ID is deliberately a placeholder; create a new V3 D1 database and replace it before deployment.
@@ -83,6 +84,6 @@ The transport relay, authentication policy, framing, and browser wrapper have au
 - The owner action starts the durable template watcher. It uses bounded Bitcoin Core long-poll requests and Durable Object alarms to recover after Worker restarts, publish changed templates, and roll exhausted nonce space only after all issued leases complete or expire after five minutes. This is implemented and unit-tested but has not been exercised in a live Cloudflare Durable Object or against a real node.
 - Device capability and benchmark samples are device-reported, persisted in V3 D1, and used by the V3 adaptive scheduler to select lease duration/size and dispatch ceilings. Treat these measurements as scheduling hints, not proof of device performance. Fleet weights are median-clamped; benchmark telemetry is still not cryptographically attested.
 - Device credential issuance is currently an admin operation; a user-facing invite/enrollment flow and credential rotation endpoint remain future work.
-- No actual D1 database, Worker secrets, Bitcoin Core endpoint, or payout address has been configured here. No deployment, live node request, candidate submission, or payout has occurred.
+- No actual D1 database, Worker secrets, Bitcoin Core endpoint, or payout address has been configured here. No deployment, live node request, candidate submission, pool TLS handshake, accepted pool share, or payout has occurred.
 - Bitcoin Core `submitblock` remains the final consensus authority. A GPU result or local candidate verification alone is not proof of a valid block.
 - Ambiguous `submitblock` transport timeouts must not be retried automatically. Check node state/logs before any manual retry.
