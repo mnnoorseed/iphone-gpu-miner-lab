@@ -1,6 +1,6 @@
 # Mini Miner V3 Worker boundary
 
-This Worker is isolated from the V1 and V2 deployments. It is not deployed by this branch.
+This Worker is isolated from the V1 and V2 deployments. An isolated V3 test deployment has been provisioned manually in Cloudflare; this repository branch contains the reproducible Worker configuration and source.
 
 ## What is implemented
 
@@ -41,22 +41,24 @@ Wrangler bindings:
 Set these secrets on the V3 Worker (never put them in source control or `vars`):
 - `V3_ADMIN_TOKEN`: at least 32 random characters. Used for device provisioning/revocation and template watcher start/stop/status requests.
 - `COORDINATOR_TOKEN`: at least 32 random characters. Shared only between the Worker gateway and nonce coordinator.
-- `BITCOIN_RPC_URL`: trusted Bitcoin Core RPC HTTPS endpoint. HTTP is allowed only for loopback tests.
-- `BITCOIN_RPC_USERNAME` and `BITCOIN_RPC_PASSWORD`: dedicated Bitcoin Core RPC credentials with the minimum required RPC permissions.
+- `BITCOIN_RPC_URL`: required only when enabling Bitcoin Core block-template mode; use a trusted HTTPS endpoint. HTTP is allowed only for loopback tests.
+- `BITCOIN_RPC_USERNAME` and `BITCOIN_RPC_PASSWORD`: dedicated Bitcoin Core RPC credentials, required only for block-template mode, with minimum required RPC permissions.
+
+The Public Pool PPLNS mode does not require Bitcoin Core RPC configuration.
 
 Non-secret Worker variable:
-- `V3_PAYOUT_ADDRESS`: a valid Bitcoin mainnet payout address used when constructing the coinbase.
-- `V3_ALLOWED_ORIGIN`: exact browser origin allowed by CORS. Default config uses the existing static GitHub Pages origin.
+- `V3_PAYOUT_ADDRESS`: a V3-specific valid Bitcoin mainnet payout address. It is required for central-payout Public Pool mode and Bitcoin Core coinbase construction; it is not configured yet.
+- `V3_ALLOWED_ORIGIN`: exact browser origin allowed by CORS. The current isolated UI origin is `https://mini-miner-v3-ui.pages.dev`.
 
 Do not reuse the V2 D1 database, V2 Worker secrets, V2 coordinator token, or V2 Durable Object namespace.
 
-## Bootstrap (not executed)
+## Isolated Cloudflare test environment status
 
 1. A new isolated D1 database named `mini-miner-v3` has been provisioned in the Cloudflare account (APAC region); its UUID is recorded in `wrangler.jsonc`. It is separate from the V2 database.
-2. Both V3 D1 schema migrations (`0001_v3_core.sql` and `0002_v3_pool_share_stats.sql`) have been applied to the isolated V3 database and the resulting tables/indexes verified. They use `IF NOT EXISTS`; they were applied directly through the D1 API, so Wrangler's `d1_migrations` history table has not been populated. Running `wrangler d1 migrations apply` from `v3/worker` is safe: Wrangler will re-run the idempotent DDL and then record both migrations. Do not manually fabricate migration-history rows. The Worker upload applied the Durable Object migration steps and Cloudflare confirms all three namespaces are bound to the V3 Worker.
+2. Both V3 D1 schema migrations (`0001_v3_core.sql` and `0002_v3_pool_share_stats.sql`) have been applied to the isolated V3 database and the resulting tables/indexes verified. They use `IF NOT EXISTS`; they were applied directly through the D1 API, so Wrangler's `d1_migrations` history table has not been populated. Running `wrangler d1 migrations apply` from `v3/worker` is safe: Wrangler will re-run the idempotent DDL and then record both migrations. Do not manually fabricate migration-history rows. The isolated Worker upload applied the Durable Object migration steps; Cloudflare confirms all three Durable Object classes are bound to the V3 Worker.
 3. `V3_ADMIN_TOKEN` and `COORDINATOR_TOKEN` have been generated and configured as Worker secrets. They are not committed to source control or exposed to devices. `V3_PAYOUT_ADDRESS` is not configured; it requires the V3-specific central Bitcoin mainnet payout address. Bitcoin Core RPC secrets are also not configured because no trusted mainnet RPC endpoint has been supplied.
-4. The isolated V3 Worker is deployed as `mini-miner-v3-worker` at `https://mini-miner-v3-worker.noor-dood.workers.dev`; its `workers.dev` subdomain is enabled. The separate V3 Pages UI is deployed at `https://mini-miner-v3-ui.pages.dev` with device and owner-console pages. CORS is restricted to that Pages origin. Cloudflare confirms the D1 and three Durable Object bindings. These are isolated V3 test resources and do not modify V1, V2, or the older `mini-miner-v3-lab` preview.
-5. Open the owner console at `https://mini-miner-v3-ui.pages.dev/v3/admin/`. Before first use, replace the generated `V3_ADMIN_TOKEN` secret in the Cloudflare Worker settings with an owner-controlled value (the secret is intentionally not retrievable from this project session). Use the same value as the console bearer token. Provision devices with an owner ID; save each returned device credential securely because it is displayed only once. The device page is `https://mini-miner-v3-ui.pages.dev/v3/device/`.
+4. The isolated V3 Worker is deployed as `mini-miner-v3-worker` at `https://mini-miner-v3-worker.noor-dood.workers.dev`; its `workers.dev` subdomain is enabled. The separate V3 Pages UI is deployed at `https://mini-miner-v3-ui.pages.dev` with device and owner-console pages. The Worker CORS configuration is restricted to that Pages origin. Cloudflare confirms the D1 and three Durable Object bindings. These are isolated V3 test resources and do not modify V1, V2, or the older `mini-miner-v3-lab` preview.
+5. Open the owner console at `https://mini-miner-v3-ui.pages.dev/v3/admin/`. Before using the owner console, replace the generated `V3_ADMIN_TOKEN` secret in Cloudflare Worker settings with an owner-controlled value (the existing secret is intentionally not retrievable from this project session). Use the same value as the console bearer token. Provision devices with an owner ID; save each returned device credential securely because it is displayed only once. The device page is `https://mini-miner-v3-ui.pages.dev/v3/device/`.
 6. Device sends its credential as `Authorization: Bearer ...` and its assigned ID in `X-Mini-Miner-Device`. Submit a capability profile before requesting leases.
 7. Start work with `POST /api/v3/admin/work/start`. This obtains a fresh GBT template, verifies the node is synced to mainnet, constructs the coinbase/header prefix, starts a durable nonce epoch, and starts the template watcher.
 8. Submit a device profile to `POST /api/v3/device/profile`, for example:
