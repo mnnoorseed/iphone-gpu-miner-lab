@@ -1,13 +1,12 @@
 const $ = id => document.getElementById(id);
+let ownerSessionToken = "";
+const API = "https://mini-miner-v3-worker.noor-dood.workers.dev";
 let lastCredential = "";
 let lastPoolStatus = null;
 
 function connection() {
-  const api = $("api").value.trim().replace(/\/+$/, "");
-  const token = $("token").value.trim();
-  if (!/^https:\/\//i.test(api)) throw new Error("Worker API URL must use HTTPS.");
-  if (token.length < 32) throw new Error("Enter the owner admin token (at least 32 characters).");
-  return { api, token };
+  if (!ownerSessionToken) throw new Error("Sign in with your owner email and password first.");
+  return { api: API, token: ownerSessionToken };
 }
 async function request(path, { method, body } = {}) {
   const { api, token } = connection();
@@ -124,7 +123,7 @@ async function refreshPool() {
   const result = await request("/api/v3/admin/pool/status");
   renderPool(result);
   setConnection(true, "Connected");
-  show("connectionResult", { ok: true, message: "Authenticated with the V3 Worker.", checkedAt: new Date().toISOString() });
+  setConnection(true, "Owner signed in");
   return result;
 }
 async function refreshWork() {
@@ -140,17 +139,50 @@ async function refreshAll() {
   return results;
 }
 
-$("connect").addEventListener("click", async () => {
-  await withButton("connect", async () => {
-    try {
-      connection();
-      await refreshAll();
-    } catch (error) {
-      setConnection(false, "Connection failed");
-      show("connectionResult", { ok: false, error: error.message });
-      throw error;
-    }
-  }).catch(() => {});
+$("loginForm").addEventListener("submit", async event => {
+  event.preventDefault();
+  const button = $("loginButton");
+  button.disabled = true;
+  button.textContent = "Signing in…";
+  try {
+    const response = await fetch(API + "/api/v3/admin/login", {
+      method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ email: $("ownerEmail").value.trim(), password: $("ownerPassword").value }),
+      cache: "no-store"
+    });
+    const payload = await response.json();
+    if (!response.ok || !payload?.ok || !payload.token) throw new Error(payload?.error || "Sign in failed.");
+    ownerSessionToken = payload.token;
+    $("ownerPassword").value = "";
+    $("loginPanel").hidden = true;
+    $("dashboard").hidden = false;
+    $("refreshAll").hidden = false;
+    $("logout").hidden = false;
+    setConnection(true, "Owner signed in");
+    show("connectionResult", { ok: true, expiresAt: new Date(payload.expiresAt).toISOString() });
+    await refreshAll();
+  } catch (error) {
+    ownerSessionToken = "";
+    $("loginPanel").hidden = false;
+    $("dashboard").hidden = true;
+    setConnection(false, "Sign in failed");
+    show("connectionResult", { ok: false, error: error.message });
+  } finally {
+    button.disabled = false;
+    button.textContent = "Sign in";
+  }
+});
+$("logout").addEventListener("click", () => {
+  ownerSessionToken = "";
+  lastCredential = "";
+  $("credentialBox").hidden = true;
+  $("dashboard").hidden = true;
+  $("loginPanel").hidden = false;
+  $("refreshAll").hidden = true;
+  $("logout").hidden = true;
+  $("ownerPassword").value = "";
+  setConnection(false, "Signed out");
+  show("connectionResult", "Sign in to access the owner dashboard.");
 });
 $("refreshAll").addEventListener("click", async () => {
   await withButton("refreshAll", refreshAll).catch(() => {});
