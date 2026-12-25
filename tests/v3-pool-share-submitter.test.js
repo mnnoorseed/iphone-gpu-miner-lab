@@ -91,3 +91,19 @@ test("version-rolling bits are part of the duplicate-share identity", async () =
   assert.equal((await submitter.submit({ ...share, versionBits: "00000002" })).status, "accepted");
   assert.equal(sent.length, 2);
 });
+
+test("explicit Stratum JSON-RPC share rejection is not classified as an unknown timeout", async () => {
+  let calls = 0;
+  const rejection = new Error('[23,"Low difficulty share",null]');
+  rejection.poolRejected = true;
+  const submitter = new PoolShareSubmitter({
+    client: { async submit() { calls++; throw rejection; } }, workerName: "device.1"
+  });
+  const result = await submitter.submit(share);
+  assert.equal(result.status, "rejected");
+  assert.equal(result.accepted, false);
+  assert.match(result.error, /Low difficulty share/);
+  assert.equal(calls, 1);
+  assert.equal((await submitter.submit(share)).duplicateAttempt, true);
+  assert.equal(calls, 1);
+});
