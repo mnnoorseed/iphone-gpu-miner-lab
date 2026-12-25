@@ -5,6 +5,8 @@ import { BitcoinCoreRpcClient } from "../deep-core/bitcoin-core-rpc.js";
 import { BitcoinBlockWorkPackage } from "../deep-core/bitcoin-block-work-package.js";
 import { AdaptiveDeviceScheduler } from "../deep-core/adaptive-device-scheduler.js";
 import { V3TemplateService } from "./template-service.js";
+import { decodeBitcoinAddress } from "../deep-core/bitcoin-address.js";
+import { rewritePoolRelayRequest, splitStratumFrames } from "../pool/stratum-relay-policy.js";
 
 const MAX_NONCE_SPACE = 0x100000000;
 // A client-reported benchmark is not trusted as proof of throughput. Bound each lease server-side.
@@ -440,6 +442,85 @@ async function submitCandidate(request, env, device) {
   });
 }
 
+async function openPoolSocket(request, env, device, ctx) {
+  if (request.method !== "GET") return fail("WebSocket pool relay requires GET", 405);
+  if (request.headers.get("upgrade")?.toLowerCase() !== "websocket") return fail("WebSocket upgrade required", 426);
+  if (!ctx || typeof ctx.waitUntil !== "function") return fail("Worker execution context is unavailable", 503);
+  if (typeof env.V3_PAYOUT_ADDRESS !== "string" || !env.V3_PAYOUT_ADDRESS) return fail("The central V3 payout address is not configured", 503);
+  let payout;
+  try { payout = await decodeBitcoinAddress(env.V3_PAYOUT_ADDRESS); }
+  catch { return fail("The configured V3 payout address is not a valid Bitcoin mainnet address", 503); }
+  const workerName = payout.address + "." + device.device_id;
+  const { connect } = await import("cloudflare:sockets");
+  const upstream = connect({ hostname: "public-pool.io", port: 14333 }, { secureTransport: "on" });
+  try { await upstream.opened; }
+  catch (error) {
+    try { upstream.close(); } catch {}
+    console.error(JSON.stringify({ message: "V3 Public Pool TLS connection failed", deviceId: device.device_id,
+      error: error instanceof Error ? error.message : String(error) }));
+    return fail("Could not establish a secure connection to Public Pool", 502);
+  }
+  const pair = new WebSocketPair();
+  const [client, server] = Object.values(pair);
+  server.accept();
+  const reader = upstream.readable.getReader();
+  const writer = upstream.writable.getWriter();
+  const encoder = new TextEncoder();
+  const decoder = new TextDecoder();
+  let writeQueue = Promise.resolve();
+  let closed = false;
+  const closeSession = (code = 1000, reason = "Pool session closed") => {
+    if (closed) return;
+    closed = true;
+    try { server.close(code, reason.slice(0, 120)); } catch {}
+    try { upstream.close(); } catch {}
+  };
+  server.addEventListener("message", event => {
+    writeQueue = writeQueue.then(async () => {
+      if (closed) return;
+      if (typeof event.data !== "string" || event.data.length > 65536) throw new Error("Only bounded text Stratum requests are accepted");
+      const lines = event.data.split(String.fromCharCode(10)).map(line => line.endsWith(String.fromCharCode(13)) ? line.slice(0, -1) : line).filter(line => line.trim());
+      if (!lines.length) throw new Error("Empty Stratum request");
+      for (const line of lines) await writer.write(encoder.encode(rewritePoolRelayRequest(line, workerName)));
+    }).catch(error => {
+      console.error(JSON.stringify({ message: "V3 pool relay rejected a device frame", deviceId: device.device_id,
+        error: error instanceof Error ? error.message : String(error) }));
+      closeSession(1008, "Invalid Stratum request");
+    });
+  });
+  server.addEventListener("close", () => {
+    closed = true;
+    writeQueue.finally(() => writer.close().catch(() => {}));
+    try { upstream.close(); } catch {}
+  });
+  server.addEventListener("error", () => closeSession(1011, "Pool relay transport error"));
+  const upstreamPump = (async () => {
+    let pending = "";
+    try {
+      while (!closed) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        pending += decoder.decode(value, { stream: true });
+        const split = splitStratumFrames(pending, "");
+        pending = split.remainder;
+        for (const frame of split.frames) if (!closed) server.send(frame);
+      }
+      pending += decoder.decode();
+      if (!closed && pending.trim()) server.send(pending);
+      closeSession(1000, "Public Pool disconnected");
+    } catch (error) {
+      console.error(JSON.stringify({ message: "V3 pool relay upstream stream failed", deviceId: device.device_id,
+        error: error instanceof Error ? error.message : String(error) }));
+      closeSession(1011, "Pool upstream stream failed");
+    } finally {
+      try { reader.releaseLock(); } catch {}
+      try { writer.releaseLock(); } catch {}
+    }
+  })();
+  ctx.waitUntil(upstreamPump);
+  return new Response(null, { status: 101, webSocket: client });
+}
+
 async function enforceDeviceRateLimit(env, device, route, limit, windowMs = 60000) {
   const now = Date.now();
   const windowStart = Math.floor(now / windowMs) * windowMs;
@@ -459,7 +540,7 @@ async function enforceDeviceRateLimit(env, device, route, limit, windowMs = 6000
   return null;
 }
 
-async function handle(request, env) {
+async function handle(request, env, ctx) {
   const url = new URL(request.url);
   if (url.pathname === "/healthz" && request.method === "GET") return json({ ok: true, service: "mini-miner-v3-worker" });
   if (request.method === "OPTIONS") {
@@ -476,6 +557,11 @@ async function handle(request, env) {
   if (url.pathname.startsWith("/api/v3/device/")) {
     const device = await authenticateDevice(request, env);
     if (!device) return fail("Invalid or revoked device credential", 401);
+    if (url.pathname === "/api/v3/device/pool/socket") {
+      const limited = await enforceDeviceRateLimit(env, device, "pool_socket", 4);
+      if (limited) return limited;
+      return openPoolSocket(request, env, device, ctx);
+    }
     const deviceRoutes = {
       "/api/v3/device/work": { method: "GET", key: "work", limit: 120 },
       "/api/v3/device/profile": { method: "POST", key: "profile", limit: 30 },
@@ -499,12 +585,12 @@ async function handle(request, env) {
 
 export { DurableNonceCoordinator, V3TemplateService };
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     let allowedHeaders = {};
     try {
       allowedHeaders = corsHeaders(request, env);
-      const response = await handle(request, env);
-      if (!Object.keys(allowedHeaders).length) return response;
+      const response = await handle(request, env, ctx);
+      if (response.status === 101 || !Object.keys(allowedHeaders).length) return response;
       const merged = new Headers(response.headers);
       for (const [key, value] of Object.entries(allowedHeaders)) merged.set(key, value);
       return new Response(response.body, { status: response.status, statusText: response.statusText, headers: merged });
