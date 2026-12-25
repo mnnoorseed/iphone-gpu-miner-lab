@@ -124,7 +124,8 @@ export class PoolMiningSession {
       acceptedShares: this.acceptedShares,
       rejectedShares: this.rejectedShares,
       unknownShares: this.unknownShares,
-      submissionLedger: this.submitter.snapshot()
+      submissionLedger: this.submitter.snapshot(),
+      usedHeaderPrefixes: this.usedHeaderPrefixes.size
     });
   }
 
@@ -186,7 +187,8 @@ export class PoolMiningSession {
           const nextWork = built.work;
           await prepareWork(nextWork);
           this.emit("work-ready", {
-            jobId, generation: jobGeneration, shareDifficulty: nextWork.shareDifficulty,
+            jobId, generation: jobGeneration, extranonce2: nextWork.extranonce2,
+            shareDifficulty: nextWork.shareDifficulty,
             shareTargetHex: nextWork.shareTargetHex, networkTargetHex: nextWork.networkTargetHex
           });
         }
