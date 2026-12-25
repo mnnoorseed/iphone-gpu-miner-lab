@@ -1,5 +1,27 @@
 import { StratumWebSocketClient } from "../../stratum-ws-client.js";
 
+export class PoolShareRejectedError extends Error {
+  constructor(message) {
+    super(message);
+    this.name = "PoolShareRejectedError";
+    this.poolRejected = true;
+  }
+}
+
+function explicitStratumRejection(error) {
+  if (!(error instanceof Error)) return null;
+  try {
+    const payload = JSON.parse(error.message);
+    if (Array.isArray(payload) && typeof payload[0] === "number") {
+      return new PoolShareRejectedError(payload[1] ? String(payload[1]) : "Pool rejected share");
+    }
+    if (payload && typeof payload === "object" && typeof payload.code === "number") {
+      return new PoolShareRejectedError(payload.message ? String(payload.message) : "Pool rejected share");
+    }
+  } catch {}
+  return null;
+}
+
 export function createV3PoolWebSocketClient({
   url, deviceId, credential, onNotification, onState, requestTimeoutMs = 15000,
   submitTimeoutMs = 60000, WebSocketImpl = globalThis.WebSocket
@@ -29,8 +51,14 @@ export function createV3PoolWebSocketClient({
   client.submit = (...args) => {
     const previousTimeout = client.requestTimeoutMs;
     client.requestTimeoutMs = submitTimeoutMs;
-    try { return submit(...args); }
+    let pending;
+    try { pending = submit(...args); }
     finally { client.requestTimeoutMs = previousTimeout; }
+    return pending.catch(error => {
+      const rejection = explicitStratumRejection(error);
+      if (rejection) throw rejection;
+      throw error;
+    });
   };
   return client;
 }
