@@ -35,7 +35,7 @@
       },
       {
         "name": "POOL_RELAY",
-        "class_name": "V3PoolRelaySessionV2"
+        "class_name": "V3PoolRelaySessionLegacy"
       }
     ]
   },
@@ -46,6 +46,12 @@
         "DurableNonceCoordinatorV2",
         "V3TemplateServiceV2",
         "V3PoolRelaySessionV2"
+      ]
+    },
+    {
+      "tag": "v3-classic-pool-relay",
+      "new_classes": [
+        "V3PoolRelaySessionLegacy"
       ]
     }
   ],
