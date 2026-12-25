@@ -26,8 +26,7 @@ export class V3PoolRelaySession {
   }
 
   async fetch(request) {
-    const url = new URL(request.url);
-    if (url.pathname === "/status" && request.method === "GET") {
+    if (typeof request.url === "string" && request.url.endsWith("/status") && request.method === "GET") {
       if (request.headers.get("x-v3-internal-admin") !== "owner-console") return fail("Unauthorized", 401);
       const session = this.session;
       return json({
