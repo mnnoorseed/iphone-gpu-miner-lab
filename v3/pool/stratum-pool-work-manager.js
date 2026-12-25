@@ -33,6 +33,8 @@ export class StratumPoolWorkManager {
     this.extranonce1 = extra.extranonce1;
     this.extranonce2Size = extra.extranonce2Size;
     this.extranonceGeneration++;
+    this.shareDifficulty = null;
+    this.shareTargetHex = null;
     this.jobs.clear();
     this.job = null;
     return this.snapshot();
