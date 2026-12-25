@@ -680,10 +680,14 @@ test("pool relay endpoint requires an authenticated device and WebSocket upgrade
   const created = await (await call(env, "/api/v3/admin/devices", {
     method: "POST", token: ADMIN, body: { ownerId: "pool-relay-owner" }
   })).json();
-  const response = await call(env, "/api/v3/device/pool/socket", {
+  const protocolHeader = "mini-miner-v3, mini-miner-v3-auth." + created.device.deviceId + "." + created.credential;
+  const requestHeaders = new Map([["origin", ORIGIN], ["sec-websocket-protocol", protocolHeader]]);
+  const request = {
+    url: "https://v3.example.test/api/v3/device/pool/socket",
     method: "GET",
-    protocols: "mini-miner-v3, mini-miner-v3-auth." + created.device.deviceId + "." + created.credential
-  });
+    headers: { get: name => requestHeaders.get(String(name).toLowerCase()) ?? null }
+  };
+  const response = await worker.fetch(request, env);
   assert.equal(response.status, 426);
   assert.match((await response.json()).error, /WebSocket upgrade required/);
 });
