@@ -90,6 +90,7 @@ export class PoolMiningSession {
     if (this.connected) return;
     this.subscriptionReady = false;
     this.pendingNotifications.length = 0;
+    this.workManager.beginSession?.();
     await this.client.connect();
     const subscription = await this.client.subscribe();
     this.workManager.acceptSubscribe(subscription);
