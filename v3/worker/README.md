@@ -21,6 +21,7 @@ This Worker is isolated from the V1 and V2 deployments. It is not deployed by th
 
 - `index.js`: authenticated Worker gateway and exported Durable Object classes.
 - `pool-relay-socket.js`: fixed-destination Cloudflare TCP/TLS connector for Public Pool, loaded only when a device opens the pool WebSocket.
+- `pool-relay-session.js`: per-device Durable Object that owns the WebSocket/TCP bridge, enforces one active session per device, and rotates the outbound TCP session every 14 minutes before Cloudflare's 15-minute keep-alive ceiling.
 - `template-service.js`: alarm-driven Durable Object that maintains Bitcoin Core long-poll template state, detects changed templates, publishes new work epochs, rolls exhausted nonce ranges with fresh coinbase extranonces, and invalidates active work when stopped or when the node leaves mainnet.
 - `../device/index.html` and `../device/client.js`: standalone Safari/WebGL2 device client. The credential is kept in page memory by default; optional browser storage is explicitly user-controlled.
 - `../admin/index.html` and `../admin/client.js`: separate owner console for device provisioning/revocation, template watcher control, and work status.
@@ -74,9 +75,9 @@ Do not reuse the V2 D1 database, V2 Worker secrets, V2 coordinator token, or V2 
 
 ## Public Pool relay
 
-The V3 Worker exposes an authenticated WSS endpoint at `/api/v3/device/pool/socket`. The browser client helper is `v3/pool/v3-pool-ws-client.js`; it sends the device ID and 256-bit credential as WebSocket subprotocols, never as URL parameters. The server returns only the public `mini-miner-v3` subprotocol after authenticating the credential against V3 D1.
+The V3 Worker exposes an authenticated WSS endpoint at `/api/v3/device/pool/socket` and routes each device to its own Durable Object session. The browser client helper is `v3/pool/v3-pool-ws-client.js`; it sends the device ID and 256-bit credential as WebSocket subprotocols, never as URL parameters. The server returns only the public `mini-miner-v3` subprotocol after authenticating the credential against V3 D1.
 
-The relay connects only to `public-pool.io:14333` using Cloudflare Workers outbound TCP with TLS enabled. It does not accept a device-supplied host, port, TLS setting, payout address, or worker name. The pool username is derived on the server as `<V3_PAYOUT_ADDRESS>.<device-id>`; both `mining.authorize` and `mining.submit` are rewritten to that identity. Each device is limited to four relay connection attempts per minute. Requests are bounded and restricted to the required Stratum V1 methods.
+The relay connects only to `public-pool.io:14333` using Cloudflare Workers outbound TCP with TLS enabled. It does not accept a device-supplied host, port, TLS setting, payout address, or worker name. The pool username is derived on the server as `<V3_PAYOUT_ADDRESS>.<device-id>`; both `mining.authorize` and `mining.submit` are rewritten to that identity. Each device is limited to four relay connection attempts per minute and one active relay session at a time. The Durable Object rotates the upstream TCP/TLS connection every 14 minutes and the device client reconnects while preserving its nonce-prefix and submission ledgers. Requests are bounded and restricted to the required Stratum V1 methods.
 
 The transport relay, authentication policy, framing, and browser wrapper have automated tests. This does **not** yet prove live Public Pool connectivity: the V3 Worker is not deployed, no V3 secrets/D1/payout configuration exists, and the pool work manager/share submitter are not yet connected to the GPU dispatch loop or reconciled against pool-side accepted shares. A live TLS/Stratum handshake and accepted-share test remain release gates.
 
