@@ -11,6 +11,12 @@ function fail(message, status = 400) {
   });
 }
 
+function json(value, status = 200) {
+  return new Response(JSON.stringify(value), {
+    status, headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" }
+  });
+}
+
 export class V3PoolRelaySession {
   constructor(state, env) {
     this.state = state;
@@ -20,6 +26,19 @@ export class V3PoolRelaySession {
   }
 
   async fetch(request) {
+    const url = new URL(request.url);
+    if (url.pathname === "/status" && request.method === "GET") {
+      if (request.headers.get("x-v3-internal-admin") !== "owner-console") return fail("Unauthorized", 401);
+      const session = this.session;
+      return json({
+        ok: true,
+        active: !!session && !session.closed,
+        deviceId: session?.deviceId ?? null,
+        workerName: session?.workerName ?? null,
+        startedAt: session?.startedAt ?? null,
+        rotateAt: session?.rotateAt ?? null
+      });
+    }
     if (request.method !== "GET") return fail("Pool relay requires GET", 405);
     if (request.headers.get("upgrade")?.toLowerCase() !== "websocket") {
       return fail("WebSocket upgrade required", 426);
@@ -73,6 +92,8 @@ export class V3PoolRelaySession {
       encoder: new TextEncoder(),
       decoder: new TextDecoder(),
       writeQueue: Promise.resolve(),
+      startedAt: Date.now(),
+      rotateAt: Date.now() + ROTATE_AFTER_MS,
       closed: false
     };
     this.session = session;
