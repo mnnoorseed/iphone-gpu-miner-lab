@@ -20,9 +20,10 @@ test("V3 pool relay Durable Object rejects non-upgrade and missing internal iden
   const relay = new V3PoolRelaySession(state, {});
   const ordinary = await relay.fetch(new Request("https://do.test/pool"));
   assert.equal(ordinary.status, 426);
-  const invalid = await relay.fetch(new Request("https://do.test/pool", {
-    headers: { upgrade: "websocket" }
-  }));
+  const invalid = await relay.fetch({
+    method: "GET",
+    headers: { get: name => name.toLowerCase() === "upgrade" ? "websocket" : null }
+  });
   assert.equal(invalid.status, 401);
 });
 
@@ -47,12 +48,14 @@ test("V3 pool relay alarm rotates an active TCP/WebSocket session at the 14-minu
 test("new pool relay session identity must bind worker name to the authenticated device ID", async () => {
   const state = stateFixture();
   const relay = new V3PoolRelaySession(state, {});
-  const request = new Request("https://do.test/pool", {
-    headers: {
-      upgrade: "websocket",
-      "x-v3-device-id": "123e4567-e89b-12d3-a456-426614174000",
-      "x-v3-pool-worker": "1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa.other-device"
-    }
-  });
+  const headers = new Map([
+    ["upgrade", "websocket"],
+    ["x-v3-device-id", "123e4567-e89b-12d3-a456-426614174000"],
+    ["x-v3-pool-worker", "1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa.other-device"]
+  ]);
+  const request = {
+    method: "GET",
+    headers: { get: name => headers.get(name.toLowerCase()) ?? null }
+  };
   assert.equal((await relay.fetch(request)).status, 401);
 });
