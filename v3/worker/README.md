@@ -52,9 +52,10 @@ Do not reuse the V2 D1 database, V2 Worker secrets, V2 coordinator token, or V2 
 
 ## Bootstrap (not executed)
 
-1. Create a new D1 database named `mini-miner-v3` and replace `database_id` in `wrangler.jsonc`.
-2. Set the secrets above using Wrangler secret commands. Confirm the Bitcoin Core endpoint is trusted and mainnet-only.
-3. Apply both V3 D1 migrations (`0001_v3_core.sql` and `0002_v3_pool_share_stats.sql`) through the configured migrations directory. The Wrangler Durable Object migration also creates the `V3PoolRelaySession` class; deploy only from this directory/config after review.
+1. A new isolated D1 database named `mini-miner-v3` has been provisioned in the Cloudflare account (APAC region); its UUID is recorded in `wrangler.jsonc`. It is separate from the V2 database.
+2. Both V3 D1 schema migrations (`0001_v3_core.sql` and `0002_v3_pool_share_stats.sql`) have been applied and the resulting tables/indexes verified. The Wrangler Durable Object migration still needs to be applied by deploying the V3 Worker; it creates `DurableNonceCoordinator`, `V3TemplateService`, and `V3PoolRelaySession`.
+3. Set the secrets above using Wrangler secret commands. Confirm the Bitcoin Core endpoint is trusted and mainnet-only before enabling block-template mode.
+4. Deploy only after the user explicitly authorizes V3 deployment and required runtime configuration is ready.
 4. Use `v3/admin/index.html` after the V3 static files are published, or call `POST /api/v3/admin/devices` with an admin bearer token and body `{"ownerId":"your-owner-id"}`. Save the returned device credential securely; it is displayed only once.
 5. Device sends its credential as `Authorization: Bearer ...` and its assigned ID in `X-Mini-Miner-Device`. Submit a capability profile before requesting leases.
 6. Start work with `POST /api/v3/admin/work/start`. This obtains a fresh GBT template, verifies the node is synced to mainnet, constructs the coinbase/header prefix, starts a durable nonce epoch, and starts the template watcher.
