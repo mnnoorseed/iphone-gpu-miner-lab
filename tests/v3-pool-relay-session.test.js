@@ -159,6 +159,7 @@ test("relay persists pending and resolved share outcomes through bounded aggrega
   assert.match(writes[3].sql, /unknown_shares = unknown_shares \+ excluded\.unknown_shares/);
   assert.match(writes[4].sql, /unknown_shares = unknown_shares \+ pending_shares/);
   assert.deepEqual(writes.slice(1, 4).map(write => write.values[1]), [1, 0, 0]);
+  assert.deepEqual(writes.slice(1, 4).map(write => write.values[5]), ["accepted", "rejected", "unknown"]);
   await assert.rejects(relay.recordPoolShareOutcome(deviceId, "invalid"), /Invalid pool share outcome/);
 });
 
