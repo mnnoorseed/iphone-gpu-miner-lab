@@ -41,10 +41,10 @@ function makeFixture({ holdVerify = false } = {}) {
       };
     }
   };
-  let engineInstances = 0;
+  let engineInstances = 0, emittedOnce = false;
   const engineFactory = ({ batchSize }) => {
     engineInstances++;
-    let start = 0, emitted = false;
+    let start = 0;
     return {
       count: batchSize,
       setHeaderPrefix() {},
@@ -52,8 +52,8 @@ function makeFixture({ holdVerify = false } = {}) {
       dispatch(nonce) { start = nonce; },
       readbackHits() {},
       getHits() {
-        if (emitted) return [];
-        emitted = true;
+        if (emittedOnce) return [];
+        emittedOnce = true;
         return [{ index: 0, nonce: start, digest }];
       },
       async verifyNonce() {
