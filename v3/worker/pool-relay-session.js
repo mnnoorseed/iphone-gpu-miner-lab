@@ -79,7 +79,12 @@ export class V3PoolRelaySession {
   async fetch(request) {
     if (typeof request.url === "string" && request.url.endsWith("/status") && request.method === "GET") {
       if (request.headers.get("x-v3-internal-admin") !== "owner-console") return fail("Unauthorized", 401);
+      const deviceId = request.headers.get("x-v3-device-id") || "";
+      if (!/^[0-9a-f-]{36}$/i.test(deviceId)) return fail("Internal device identity is invalid", 401);
       const session = this.session;
+      if (!session) {
+        try { await this.markPendingPoolSharesUnknown(deviceId); } catch {}
+      }
       return json({
         ok: true,
         active: !!session && !session.closed,
@@ -135,8 +140,14 @@ export class V3PoolRelaySession {
     const pair = new WebSocketPair();
     const [client, server] = Object.values(pair);
     server.accept();
+    try { await this.markPendingPoolSharesUnknown(deviceId); }
+    catch (error) {
+      console.error(JSON.stringify({ message: "Could not recover prior pool share counters", deviceId,
+        error: error instanceof Error ? error.message : String(error) }));
+    }
     const session = {
       deviceId, workerName, server, upstream,
+      pendingSubmissions: new Map(),
       reader: upstream.readable.getReader(),
       writer: upstream.writable.getWriter(),
       encoder: new TextEncoder(),
@@ -168,7 +179,23 @@ export class V3PoolRelaySession {
       session.writeQueue = session.writeQueue.then(async () => {
         if (session.closed) return;
         for (const line of lines) {
-          await session.writer.write(session.encoder.encode(rewritePoolRelayRequest(line, workerName)));
+          const forwarded = rewritePoolRelayRequest(line, workerName);
+          const message = JSON.parse(forwarded);
+          if (message.method === "mining.submit") {
+            if (session.pendingSubmissions.size >= 64 || session.pendingSubmissions.has(message.id)) {
+              throw new Error("Pool share request ledger is full or has a duplicate request ID");
+            }
+            const pending = { jobId: message.params[1], submittedAt: Date.now(), statsRecorded: false };
+            session.pendingSubmissions.set(message.id, pending);
+            try {
+              await this.recordPoolSharePending(deviceId);
+              pending.statsRecorded = true;
+            } catch (error) {
+              console.error(JSON.stringify({ message: "Could not persist pending pool share", deviceId,
+                error: error instanceof Error ? error.message : String(error) }));
+            }
+          }
+          await session.writer.write(session.encoder.encode(forwarded));
         }
       }).catch(error => {
         console.error(JSON.stringify({
@@ -213,6 +240,23 @@ export class V3PoolRelaySession {
         pending = split.remainder;
         for (const frame of split.frames) {
           if (session.closed) break;
+          let response;
+          try { response = JSON.parse(frame); } catch {}
+          if (response && Number.isSafeInteger(response.id) && session.pendingSubmissions.has(response.id)) {
+            const pending = session.pendingSubmissions.get(response.id);
+            session.pendingSubmissions.delete(response.id);
+            if (pending.statsRecorded) {
+              const status = response.error ? "rejected" :
+                response.result === true ? "accepted" :
+                response.result === false ? "rejected" : "unknown";
+              try { await this.recordPoolShareOutcome(session.deviceId, status); }
+              catch (error) {
+                console.error(JSON.stringify({ message: "Could not persist pool share outcome",
+                  deviceId: session.deviceId, status,
+                  error: error instanceof Error ? error.message : String(error) }));
+              }
+            }
+          }
           session.server.send(frame);
         }
       }
@@ -238,6 +282,16 @@ export class V3PoolRelaySession {
     session.closePromise = (async () => {
       try { session.server.close(code, reason.slice(0, 120)); } catch {}
       try { session.upstream.close(); } catch {}
+      try { await session.writeQueue; } catch {}
+      if (session.pendingSubmissions?.size) {
+        try { await this.markPendingPoolSharesUnknown(session.deviceId); }
+        catch (error) {
+          console.error(JSON.stringify({ message: "Could not mark pending pool shares unknown",
+            deviceId: session.deviceId, count: session.pendingSubmissions.size,
+            error: error instanceof Error ? error.message : String(error) }));
+        }
+        session.pendingSubmissions.clear();
+      }
       if (this.session === session) {
         try { await this.state.storage.deleteAlarm(); } catch {}
         if (this.session === session) this.session = null;
