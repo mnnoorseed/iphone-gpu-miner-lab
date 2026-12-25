@@ -1,10 +1,9 @@
-import { connect } from "cloudflare:sockets";
-
 export async function testPublicPoolSocket() {
   let socket;
   let timer;
   const startedAt = Date.now();
   try {
+    const { connect } = await import("cloudflare:sockets");
     socket = connect(
       { hostname: "public-pool.io", port: 14333 },
       { secureTransport: "on", allowHalfOpen: true }
