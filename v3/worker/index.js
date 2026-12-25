@@ -214,6 +214,18 @@ function corsHeaders(request, env) {
     "vary": "Origin"
   };
 }
+async function approvedDeviceInventory(request, env) {
+  if (!await adminAuthorized(request, env)) return fail("Unauthorized", 401);
+  const rows = await env.DB.prepare(
+    "SELECT device_id, owner_id, created_at, last_seen_at FROM v3_devices WHERE status = 'active' ORDER BY created_at LIMIT 100"
+  ).all();
+  const devices = (rows.results || []).map(device => ({
+    deviceId: device.device_id, ownerId: device.owner_id, approved: true,
+    status: "active", createdAt: device.created_at ?? null, lastSeenAt: device.last_seen_at ?? null
+  }));
+  return json({ ok: true, deviceCount: devices.length, devices });
+}
+
 async function adminDevices(request, env, path) {
   if (!await adminAuthorized(request, env)) return fail("Unauthorized", 401);
   const body = await readJson(request);
@@ -641,6 +653,7 @@ async function handle(request, env, ctx) {
   if (url.pathname === "/api/v3/admin/work/status" && request.method === "GET") return workStatus(request, env);
   if (url.pathname === "/api/v3/admin/pool/status" && request.method === "GET") return poolRelayStatus(request, env);
   if (url.pathname === "/api/v3/admin/pool/diagnostic" && request.method === "GET") return poolNetworkDiagnostic(request, env);
+  if (url.pathname === "/api/v3/admin/devices" && request.method === "GET") return approvedDeviceInventory(request, env);
   if (url.pathname.startsWith("/api/v3/admin/devices/") || url.pathname === "/api/v3/admin/devices") {
     if (request.method !== "POST") return fail("Method not allowed", 405);
     return adminDevices(request, env, url.pathname);
