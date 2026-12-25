@@ -36,6 +36,7 @@ Wrangler bindings:
 - `DB`: a new D1 database for V3 only.
 - `NONCE_COORDINATOR`: the `DurableNonceCoordinator` Durable Object binding.
 - `TEMPLATE_SERVICE`: the `V3TemplateService` Durable Object binding.
+- `POOL_RELAY`: the `V3PoolRelaySession` Durable Object binding for the authenticated Public Pool TLS relay.
 
 Set these secrets on the V3 Worker (never put them in source control or `vars`):
 - `V3_ADMIN_TOKEN`: at least 32 random characters. Used for device provisioning/revocation and template watcher start/stop/status requests.
@@ -53,7 +54,7 @@ Do not reuse the V2 D1 database, V2 Worker secrets, V2 coordinator token, or V2 
 
 1. Create a new D1 database named `mini-miner-v3` and replace `database_id` in `wrangler.jsonc`.
 2. Set the secrets above using Wrangler secret commands. Confirm the Bitcoin Core endpoint is trusted and mainnet-only.
-3. Apply the V3 migration and deploy only from this directory/config after review.
+3. Apply both V3 D1 migrations (`0001_v3_core.sql` and `0002_v3_pool_share_stats.sql`) through the configured migrations directory. The Wrangler Durable Object migration also creates the `V3PoolRelaySession` class; deploy only from this directory/config after review.
 4. Use `v3/admin/index.html` after the V3 static files are published, or call `POST /api/v3/admin/devices` with an admin bearer token and body `{"ownerId":"your-owner-id"}`. Save the returned device credential securely; it is displayed only once.
 5. Device sends its credential as `Authorization: Bearer ...` and its assigned ID in `X-Mini-Miner-Device`. Submit a capability profile before requesting leases.
 6. Start work with `POST /api/v3/admin/work/start`. This obtains a fresh GBT template, verifies the node is synced to mainnet, constructs the coinbase/header prefix, starts a durable nonce epoch, and starts the template watcher.
@@ -79,7 +80,7 @@ The V3 Worker exposes an authenticated WSS endpoint at `/api/v3/device/pool/sock
 
 The relay connects only to `public-pool.io:14333` using Cloudflare Workers outbound TCP with TLS enabled. It does not accept a device-supplied host, port, TLS setting, payout address, or worker name. The pool username is derived on the server as `<V3_PAYOUT_ADDRESS>.<device-id>`; both `mining.authorize` and `mining.submit` are rewritten to that identity. Each device is limited to four relay connection attempts per minute and one active relay session at a time. The Durable Object rotates the upstream TCP/TLS connection every 14 minutes and the device client reconnects while preserving its nonce-prefix and submission ledgers. Requests are bounded to 64 KiB per frame, 120 Stratum requests per minute, and 64 queued frames per session, and are restricted to the required Stratum V1 methods.
 
-The transport relay, authentication policy, framing, and browser wrapper have automated tests. This does **not** yet prove live Public Pool connectivity: the V3 Worker is not deployed, no V3 secrets/D1/payout configuration exists, and the pool work manager/share submitter are not yet connected to the GPU dispatch loop or reconciled against pool-side accepted shares. A live TLS/Stratum handshake and accepted-share test remain release gates.
+The transport relay, authentication policy, framing, browser wrapper, Stratum work manager, one-shot share submitter, and GPU-backed `PoolMiningSession` are implemented and covered by automated tests. The browser suite exercises GPU candidate generation, independent CPU verification, share submission, and a mocked accepted response. This does **not** prove live Public Pool connectivity: the V3 Worker is not deployed, no V3 secrets/D1/payout configuration exists, and no live pool acknowledgement has been reconciled against the pool dashboard. A live TLS/Stratum handshake and accepted-share test remain release gates.
 
 ## Important limits / next work
 
