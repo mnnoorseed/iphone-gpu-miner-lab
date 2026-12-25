@@ -18,7 +18,7 @@
     {
       "binding": "DB",
       "database_name": "mini-miner-v3",
-      "database_id": "00000000-0000-0000-0000-000000000000",
+      "database_id": "dae44914-3aa6-4e31-bd36-d2ea6aab681e",
       "migrations_dir": "migrations"
     }
   ],
