@@ -1,13 +1,15 @@
-export async function testPublicPoolSocket() {
+export async function testPublicPoolSocket(env) {
   let socket;
   let timer;
   const startedAt = Date.now();
   try {
     const { connect } = await import("cloudflare:sockets");
-    socket = connect(
-      { hostname: "public-pool.io", port: 14333 },
-      { secureTransport: "on", allowHalfOpen: true }
-    );
+    const hostname = String(env?.POOL_HOST || "").trim();
+    const port = Number(env?.POOL_PORT);
+    if (!hostname || !Number.isInteger(port) || port < 1 || port > 65535 || env?.POOL_TLS !== "true") {
+      throw new Error("Public Pool endpoint configuration is invalid; POOL_HOST, POOL_PORT, and POOL_TLS=true are required");
+    }
+    socket = connect({ hostname, port }, { secureTransport: "on", allowHalfOpen: true });
     await Promise.race([
       socket.opened,
       new Promise((_, reject) => {
