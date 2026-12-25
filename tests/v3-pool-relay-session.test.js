@@ -191,3 +191,29 @@ test("idle owner status recovers any pending shares left by an interrupted relay
   assert.equal(writes.length, 1);
   assert.match(writes[0].sql, /pending_shares > 0/);
 });
+
+test("owner relay status waits for in-flight share counter persistence", async () => {
+  const state = stateFixture();
+  const relay = new V3PoolRelaySession(state, {});
+  let release;
+  const persistence = new Promise(resolve => { release = resolve; });
+  relay.session = {
+    closed: false, deviceId: "123e4567-e89b-12d3-a456-426614174000",
+    workerName: "central.device", startedAt: 100, rotateAt: 200,
+    pendingSubmissions: new Map(), persistenceTasks: new Set([persistence])
+  };
+  let finished = false;
+  const responsePromise = relay.fetch({
+    url: "https://do.test/status", method: "GET",
+    headers: { get: name => ({
+      "x-v3-internal-admin": "owner-console",
+      "x-v3-device-id": "123e4567-e89b-12d3-a456-426614174000"
+    })[name.toLowerCase()] ?? null }
+  }).then(response => { finished = true; return response; });
+  await Promise.resolve();
+  assert.equal(finished, false);
+  release();
+  const response = await responsePromise;
+  assert.equal(response.status, 200);
+  assert.equal(finished, true);
+});
