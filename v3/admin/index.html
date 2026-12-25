@@ -18,7 +18,7 @@ button:disabled{opacity:.45}pre{white-space:pre-wrap;overflow-wrap:anywhere;back
 <strong>Admin connection</strong>
 <label for="api">V3 Worker API base URL</label><input id="api" inputmode="url" value="https://mini-miner-v3-worker.noor-dood.workers.dev" placeholder="https://your-v3-worker.workers.dev">
 <label for="token">V3 admin bearer token</label><input id="token" type="password" autocomplete="off" placeholder="Admin secret configured on the V3 Worker">
-<p class="notice">The admin token is kept in page memory only and is never saved by this console.</p>
+<p class="notice">Before first use, replace the generated <code>V3_ADMIN_TOKEN</code> secret in the Cloudflare Worker settings with an owner-controlled value; the initial secret is not retrievable. Paste that value here. The token stays in page memory and is never saved by this console.</p>
 </section>
 <section class="panel">
 <strong>Provision device</strong>
