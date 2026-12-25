@@ -66,7 +66,13 @@ export class StratumPoolWorkManager {
         this.lastCleanJobAt = Date.now();
       }
       this.generation++;
-      const job = { ...next, generation: this.generation, extranonceGeneration: this.extranonceGeneration };
+      const job = {
+        ...next,
+        generation: this.generation,
+        extranonceGeneration: this.extranonceGeneration,
+        shareDifficulty: this.shareDifficulty,
+        shareTargetHex: this.shareTargetHex
+      };
       this.jobs.set(job.jobId, job);
       this.job = job;
       // clean_jobs=false preserves prior jobs, but retention is deliberately bounded.
@@ -122,8 +128,8 @@ export class StratumPoolWorkManager {
       ntime: job.ntime,
       nbits: job.nbits,
       version: job.version,
-      shareDifficulty: this.shareDifficulty,
-      shareTargetHex: this.shareTargetHex,
+      shareDifficulty: job.shareDifficulty,
+      shareTargetHex: job.shareTargetHex,
       networkTargetHex: compactBitsToTargetHex(job.nbits)
     });
   }
