@@ -54,6 +54,6 @@
     }
   ],
   "vars": {
-    "V3_ALLOWED_ORIGIN": "https://mnnoorseed.github.io"
+    "V3_ALLOWED_ORIGIN": "https://mini-miner-v3-ui.pages.dev"
   }
 }
