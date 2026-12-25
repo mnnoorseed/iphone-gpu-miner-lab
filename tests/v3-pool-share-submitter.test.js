@@ -80,3 +80,14 @@ test("rejects unsafe ledger capacity configuration", () => {
   assert.throws(() => new PoolShareSubmitter({ client, workerName: "device.1", maxRecords: 0 }), /maxRecords/);
   assert.throws(() => new PoolShareSubmitter({ client, workerName: "device.1", maxRecords: 1.5 }), /maxRecords/);
 });
+
+test("version-rolling bits are part of the duplicate-share identity", async () => {
+  const sent = [];
+  const submitter = new PoolShareSubmitter({
+    client: { async submit(...args) { sent.push(args); return true; } },
+    workerName: "device.1"
+  });
+  assert.equal((await submitter.submit({ ...share, versionBits: "00000001" })).status, "accepted");
+  assert.equal((await submitter.submit({ ...share, versionBits: "00000002" })).status, "accepted");
+  assert.equal(sent.length, 2);
+});
