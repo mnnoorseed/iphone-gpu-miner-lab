@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { PoolMiningSession } from "../v3/pool/pool-mining-session.js";
+import { StratumPoolWorkManager } from "../v3/pool/stratum-pool-work-manager.js";
 
 function makeFixture({ holdVerify = false } = {}) {
   const events = [];
@@ -274,4 +275,24 @@ test("malformed live pool notification closes the transport and stops mining", a
   assert.equal(fixture.session.running, false);
   assert.ok(fixture.events.some(event => event.type === "protocol-error"));
   assert.ok(fixture.calls.includes("close"));
+});
+
+test("retained-work fence accepts current pool work and rejects a clean-job replacement", async () => {
+  const manager = new StratumPoolWorkManager({ workerName: "test.worker" });
+  manager.acceptSubscribe([[], "aabb", 4]);
+  manager.acceptNotification("mining.set_difficulty", [1]);
+  const firstJob = [
+    "job-a", "00".repeat(32), "01000000", "02", [],
+    "20000000", "207fffff", "65a0bc00", true
+  ];
+  manager.acceptNotification("mining.notify", firstJob);
+  const work = await manager.buildWork(0);
+  const session = Object.create(PoolMiningSession.prototype);
+  session.workManager = manager;
+  assert.equal(session.isWorkRetained(work), true);
+  manager.acceptNotification("mining.notify", [
+    "job-b", "00".repeat(32), "01000000", "02", [],
+    "20000000", "207fffff", "65a0bc01", true
+  ]);
+  assert.equal(session.isWorkRetained(work), false);
 });
