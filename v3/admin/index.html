@@ -35,6 +35,12 @@ button:disabled{opacity:.45}pre{white-space:pre-wrap;overflow-wrap:anywhere;back
 <pre id="workResult">No work started in this session.</pre>
 </section>
 <section class="panel">
+<strong>Public Pool relay fleet</strong>
+<p class="notice">Shows active authenticated Stratum relay sessions for provisioned devices, including the scheduled 14-minute upstream rotation.</p>
+<button id="poolStatus" class="secondary">Refresh Pool relay status</button>
+<pre id="poolResult">No pool relay status requested.</pre>
+</section>
+<section class="panel">
 <strong>Revoke device</strong>
 <label for="revokeId">Device ID</label><input id="revokeId" autocomplete="off" placeholder="Device ID to revoke">
 <button id="revoke" class="danger">Revoke credential</button>
