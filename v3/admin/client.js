@@ -58,3 +58,10 @@ $("stop").addEventListener("click",async()=>{
  catch(error){show("workResult",{ok:false,error:error.message});}
  finally{button.disabled=false;}
 });
+
+$("poolStatus").addEventListener("click",async()=>{
+ const button=$("poolStatus");button.disabled=true;
+ try{show("poolResult",await request("/api/v3/admin/pool/status",{method:"GET"}));}
+ catch(error){show("poolResult",{ok:false,error:error.message});}
+ finally{button.disabled=false;}
+});
