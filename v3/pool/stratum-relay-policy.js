@@ -105,3 +105,45 @@ export function parseV3PoolWebSocketCredentials(header) {
   if (!match) throw new StratumProtocolError("V3 pool WebSocket credential format is invalid");
   return Object.freeze({ deviceId: match[1], token: match[2], acceptedProtocol: "mini-miner-v3" });
 }
+export class PoolRelayFrameLimiter {
+  constructor({ maxFramesPerMinute = 120, maxPendingFrames = 64, windowMs = 60000 } = {}) {
+    if (!Number.isSafeInteger(maxFramesPerMinute) || maxFramesPerMinute < 1 ||
+        !Number.isSafeInteger(maxPendingFrames) || maxPendingFrames < 1 ||
+        !Number.isSafeInteger(windowMs) || windowMs < 1000) {
+      throw new RangeError("Invalid pool relay frame limiter configuration");
+    }
+    this.maxFramesPerMinute = maxFramesPerMinute;
+    this.maxPendingFrames = maxPendingFrames;
+    this.windowMs = windowMs;
+    this.windowStartedAt = 0;
+    this.frameCount = 0;
+    this.pendingFrames = 0;
+  }
+
+  beginFrame(lineCount = 1, now = Date.now()) {
+    if (!Number.isSafeInteger(lineCount) || lineCount < 1 || !Number.isFinite(now)) return false;
+    if (now < this.windowStartedAt || now - this.windowStartedAt >= this.windowMs) {
+      this.windowStartedAt = now;
+      this.frameCount = 0;
+    }
+    if (this.pendingFrames >= this.maxPendingFrames ||
+        this.frameCount + lineCount > this.maxFramesPerMinute) return false;
+    this.frameCount += lineCount;
+    this.pendingFrames++;
+    return true;
+  }
+
+  finishFrame() {
+    if (this.pendingFrames > 0) this.pendingFrames--;
+  }
+
+  snapshot() {
+    return Object.freeze({
+      frameCount: this.frameCount,
+      pendingFrames: this.pendingFrames,
+      maxFramesPerMinute: this.maxFramesPerMinute,
+      maxPendingFrames: this.maxPendingFrames
+    });
+  }
+}
+
