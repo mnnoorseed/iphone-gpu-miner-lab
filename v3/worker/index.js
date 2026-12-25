@@ -235,7 +235,7 @@ async function poolRelayStatus(request, env) {
   if (!await secretMatches(request, env.V3_ADMIN_TOKEN)) return fail("Unauthorized", 401);
   if (!env.POOL_RELAY) return fail("The V3 pool relay Durable Object binding is unavailable", 503);
   const rows = await env.DB.prepare(
-    "SELECT device_id, owner_id FROM v3_devices WHERE status = 'active' ORDER BY created_at LIMIT 100"
+    "SELECT device_id, owner_id, created_at, last_seen_at FROM v3_devices WHERE status = 'active' ORDER BY created_at LIMIT 100"
   ).all();
   const devices = Array.isArray(rows.results) ? rows.results : [];
   const statuses = await Promise.all(devices.map(async device => {
@@ -250,12 +250,12 @@ async function poolRelayStatus(request, env) {
       });
       const payload = await response.json();
       if (!response.ok || payload?.ok !== true) {
-        return { deviceId: device.device_id, ownerId: device.owner_id, active: false, error: payload?.error || "Status unavailable" };
+        return { deviceId: device.device_id, ownerId: device.owner_id, approved: true, createdAt: device.created_at, lastSeenAt: device.last_seen_at, active: false, error: payload?.error || "Status unavailable" };
       }
-      return { deviceId: device.device_id, ownerId: device.owner_id, ...payload };
+      return { deviceId: device.device_id, ownerId: device.owner_id, approved: true, createdAt: device.created_at, lastSeenAt: device.last_seen_at, ...payload };
     } catch (error) {
       return {
-        deviceId: device.device_id, ownerId: device.owner_id, active: false,
+        deviceId: device.device_id, ownerId: device.owner_id, approved: true, createdAt: device.created_at, lastSeenAt: device.last_seen_at, active: false,
         error: error instanceof Error ? error.message : "Pool relay status unavailable"
       };
     }
