@@ -25,6 +25,57 @@ export class V3PoolRelaySession {
     this.openGeneration = 0;
   }
 
+  async recordPoolSharePending(deviceId) {
+    if (!this.env.DB) throw new Error("V3 D1 database binding is unavailable");
+    const now = Date.now();
+    await this.env.DB.prepare(`
+      INSERT INTO v3_pool_device_stats
+        (device_id, accepted_shares, rejected_shares, unknown_shares, pending_shares, last_share_at, last_share_status, updated_at)
+      VALUES (?, 0, 0, 0, 1, ?, 'pending', ?)
+      ON CONFLICT(device_id) DO UPDATE SET
+        pending_shares = pending_shares + 1,
+        last_share_at = excluded.last_share_at,
+        last_share_status = 'pending',
+        updated_at = excluded.updated_at
+    `).bind(deviceId, now, now).run();
+  }
+
+  async recordPoolShareOutcome(deviceId, status) {
+    if (!this.env.DB) throw new Error("V3 D1 database binding is unavailable");
+    if (!["accepted", "rejected", "unknown"].includes(status)) throw new TypeError("Invalid pool share outcome");
+    const now = Date.now();
+    const accepted = status === "accepted" ? 1 : 0;
+    const rejected = status === "rejected" ? 1 : 0;
+    const unknown = status === "unknown" ? 1 : 0;
+    await this.env.DB.prepare(`
+      INSERT INTO v3_pool_device_stats
+        (device_id, accepted_shares, rejected_shares, unknown_shares, pending_shares, last_share_at, last_share_status, updated_at)
+      VALUES (?, ?, ?, ?, 0, ?, ?, ?)
+      ON CONFLICT(device_id) DO UPDATE SET
+        accepted_shares = accepted_shares + excluded.accepted_shares,
+        rejected_shares = rejected_shares + excluded.rejected_shares,
+        unknown_shares = unknown_shares + excluded.unknown_shares,
+        pending_shares = CASE WHEN pending_shares > 0 THEN pending_shares - 1 ELSE 0 END,
+        last_share_at = excluded.last_share_at,
+        last_share_status = excluded.last_share_status,
+        updated_at = excluded.updated_at
+    `).bind(deviceId, accepted, rejected, unknown, now, status, now).run();
+  }
+
+  async markPendingPoolSharesUnknown(deviceId) {
+    if (!this.env.DB) return;
+    const now = Date.now();
+    await this.env.DB.prepare(`
+      UPDATE v3_pool_device_stats
+      SET unknown_shares = unknown_shares + pending_shares,
+          pending_shares = 0,
+          last_share_at = ?,
+          last_share_status = 'unknown',
+          updated_at = ?
+      WHERE device_id = ? AND pending_shares > 0
+    `).bind(now, now, deviceId).run();
+  }
+
   async fetch(request) {
     if (typeof request.url === "string" && request.url.endsWith("/status") && request.method === "GET") {
       if (request.headers.get("x-v3-internal-admin") !== "owner-console") return fail("Unauthorized", 401);
