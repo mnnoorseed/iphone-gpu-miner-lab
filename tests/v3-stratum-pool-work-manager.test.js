@@ -114,3 +114,16 @@ test("a difficulty announced after a job applies only to the next job", async ()
   const work = await pool.buildWork(1);
   assert.equal(work.shareDifficulty, 1);
 });
+
+test("resubscription clears prior session difficulty so it cannot leak into new jobs", async () => {
+  const pool = manager();
+  assert.equal(pool.snapshot().shareDifficulty, 1);
+  pool.acceptSubscribe([[], "ccdd", 4]);
+  assert.equal(pool.snapshot().shareDifficulty, null);
+  pool.acceptNotification("mining.notify", jobParams("new-session-job", true));
+  await assert.rejects(pool.buildWork(0), /difficulty has not been set for this job/);
+  pool.acceptNotification("mining.set_difficulty", [4]);
+  pool.acceptNotification("mining.notify", jobParams("new-session-job-2", true));
+  const work = await pool.buildWork(0);
+  assert.equal(work.shareDifficulty, 4);
+});
