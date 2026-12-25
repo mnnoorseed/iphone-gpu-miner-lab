@@ -54,7 +54,8 @@ export function createV3PoolWebSocketClient({
     const previousTimeout = client.requestTimeoutMs;
     client.requestTimeoutMs = submitTimeoutMs;
     let pending;
-    try { pending = submit(...args); }
+    try { pending = Promise.resolve(submit(...args)); }
+    catch (error) { pending = Promise.reject(error); }
     finally { client.requestTimeoutMs = previousTimeout; }
     return pending.catch(error => {
       const rejection = explicitStratumRejection(error);
