@@ -159,7 +159,9 @@ function renderPool(payload) {
   $("metricAccepted").textContent = number(payload.acceptedShares);
   $("metricPending").textContent = number(payload.pendingShares);
   $("fleetCount").textContent = (payload.deviceCount ?? devices.length) + " / 100";
-  renderDeviceList(devices);
+  // Device inventory is sourced only from the authenticated D1 inventory endpoint.
+  // Pool/relay status may contain worker telemetry without canonical device IDs;
+  // never let this concurrent refresh overwrite the authoritative device cards.
   show("poolResult", payload);
 }
 async function withButton(id, task) {
