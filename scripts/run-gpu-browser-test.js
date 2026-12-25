@@ -163,8 +163,22 @@ try {
   assert.equal(poolSocket.protocols[0], "mini-miner-v3");
   assert.match(poolSocket.protocols[1], /^mini-miner-v3-auth\.123e4567-e89b-12d3-a456-426614174000\.[a-f0-9]{64}$/);
   await devicePage.click("#pool-start");
-  await devicePage.waitForFunction(() => Number(document.getElementById("pool-accepted")?.textContent || 0) > 0,
-    null, { timeout: 30000 });
+  try {
+    await devicePage.waitForFunction(() => Number(document.getElementById("pool-accepted")?.textContent || 0) > 0,
+      null, { timeout: 30000 });
+  } catch (error) {
+    const diagnostic = await devicePage.evaluate(() => ({
+      poolState: document.getElementById("pool-state")?.textContent,
+      difficulty: document.getElementById("pool-difficulty")?.textContent,
+      accepted: document.getElementById("pool-accepted")?.textContent,
+      otherShares: document.getElementById("pool-other-shares")?.textContent,
+      log: document.getElementById("log")?.textContent,
+      submitted: window.__poolSubmits?.length,
+      startDisabled: document.getElementById("pool-start")?.disabled,
+      stopDisabled: document.getElementById("pool-stop")?.disabled
+    }));
+    throw new Error("V3 pool GPU share diagnostic: " + JSON.stringify(diagnostic) + "; " + error.message);
+  }
   const submittedPoolShares = await devicePage.evaluate(() => window.__poolSubmits.length);
   assert.ok(submittedPoolShares > 0, "V3 pool GPU loop did not submit a CPU-verified share");
   await devicePage.click("#pool-stop");
