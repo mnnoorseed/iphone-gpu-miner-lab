@@ -152,3 +152,16 @@ test("new job generations never reuse an identical 76-byte header prefix", async
   assert.deepEqual(workEvents.map(event => event.extranonce2), ["00000000", "00000001"]);
   assert.equal(fixture.session.snapshot().usedHeaderPrefixes, 2);
 });
+
+test("relay loss stops mining and allows a clean resubscribe on the same session object", async () => {
+  const fixture = makeFixture();
+  await fixture.session.connect();
+  fixture.session.running = true;
+  fixture.session.handleTransportState("disconnected");
+  assert.equal(fixture.session.connected, false);
+  assert.equal(fixture.session.running, false);
+  await fixture.session.connect();
+  assert.equal(fixture.session.connected, true);
+  assert.equal(fixture.calls.filter(call => call === "subscribe").length, 2);
+  assert.equal(fixture.session.snapshot().usedHeaderPrefixes, 0);
+});
