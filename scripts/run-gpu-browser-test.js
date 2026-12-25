@@ -150,6 +150,8 @@ try {
   assert.deepEqual(deviceErrors, [], "V3 device client raised browser runtime errors");
   console.log("V3 Safari device client mock-Worker end-to-end test: PASS (GPU benchmark → adaptive lease → GPU hit → CPU verification → candidate submit)");
 
+  await devicePage.waitForFunction(() => document.getElementById("stop")?.disabled === true,
+    null, { timeout: 15000 });
   await devicePage.locator("#device").fill("123e4567-e89b-12d3-a456-426614174000");
   await devicePage.locator("#credential").fill("a".repeat(64));
   await devicePage.click("#pool-connect");
