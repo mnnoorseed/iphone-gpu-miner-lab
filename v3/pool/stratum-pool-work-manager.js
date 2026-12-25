@@ -25,6 +25,18 @@ export class StratumPoolWorkManager {
     this.lastCleanJobAt = null;
   }
 
+  beginSession() {
+    this.extranonce1 = null;
+    this.extranonce2Size = null;
+    this.extranonceGeneration++;
+    this.generation++;
+    this.shareDifficulty = null;
+    this.shareTargetHex = null;
+    this.jobs.clear();
+    this.job = null;
+    return this.snapshot();
+  }
+
   acceptSubscribe(result) {
     if (!Array.isArray(result) || result.length < 3 || !Array.isArray(result[0])) {
       throw new StratumProtocolError("Invalid mining.subscribe result");
@@ -33,8 +45,6 @@ export class StratumPoolWorkManager {
     this.extranonce1 = extra.extranonce1;
     this.extranonce2Size = extra.extranonce2Size;
     this.extranonceGeneration++;
-    this.shareDifficulty = null;
-    this.shareTargetHex = null;
     this.jobs.clear();
     this.job = null;
     return this.snapshot();
