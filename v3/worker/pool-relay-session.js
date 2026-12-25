@@ -1,6 +1,6 @@
 // Per-device Durable Object for a long-lived Public Pool Stratum TCP/TLS session.
 // Cloudflare keeps active outbound sockets alive for at most 15 minutes; rotate at 14 minutes.
-import { rewritePoolRelayRequest, splitStratumFrames } from "../pool/stratum-relay-policy.js";
+import { rewritePoolRelayRequest, splitStratumFrames, PoolRelayFrameLimiter } from "../pool/stratum-relay-policy.js";
 
 const ROTATE_AFTER_MS = 14 * 60 * 1000;
 const MAX_FRAME_CHARS = 65536;
@@ -91,6 +91,7 @@ export class V3PoolRelaySession {
       encoder: new TextEncoder(),
       decoder: new TextDecoder(),
       writeQueue: Promise.resolve(),
+      rateLimiter: new PoolRelayFrameLimiter(),
       startedAt: Date.now(),
       rotateAt: Date.now() + ROTATE_AFTER_MS,
       closed: false
@@ -98,15 +99,23 @@ export class V3PoolRelaySession {
     this.session = session;
 
     server.addEventListener("message", event => {
+      if (typeof event.data !== "string" || event.data.length > MAX_FRAME_CHARS) {
+        void this.closeSession(session, 1008, "Only bounded text Stratum requests are accepted");
+        return;
+      }
+      const lines = event.data.split(String.fromCharCode(10))
+        .map(line => line.endsWith(String.fromCharCode(13)) ? line.slice(0, -1) : line)
+        .filter(line => line.trim());
+      if (!lines.length) {
+        void this.closeSession(session, 1008, "Empty Stratum request");
+        return;
+      }
+      if (!session.rateLimiter.beginFrame(lines.length)) {
+        void this.closeSession(session, 1008, "Stratum relay message rate exceeded");
+        return;
+      }
       session.writeQueue = session.writeQueue.then(async () => {
         if (session.closed) return;
-        if (typeof event.data !== "string" || event.data.length > MAX_FRAME_CHARS) {
-          throw new Error("Only bounded text Stratum requests are accepted");
-        }
-        const lines = event.data.split(String.fromCharCode(10))
-          .map(line => line.endsWith(String.fromCharCode(13)) ? line.slice(0, -1) : line)
-          .filter(line => line.trim());
-        if (!lines.length) throw new Error("Empty Stratum request");
         for (const line of lines) {
           await session.writer.write(session.encoder.encode(rewritePoolRelayRequest(line, workerName)));
         }
@@ -116,7 +125,7 @@ export class V3PoolRelaySession {
           error: error instanceof Error ? error.message : String(error)
         }));
         void this.closeSession(session, 1008, "Invalid Stratum request");
-      });
+      }).finally(() => session.rateLimiter.finishFrame());
     });
     server.addEventListener("close", () => { void this.closeSession(session, 1000, "Device disconnected"); });
     server.addEventListener("error", () => { void this.closeSession(session, 1011, "Pool relay transport error"); });
