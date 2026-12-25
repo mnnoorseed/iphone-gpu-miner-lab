@@ -97,6 +97,40 @@ try {
     }
     await route.fulfill({ status: 200, headers, body: JSON.stringify(payload) });
   });
+  await devicePage.addInitScript(() => {
+    window.__poolWsConnections = [];
+    class MockPoolWebSocket extends EventTarget {
+      static CONNECTING = 0; static OPEN = 1; static CLOSING = 2; static CLOSED = 3;
+      constructor(url, protocols) {
+        super(); this.url = url; this.protocols = protocols; this.readyState = MockPoolWebSocket.CONNECTING;
+        window.__poolWsConnections.push({ url, protocols });
+        queueMicrotask(() => { this.readyState = MockPoolWebSocket.OPEN; this.dispatchEvent(new Event("open")); });
+      }
+      send(raw) {
+        const request = JSON.parse(raw);
+        const sendMessage = payload => this.dispatchEvent(new MessageEvent("message", { data: JSON.stringify(payload) }));
+        if (request.method === "mining.subscribe") {
+          // Exercise a difficulty notification arriving before the subscribe response.
+          sendMessage({ method: "mining.set_difficulty", params: [1] });
+          sendMessage({ id: request.id, result: [[], "aabb", 4], error: null });
+          sendMessage({ method: "mining.notify", params: [
+            "browser-pool-job", "00".repeat(32), "01000000", "02", [],
+            "20000000", "207fffff", "65a0bc00", true
+          ] });
+        } else if (request.method === "mining.authorize") {
+          sendMessage({ id: request.id, result: true, error: null });
+        } else if (request.method === "mining.submit") {
+          sendMessage({ id: request.id, result: true, error: null });
+        }
+      }
+      close() {
+        if (this.readyState === MockPoolWebSocket.CLOSED) return;
+        this.readyState = MockPoolWebSocket.CLOSED;
+        this.dispatchEvent(new Event("close"));
+      }
+    }
+    Object.defineProperty(window, "WebSocket", { configurable: true, writable: true, value: MockPoolWebSocket });
+  });
   await devicePage.goto("http://127.0.0.1:" + address.port + "/v3/device/index.html");
   await devicePage.locator("#api").fill("https://mock-v3.invalid");
   await devicePage.locator("#device").fill("browser-device");
@@ -114,6 +148,21 @@ try {
   assert.ok(deviceApiCalls.every(call => call.device === "browser-device"), "Device ID header missing from an authenticated API request");
   assert.deepEqual(deviceErrors, [], "V3 device client raised browser runtime errors");
   console.log("V3 Safari device client mock-Worker end-to-end test: PASS (GPU benchmark → adaptive lease → GPU hit → CPU verification → candidate submit)");
+
+  await devicePage.locator("#device").fill("123e4567-e89b-12d3-a456-426614174000");
+  await devicePage.locator("#credential").fill("a".repeat(64));
+  await devicePage.click("#pool-connect");
+  await devicePage.waitForFunction(() => document.getElementById("pool-state")?.textContent === "Authorized", null, { timeout: 15000 });
+  assert.equal(await devicePage.locator("#pool-difficulty").textContent(), "1",
+    "V3 pool client did not apply the early Stratum difficulty notification");
+  assert.ok((await devicePage.locator("#log").textContent()).includes("Pool job browser-pool-job received"),
+    "V3 pool client did not process the Stratum job notification");
+  const poolSocket = await devicePage.evaluate(() => window.__poolWsConnections[0]);
+  assert.match(poolSocket.url, /^wss:\/\/mock-v3\.invalid\/api\/v3\/device\/pool\/socket$/);
+  assert.equal(poolSocket.protocols[0], "mini-miner-v3");
+  assert.match(poolSocket.protocols[1], /^mini-miner-v3-auth\.123e4567-e89b-12d3-a456-426614174000\.[a-f0-9]{64}$/);
+  assert.deepEqual(deviceErrors, [], "V3 Public Pool device mode raised browser runtime errors");
+  console.log("V3 Public Pool Safari client mock-Stratum integration: PASS (authenticated WSS → subscribe → early difficulty → job → authorize)");
   await devicePage.close(); // Release the device client's WebGL context.
 
   const labPage = await browser.newPage();
