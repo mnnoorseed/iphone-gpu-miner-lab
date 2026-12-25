@@ -249,14 +249,48 @@ async function startPoolMining(){
   log("Stop Deep Core block-template mining before starting Public Pool mode; both engines share one WebGL GPU.");
   return;
  }
+ state.poolMiningRequested=true;
+ state.poolReconnectAttempts=0;
  $("pool-start").disabled=true;
- try{await state.poolSession.start();}
- catch(error){log("Pool mining stopped: "+error.message);}
+ state.poolMiningPromise=state.poolSession.start();
+ try{await state.poolMiningPromise;}
+ catch(error){
+  log("Pool mining stopped: "+error.message);
+  if(state.poolMiningRequested)schedulePoolReconnect(error.message);
+ }
+}
+function schedulePoolReconnect(reason){
+ if(!state.poolMiningRequested||!state.poolSession||state.poolReconnectTimer)return;
+ const delay=Math.min(30000,1000*Math.pow(2,Math.min(state.poolReconnectAttempts,5)));
+ state.poolReconnectAttempts++;
+ log("Pool relay interrupted ("+reason+"); reconnecting in "+Math.ceil(delay/1000)+"s.");
+ state.poolReconnectTimer=setTimeout(async()=>{
+  state.poolReconnectTimer=null;
+  try{
+   if(state.poolMiningPromise)await state.poolMiningPromise.catch(()=>{});
+   if(!state.poolMiningRequested)return;
+   await state.poolSession.connect();
+   if(!state.poolMiningRequested)return;
+   state.poolConnected=true;
+   $("pool-state").textContent="Authorized";
+   state.poolReconnectAttempts=0;
+   state.poolMiningPromise=state.poolSession.start();
+   await state.poolMiningPromise;
+   if(state.poolMiningRequested&&!state.poolConnected)schedulePoolReconnect("mining loop ended after relay interruption");
+  }catch(error){
+   state.poolConnected=false;
+   $("pool-state").textContent="Reconnecting";
+   log("Pool reconnect failed: "+error.message);
+   schedulePoolReconnect(error.message);
+  }
+ },delay);
 }
 function stopPoolMining(){
+ state.poolMiningRequested=false;
+ if(state.poolReconnectTimer){clearTimeout(state.poolReconnectTimer);state.poolReconnectTimer=null;}
  state.poolSession?.stop();
  $("pool-stop").disabled=true;
- log("Public Pool stop requested; current GPU batch will finish.");
+ log("Public Pool stop requested; current GPU batch will finish. Automatic reconnect is disabled.");
 }
 
 async function mine(){
