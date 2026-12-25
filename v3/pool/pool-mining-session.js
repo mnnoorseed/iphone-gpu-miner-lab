@@ -82,6 +82,15 @@ export class PoolMiningSession {
     this.emit("connected", { workerName: this.workerName });
   }
 
+  handleTransportState(status) {
+    if (status === "disconnected" || status === "error" || status === "protocol-error") {
+      const wasRunning = this.running;
+      this.connected = false;
+      this.stop();
+      this.emit("transport-lost", { status, wasRunning });
+    }
+  }
+
   stop() {
     this.running = false;
   }
