@@ -58,7 +58,7 @@ assert.match(config.d1_databases[0].database_id, /^[0-9a-f-]{36}$/i);
 assert.equal(config.d1_databases[0].migrations_dir, "migrations");
 assert.equal(config.vars?.V3_ALLOWED_ORIGIN, "https://mini-miner-v3-ui.pages.dev", "Worker CORS origin must match the isolated V3 Pages UI");
 assert.deepEqual(config.durable_objects.bindings.map(binding => binding.class_name), ["DurableNonceCoordinatorV2", "V3TemplateServiceV2", "V3PoolRelaySessionV2"]);
-assert.deepEqual(config.migrations[0].new_sqlite_classes, ["DurableNonceCoordinator", "V3TemplateService", "V3PoolRelaySession"]);
+assert.deepEqual(config.migrations[0].new_sqlite_classes, ["DurableNonceCoordinatorV2", "V3TemplateServiceV2", "V3PoolRelaySessionV2"]);
 assert.equal(config.vars?.POOL_HOST, "public-pool.io");
 assert.equal(config.vars?.POOL_PORT, "14333");
 assert.equal(config.vars?.POOL_TLS, "true");
