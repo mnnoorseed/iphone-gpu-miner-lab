@@ -73,16 +73,22 @@ export class PoolMiningSession {
       this.pendingNotifications.push(message);
       return;
     }
-    this.applyNotification(message);
+    if (!this.applyNotification(message)) {
+      this.connected = false;
+      this.client.close?.();
+      this.stop();
+    }
   }
 
   applyNotification(message) {
     try {
       const result = this.workManager.acceptNotification(message.method, message.params);
       this.emit(result.type, result);
+      return true;
     } catch (error) {
       this.emit("protocol-error", { message: error instanceof Error ? error.message : String(error) });
       this.stop();
+      return false;
     }
   }
 
@@ -96,7 +102,12 @@ export class PoolMiningSession {
     this.workManager.acceptSubscribe(subscription);
     this.subscriptionReady = true;
     const pending = this.pendingNotifications.splice(0);
-    for (const message of pending) this.applyNotification(message);
+    for (const message of pending) {
+      if (!this.applyNotification(message)) {
+        this.client.close?.();
+        throw new Error("Public Pool sent an invalid notification during subscription");
+      }
+    }
     const authorized = await this.client.authorize(this.workerName, "x");
     if (authorized !== true) {
       this.client.close?.();
@@ -125,6 +136,8 @@ export class PoolMiningSession {
   disconnect() {
     this.stop();
     this.connected = false;
+    this.subscriptionReady = false;
+    this.pendingNotifications.length = 0;
     this.client.close?.();
     this.emit("disconnected");
   }
