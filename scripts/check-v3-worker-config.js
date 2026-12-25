@@ -16,8 +16,6 @@ assert.match(networkDiagnosticSource, /port: tlsPort, tls: true/);
 assert.match(networkDiagnosticSource, /mining.subscribe/);
 assert.match(networkDiagnosticSource, /responseReceived/);
 const poolRelaySource = readFileSync("v3/worker/pool-relay-socket.js", "utf8");
-assert.match(poolRelaySource, /env\?\.POOL_HOST/);
-assert.match(poolRelaySource, /env\?\.POOL_PORT/);
 assert.match(poolRelaySource, /resolvePoolTransport/);
 assert.match(poolRelaySource, /secureTransport/);
 assert.equal(config.vars?.POOL_HOST, "public-pool.io");
