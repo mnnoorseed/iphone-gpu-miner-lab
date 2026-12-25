@@ -33,7 +33,8 @@ export class PoolShareSubmitter {
     }
     // JSON tuple encoding avoids delimiter collisions in opaque pool job IDs.
     return JSON.stringify([share.jobGeneration, share.jobId, share.extranonce2.toLowerCase(),
-      share.ntime.toLowerCase(), share.nonce.toLowerCase()]);
+      share.ntime.toLowerCase(), share.nonce.toLowerCase(),
+      share.versionBits == null ? null : share.versionBits.toLowerCase()]);
   }
 
   async submit(share) {
