@@ -46,7 +46,7 @@ Set these secrets on the V3 Worker (never put them in source control or `vars`):
 
 The Public Pool PPLNS mode does not require Bitcoin Core RPC configuration.
 
-Non-secret Worker variable:
+Worker configuration bindings:
 - `V3_PAYOUT_ADDRESS`: a V3-specific valid Bitcoin mainnet payout address. It is required for central-payout Public Pool mode and Bitcoin Core coinbase construction. It is configured on the isolated V3 Worker as a `secret_text` binding; its value is intentionally not committed to this repository.
 - `V3_ALLOWED_ORIGIN`: exact browser origin allowed by CORS. The current isolated UI origin is `https://mini-miner-v3-ui.pages.dev`.
 
