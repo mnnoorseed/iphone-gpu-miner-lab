@@ -1,5 +1,4 @@
 // Per-device Durable Object for a long-lived Public Pool Stratum TCP/TLS session.
-// Cloudflare keeps active outbound sockets alive for at most 15 minutes; rotate at 14 minutes.
 import { rewritePoolRelayRequest, splitStratumFrames, PoolRelayFrameLimiter } from "../pool/stratum-relay-policy.js";
 
 const ROTATE_AFTER_MS = 14 * 60 * 1000;
@@ -89,9 +88,7 @@ export class V3PoolRelaySession {
       let session = this.session;
       if (session?.closePromise) await session.closePromise;
       session = this.session;
-      if (session?.persistenceTasks?.size) {
-        await Promise.allSettled([...session.persistenceTasks]);
-      }
+      if (session?.persistenceTasks?.size) await Promise.allSettled([...session.persistenceTasks]);
       session = this.session;
       if (session?.closePromise) await session.closePromise;
       session = this.session;
@@ -99,52 +96,45 @@ export class V3PoolRelaySession {
         try { await this.markPendingPoolSharesUnknown(deviceId); } catch {}
       }
       return json({
-        ok: true,
-        active: !!session && !session.closed,
-        deviceId: session?.deviceId ?? null,
-        workerName: session?.workerName ?? null,
-        startedAt: session?.startedAt ?? null,
-        rotateAt: session?.rotateAt ?? null,
+        ok: true, active: !!session && !session.closed,
+        deviceId: session?.deviceId ?? null, workerName: session?.workerName ?? null,
+        startedAt: session?.startedAt ?? null, rotateAt: session?.rotateAt ?? null,
         inFlightSubmissions: session?.pendingSubmissions?.size ?? 0
       });
     }
     if (request.method !== "GET") return fail("Pool relay requires GET", 405);
-    if (request.headers.get("upgrade")?.toLowerCase() !== "websocket") {
-      return fail("WebSocket upgrade required", 426);
-    }
+    if (request.headers.get("upgrade")?.toLowerCase() !== "websocket") return fail("WebSocket upgrade required", 426);
     const deviceId = request.headers.get("x-v3-device-id") || "";
     const workerName = request.headers.get("x-v3-pool-worker") || "";
     if (!/^[0-9a-f-]{36}$/i.test(deviceId) || !workerName || workerName.length > 128 ||
-        !workerName.endsWith("." + deviceId)) {
-      return fail("Internal pool relay identity is invalid", 401);
-    }
+        !workerName.endsWith("." + deviceId)) return fail("Internal pool relay identity is invalid", 401);
     const generation = ++this.openGeneration;
     if (this.session) await this.closeSession(this.session, 1012, "Replaced by a newer device session");
     return this.openSession(request, deviceId, workerName, generation);
   }
 
   async openSession(request, deviceId, workerName, generation = this.openGeneration) {
-    const { connectPublicPoolTls } = await import("./pool-relay-socket.js");
-    const upstream = connectPublicPoolTls(this.env);
+    const { connectPublicPool } = await import("./pool-relay-socket.js");
+    let upstream;
     let openTimer;
     try {
+      upstream = connectPublicPool(this.env);
       await Promise.race([
         upstream.opened,
         new Promise((_, reject) => {
-          openTimer = setTimeout(() => reject(new Error("Public Pool TLS connection timed out")), 30000);
+          openTimer = setTimeout(() => reject(new Error("Public Pool connection timed out")), 30000);
         })
       ]);
-    }
-    catch (error) {
-      try { upstream.close(); } catch {}
+    } catch (error) {
+      try { upstream?.close(); } catch {}
       const { resolvePublicPoolDns } = await import("./pool-network-diagnostic.js");
       const dns = await resolvePublicPoolDns(String(this.env?.POOL_HOST || "public-pool.io"));
       console.error(JSON.stringify({
-        message: "V3 Public Pool TLS connection failed", deviceId,
-        error: error instanceof Error ? error.message : String(error),
-        dns
+        message: "V3 Public Pool upstream connection failed", deviceId,
+        transport: this.env?.POOL_TLS === "true" ? "TLS" : "TCP",
+        error: error instanceof Error ? error.message : String(error), dns
       }));
-      return fail("Could not establish a secure connection to Public Pool", 502);
+      return fail("Could not establish the configured connection to Public Pool", 502);
     } finally {
       if (openTimer) clearTimeout(openTimer);
     }
@@ -169,17 +159,11 @@ export class V3PoolRelaySession {
     }
     const session = {
       deviceId, workerName, server, upstream,
-      pendingSubmissions: new Map(),
-      persistenceTasks: new Set(),
-      reader: upstream.readable.getReader(),
-      writer: upstream.writable.getWriter(),
-      encoder: new TextEncoder(),
-      decoder: new TextDecoder(),
-      writeQueue: Promise.resolve(),
-      rateLimiter: new PoolRelayFrameLimiter(),
-      startedAt: Date.now(),
-      rotateAt: Date.now() + ROTATE_AFTER_MS,
-      closed: false
+      pendingSubmissions: new Map(), persistenceTasks: new Set(),
+      reader: upstream.readable.getReader(), writer: upstream.writable.getWriter(),
+      encoder: new TextEncoder(), decoder: new TextDecoder(),
+      writeQueue: Promise.resolve(), rateLimiter: new PoolRelayFrameLimiter(),
+      startedAt: Date.now(), rotateAt: Date.now() + ROTATE_AFTER_MS, closed: false
     };
     this.session = session;
 
@@ -210,10 +194,8 @@ export class V3PoolRelaySession {
             }
             const pending = { jobId: message.params[1], submittedAt: Date.now(), statsRecorded: false };
             session.pendingSubmissions.set(message.id, pending);
-            try {
-              await this.recordPoolSharePending(deviceId);
-              pending.statsRecorded = true;
-            } catch (error) {
+            try { await this.recordPoolSharePending(deviceId); pending.statsRecorded = true; }
+            catch (error) {
               console.error(JSON.stringify({ message: "Could not persist pending pool share", deviceId,
                 error: error instanceof Error ? error.message : String(error) }));
             }
@@ -222,35 +204,25 @@ export class V3PoolRelaySession {
           await session.writer.write(session.encoder.encode(forwarded));
         }
       }).catch(error => {
-        console.error(JSON.stringify({
-          message: "V3 pool relay rejected a device frame", deviceId,
-          error: error instanceof Error ? error.message : String(error)
-        }));
+        console.error(JSON.stringify({ message: "V3 pool relay rejected a device frame", deviceId,
+          error: error instanceof Error ? error.message : String(error) }));
         void this.closeSession(session, 1008, "Invalid Stratum request");
       }).finally(() => session.rateLimiter.finishFrame());
     });
     server.addEventListener("close", () => { void this.closeSession(session, 1000, "Device disconnected"); });
     server.addEventListener("error", () => { void this.closeSession(session, 1011, "Pool relay transport error"); });
 
-    try {
-      await this.state.storage.setAlarm(Date.now() + ROTATE_AFTER_MS);
-    } catch (error) {
+    try { await this.state.storage.setAlarm(Date.now() + ROTATE_AFTER_MS); }
+    catch {
       await this.closeSession(session, 1011, "Could not schedule pool session rotation");
       return fail("Could not schedule secure pool session rotation", 503);
     }
-
-    // The active WebSocket and pending socket read keep this Durable Object alive.
-    // Do not use waitUntil for the normal lifetime of the relay connection.
     void this.pumpUpstream(session);
     if (generation !== this.openGeneration || session.closed) {
       await this.closeSession(session, 1012, "Pool relay connection was superseded");
       return fail("Pool relay connection was superseded by a newer session", 409);
     }
-    return new Response(null, {
-      status: 101,
-      webSocket: client,
-      headers: { "Sec-WebSocket-Protocol": "mini-miner-v3" }
-    });
+    return new Response(null, { status: 101, webSocket: client, headers: { "Sec-WebSocket-Protocol": "mini-miner-v3" } });
   }
 
   async pumpUpstream(session) {
@@ -267,9 +239,9 @@ export class V3PoolRelaySession {
           let response;
           try { response = JSON.parse(frame); } catch {}
           if (response && Number.isSafeInteger(response.id) && session.pendingSubmissions.has(response.id)) {
-            const pending = session.pendingSubmissions.get(response.id);
+            const pendingShare = session.pendingSubmissions.get(response.id);
             session.pendingSubmissions.delete(response.id);
-            if (pending.statsRecorded) {
+            if (pendingShare.statsRecorded) {
               const status = response.error ? "rejected" :
                 response.result === true ? "accepted" :
                 response.result === false ? "rejected" : "unknown";
@@ -290,10 +262,8 @@ export class V3PoolRelaySession {
       if (!session.closed && pending.trim()) session.server.send(pending);
       await this.closeSession(session, 1000, "Public Pool disconnected");
     } catch (error) {
-      console.error(JSON.stringify({
-        message: "V3 pool relay upstream stream failed", deviceId: session.deviceId,
-        error: error instanceof Error ? error.message : String(error)
-      }));
+      console.error(JSON.stringify({ message: "V3 pool relay upstream stream failed", deviceId: session.deviceId,
+        error: error instanceof Error ? error.message : String(error) }));
       await this.closeSession(session, 1011, "Pool upstream stream failed");
     } finally {
       try { session.reader.releaseLock(); } catch {}
@@ -309,9 +279,7 @@ export class V3PoolRelaySession {
       try { session.server.close(code, reason.slice(0, 120)); } catch {}
       try { session.upstream.close(); } catch {}
       try { await session.writeQueue; } catch {}
-      if (session.persistenceTasks?.size) {
-        await Promise.allSettled([...session.persistenceTasks]);
-      }
+      if (session.persistenceTasks?.size) await Promise.allSettled([...session.persistenceTasks]);
       try { await this.markPendingPoolSharesUnknown(session.deviceId); }
       catch (error) {
         console.error(JSON.stringify({ message: "Could not mark pending pool shares unknown",
@@ -331,7 +299,6 @@ export class V3PoolRelaySession {
     this.openGeneration++;
     const session = this.session;
     if (!session) return;
-    // A previous alarm can race with a replacement session's newly scheduled alarm.
     if (Date.now() + 1000 < session.rotateAt) {
       await this.state.storage.setAlarm(session.rotateAt);
       return;
