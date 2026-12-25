@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 const config = JSON.parse(readFileSync("v3/worker/wrangler.jsonc", "utf8"));
 const schema = readFileSync("v3/worker/schema.sql", "utf8");
 const migration = readFileSync("v3/worker/migrations/0001_v3_core.sql", "utf8");
+const poolStatsMigration = readFileSync("v3/worker/migrations/0002_v3_pool_share_stats.sql", "utf8");
 
 assert.equal(config.name, "mini-miner-v3-worker");
 assert.equal(config.main, "index.js");
@@ -46,7 +47,8 @@ assert.equal(config.d1_databases[0].migrations_dir, "migrations");
 assert.deepEqual(config.durable_objects.bindings.map(binding => binding.class_name), ["DurableNonceCoordinator", "V3TemplateService", "V3PoolRelaySession"]);
 assert.deepEqual(config.migrations[0].new_sqlite_classes, ["DurableNonceCoordinator", "V3TemplateService"]);
 assert.deepEqual(config.migrations[1].new_sqlite_classes, ["V3PoolRelaySession"]);
-assert.equal(schema, migration, "Readable V3 schema and first D1 migration must remain identical");
+assert.equal(schema, migration.trimEnd() + "\n\n" + poolStatsMigration, "Readable V3 schema must equal the ordered D1 migrations");
+assert.match(poolStatsMigration, /CREATE TABLE IF NOT EXISTS v3_pool_device_stats/);
 assert.equal(config.d1_databases[0].database_id, "00000000-0000-0000-0000-000000000000",
   "Replace the non-deployable placeholder before provisioning or deployment");
 for (const forbidden of ["V3_ADMIN_TOKEN", "COORDINATOR_TOKEN", "BITCOIN_RPC_USERNAME", "BITCOIN_RPC_PASSWORD", "BITCOIN_RPC_URL"]) {
