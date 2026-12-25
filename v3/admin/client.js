@@ -60,17 +60,24 @@ function renderPool(payload) {
   const list = $("deviceList");
   list.replaceChildren();
   if (!devices.length) {
-    list.append(node("div", "empty", "No active devices are registered yet. Provision a device to begin building your fleet."));
+    list.append(node("div", "empty", "No approved devices yet. Use Add a device to approve the first miner."));
   } else {
     for (const device of devices) {
       const card = node("article", "device-card");
       const top = node("div", "device-top");
-      const identity = node("div", "device-id", device.deviceId || "Unknown device");
-      const status = node("span", "status-pill " + (device.active ? "" : "off"), device.active ? "Relay active" : "Offline");
-      top.append(identity, status);
+      const identityWrap = node("div", "device-identity");
+      identityWrap.append(node("div", "device-meta", "DEVICE ID"));
+      identityWrap.append(node("div", "device-id", device.deviceId || "Unknown device"));
+      const approved = node("span", "status-pill", "Approved");
+      const relay = node("span", "status-pill " + (device.active ? "" : "off"), device.active ? "Relay connected" : "Relay offline");
+      const states = node("div", "device-states");
+      states.append(approved, relay);
+      top.append(identityWrap, states);
       const stats = device.shareStats || {};
       const meta = node("div", "device-meta",
         "Owner: " + (device.ownerId || "—") +
+        " · Approved: " + date(device.createdAt) +
+        " · Last seen: " + date(device.lastSeenAt) +
         " · Accepted " + number(stats.accepted) +
         " · Rejected " + number(stats.rejected) +
         " · Pending " + number(stats.pending) +
@@ -78,6 +85,12 @@ function renderPool(payload) {
         "\\nLast share: " + date(stats.lastShareAt) +
         (device.error ? "\\nRelay note: " + device.error : ""));
       const actions = node("div", "inline-actions");
+      const copyButton = node("button", "btn secondary small", "Copy Device ID");
+      copyButton.type = "button";
+      copyButton.addEventListener("click", async () => {
+        try { await navigator.clipboard.writeText(device.deviceId || ""); copyButton.textContent = "Copied"; }
+        catch { copyButton.textContent = "Copy unavailable"; }
+      });
       const revokeButton = node("button", "btn danger small", "Revoke");
       revokeButton.type = "button";
       revokeButton.addEventListener("click", () => {
@@ -85,7 +98,7 @@ function renderPool(payload) {
         $("revokeId").scrollIntoView({ behavior: "smooth", block: "center" });
         $("revokeId").focus();
       });
-      actions.append(revokeButton);
+      actions.append(copyButton, revokeButton);
       card.append(top, meta, actions);
       list.append(card);
     }
