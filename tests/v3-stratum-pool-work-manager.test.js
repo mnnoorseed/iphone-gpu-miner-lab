@@ -88,3 +88,18 @@ test("retained Stratum job history is bounded and evicted jobs cannot be rebuilt
   assert.equal((await pool.buildWork(0, "job-b")).jobId, "job-b");
   assert.equal((await pool.buildWork(0, "job-c")).jobId, "job-c");
 });
+
+test("difficulty changes apply to newly announced jobs without mutating retained jobs", async () => {
+  const pool = manager();
+  const original = await pool.buildWork(0, "job-1");
+  pool.acceptNotification("mining.set_difficulty", [2]);
+  const retained = await pool.buildWork(1, "job-1");
+  assert.equal(retained.shareDifficulty, 1);
+  assert.equal(retained.shareTargetHex, original.shareTargetHex);
+  pool.acceptNotification("mining.notify", jobParams("job-2", false));
+  const next = await pool.buildWork(2, "job-2");
+  assert.equal(next.shareDifficulty, 2);
+  assert.notEqual(next.shareTargetHex, original.shareTargetHex);
+  const oldAgain = await pool.buildWork(3, "job-1");
+  assert.equal(oldAgain.shareTargetHex, original.shareTargetHex);
+});
