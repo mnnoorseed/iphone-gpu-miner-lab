@@ -14,6 +14,7 @@ This Worker is isolated from the V1 and V2 deployments. It is not deployed by th
 - Admin-triggered Bitcoin Core work creation. The node must report `chain=main` and must not be in initial block download.
 - Server-side reconstruction and independent verification of a submitted nonce candidate, durable fleet-epoch invalidation before `submitblock`, and node-side final consensus validation.
 - Strict request-body size bounds, exact configured browser-origin checks, per-device endpoint rate limits (work 120/min, profile 30/min, lease and completion 60/min, candidate submission 10/min), structured error logging, and Workers Logs/Traces configuration.
+- Authenticated WebSocket-to-TCP/TLS Stratum relay at `/api/v3/device/pool/socket`. Device credentials are carried in negotiated WebSocket subprotocols (not URL query strings); the relay validates mainnet payout configuration, pins the upstream to `public-pool.io:14333` with TLS, fixes the pool worker name to `<central-payout-address>.<device-id>`, and permits only subscribe/authorize/submit/difficulty/extranonce-subscribe methods. Authorize and submit usernames are overwritten server-side; per-device relay connection attempts are rate-limited to 4/min.
 - Template start, stop, and alarm lifecycle operations share a Durable Object serialization gate so a delayed template response cannot reactivate work after an administrator stops the watcher.
 
 ## Files
@@ -68,6 +69,14 @@ Do not reuse the V2 D1 database, V2 Worker secrets, V2 coordinator token, or V2 
 9. In parallel, the durable template watcher long-polls Bitcoin Core, detects changed transaction/block templates, invalidates stale nonce epochs, and publishes fresh work. Check its state from the owner console; stopping it also invalidates the active work epoch.
 10. When a device finishes its full lease without finding a candidate, it reports completion with `POST /api/v3/device/lease/complete` and the work ID, generation, and lease ID. Abandoned leases expire after five minutes. The template watcher does not roll an exhausted nonce range while any lease remains active.
 11. Submit a candidate with `POST /api/v3/device/candidate` and body `{"workId":"<64-hex>","generation":1,"leaseId":"<lease-id>","nonce":123}`. The Worker first confirms the lease is still active in the coordinator, then reconstructs and independently verifies the complete block before it can call `submitblock`.
+
+## Public Pool relay
+
+The V3 Worker exposes an authenticated WSS endpoint at `/api/v3/device/pool/socket`. The browser client helper is `v3/pool/v3-pool-ws-client.js`; it sends the device ID and 256-bit credential as WebSocket subprotocols, never as URL parameters. The server returns only the public `mini-miner-v3` subprotocol after authenticating the credential against V3 D1.
+
+The relay connects only to `public-pool.io:14333` using Cloudflare Workers outbound TCP with TLS enabled. It does not accept a device-supplied host, port, TLS setting, payout address, or worker name. The pool username is derived on the server as `<V3_PAYOUT_ADDRESS>.<device-id>`; both `mining.authorize` and `mining.submit` are rewritten to that identity. Each device is limited to four relay connection attempts per minute. Requests are bounded and restricted to the required Stratum V1 methods.
+
+The transport relay, authentication policy, framing, and browser wrapper have automated tests. This does **not** yet prove live Public Pool connectivity: the V3 Worker is not deployed, no V3 secrets/D1/payout configuration exists, and the pool work manager/share submitter are not yet connected to the GPU dispatch loop or reconciled against pool-side accepted shares. A live TLS/Stratum handshake and accepted-share test remain release gates.
 
 ## Important limits / next work
 
