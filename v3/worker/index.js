@@ -17,11 +17,6 @@ class DurableNonceCoordinatorV2 extends DurableNonceCoordinator {}
 class V3TemplateServiceV2 extends V3TemplateService {}
 class V3PoolRelaySessionV2 extends V3PoolRelaySession {}
 
-// Keep the Stratum socket relay on a classic Durable Object namespace, matching
-// the proven V1 socket runtime. This is an isolated namespace; the SQLite V2
-// namespace remains intact and is not migrated or deleted.
-class V3PoolRelaySessionLegacy extends V3PoolRelaySession {}
-
 
 const MAX_NONCE_SPACE = 0x100000000;
 // A client-reported benchmark is not trusted as proof of throughput. Bound each lease server-side.
@@ -621,7 +616,7 @@ async function handle(request, env, ctx) {
   return fail("Not found", 404);
 }
 
-export { DurableNonceCoordinator, V3TemplateService, V3PoolRelaySession, DurableNonceCoordinatorV2, V3TemplateServiceV2, V3PoolRelaySessionV2, V3PoolRelaySessionLegacy };
+export { DurableNonceCoordinator, V3TemplateService, V3PoolRelaySession, DurableNonceCoordinatorV2, V3TemplateServiceV2, V3PoolRelaySessionV2 };
 export default {
   async fetch(request, env, ctx) {
     let allowedHeaders = {};
