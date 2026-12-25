@@ -91,7 +91,7 @@ export function parseV3PoolWebSocketCredentials(header) {
     throw new StratumProtocolError("V3 pool WebSocket authentication protocols are missing");
   }
   const protocols = header.split(",").map(value => value.trim()).filter(Boolean);
-  if (!protocols.includes("mini-miner-v3")) {
+  if (protocols.length !== 2 || !protocols.includes("mini-miner-v3")) {
     throw new StratumProtocolError("V3 pool WebSocket protocol negotiation is invalid");
   }
   const credentials = protocols.filter(value => value.startsWith("mini-miner-v3-auth."));
