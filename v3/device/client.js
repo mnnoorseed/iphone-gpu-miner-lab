@@ -196,7 +196,6 @@ async function connectPool(){
   credentials();saveCredentials();
   const gpu=await probeGpu();
   $("engine").textContent="WebGL2 · "+gpu.renderer;
-  if(state.poolSession)state.poolSession.disconnect();
   const endpoint=state.api.replace(/^https:/i,"wss:")+"/api/v3/device/pool/socket";
   const workerName="v3-"+state.deviceId.slice(0,8);
   let session=null;
