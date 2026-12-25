@@ -154,6 +154,7 @@ export class V3PoolRelaySession {
     const session = {
       deviceId, workerName, server, upstream,
       pendingSubmissions: new Map(),
+      persistenceTasks: new Set(),
       reader: upstream.readable.getReader(),
       writer: upstream.writable.getWriter(),
       encoder: new TextEncoder(),
@@ -261,7 +262,9 @@ export class V3PoolRelaySession {
                   deviceId: session.deviceId, status,
                   error: error instanceof Error ? error.message : String(error) }));
               });
-              this.state.waitUntil?.(persist);
+              const tracked = persist.finally(() => session.persistenceTasks.delete(tracked));
+              session.persistenceTasks.add(tracked);
+              this.state.waitUntil?.(tracked);
             }
           }
           session.server.send(frame);
@@ -290,6 +293,9 @@ export class V3PoolRelaySession {
       try { session.server.close(code, reason.slice(0, 120)); } catch {}
       try { session.upstream.close(); } catch {}
       try { await session.writeQueue; } catch {}
+      if (session.persistenceTasks?.size) {
+        await Promise.allSettled([...session.persistenceTasks]);
+      }
       try { await this.markPendingPoolSharesUnknown(session.deviceId); }
       catch (error) {
         console.error(JSON.stringify({ message: "Could not mark pending pool shares unknown",
