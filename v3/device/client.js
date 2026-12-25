@@ -5,7 +5,7 @@ import { PoolMiningSession } from "../pool/pool-mining-session.js";
 
 const $ = id => document.getElementById(id);
 const MAX_NONCE_SPACE = 0x100000000;
-const state = { connected:false, running:false, api:"", deviceId:"", credential:"", maxTexture:0, maxBatchSize:0, renderer:"", currentWork:null, benchmarkHps:null, poolSession:null, poolConnected:false };
+const state = { connected:false, running:false, api:"", deviceId:"", credential:"", maxTexture:0, maxBatchSize:0, renderer:"", currentWork:null, benchmarkHps:null, poolSession:null, poolConnected:false, poolAutoReconnect:false, poolEverConnected:false, poolWasMining:false, poolReconnectTimer:null, poolReconnectAttempts:0 };
 const memoryBudget = () => Number($("memory").value);
 const hexToBytes = value => Uint8Array.from(value.match(/../g) || [], pair => Number.parseInt(pair,16));
 const bytesToHex = value => Array.from(value,byte=>byte.toString(16).padStart(2,"0")).join("");
@@ -120,9 +120,15 @@ async function connect(){
 function onPoolEvent(event){
  if(event.type==="connected"){
   state.poolConnected=true;
+  state.poolEverConnected=true;
+  state.poolReconnectAttempts=0;
   $("pool-state").textContent="Authorized";
   $("pool-start").disabled=false;
   log("Public Pool connection authorized through the V3 TLS relay.");
+  if(state.poolWasMining){
+   state.poolWasMining=false;
+   setTimeout(()=>startPoolMining(),0);
+  }
  }else if(event.type==="difficulty"){
   $("pool-difficulty").textContent=String(event.difficulty);
   log("Pool share difficulty set to "+event.difficulty+".");
@@ -156,8 +162,36 @@ function onPoolEvent(event){
   log("Public Pool mining stopped.");
  }
 }
+function schedulePoolReconnect(){
+ if(state.poolReconnectTimer||!state.poolAutoReconnect||!state.poolEverConnected||document.hidden)return;
+ if(state.poolReconnectAttempts>=8){
+  state.poolAutoReconnect=false;
+  $("pool-state").textContent="Reconnect stopped";
+  log("Pool relay reconnect limit reached. Reconnect manually.");
+  return;
+ }
+ const delay=Math.min(30000,1000*(2**state.poolReconnectAttempts));
+ state.poolReconnectAttempts++;
+ state.poolReconnectTimer=setTimeout(async()=>{
+  state.poolReconnectTimer=null;
+  if(!state.poolAutoReconnect||document.hidden||!state.poolSession)return;
+  $("pool-state").textContent="Reconnecting";
+  try{await state.poolSession.connect();}
+  catch(error){
+   log("Pool relay reconnect failed: "+error.message);
+   schedulePoolReconnect();
+  }
+ },delay);
+}
 async function connectPool(){
  $("pool-connect").disabled=true;
+ state.poolAutoReconnect=false;
+ if(state.poolReconnectTimer){clearTimeout(state.poolReconnectTimer);state.poolReconnectTimer=null;}
+ if(state.poolSession)state.poolSession.disconnect();
+ state.poolAutoReconnect=true;
+ state.poolEverConnected=false;
+ state.poolWasMining=false;
+ state.poolReconnectAttempts=0;
  try{
   credentials();saveCredentials();
   const gpu=await probeGpu();
@@ -174,12 +208,14 @@ async function connectPool(){
     if(status==="connecting")$("pool-state").textContent="Connecting";
     if(status==="connected")$("pool-state").textContent="TLS connected";
     if(status==="disconnected"||status==="error"||status==="protocol-error"){
+     state.poolWasMining=state.poolWasMining||!!session?.running;
+     session?.handleTransportState(status);
      state.poolConnected=false;
      $("pool-state").textContent="Disconnected";
      $("pool-start").disabled=true;
      $("pool-stop").disabled=true;
-     session?.stop();
      if(status==="disconnected")log("Public Pool relay disconnected.");
+     schedulePoolReconnect();
     }
    }
   });
@@ -200,6 +236,7 @@ async function connectPool(){
   $("pool-difficulty").textContent="—";
   await session.connect();
  }catch(error){
+  state.poolAutoReconnect=false;
   state.poolConnected=false;
   $("pool-state").textContent="Connection failed";
   $("pool-start").disabled=true;
@@ -346,7 +383,12 @@ $("pool-stop").addEventListener("click",stopPoolMining);
 document.addEventListener("visibilitychange",()=>{
  if(document.hidden){
   if(state.running)stop();
+  state.poolAutoReconnect=false;
+  if(state.poolReconnectTimer){clearTimeout(state.poolReconnectTimer);state.poolReconnectTimer=null;}
   if(state.poolSession?.running)stopPoolMining();
+  if(state.poolSession)state.poolSession.disconnect();
+  state.poolConnected=false;
+  $("pool-state").textContent="Paused while backgrounded";
  }
 });
 try{
