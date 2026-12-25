@@ -172,17 +172,32 @@ export class V3PoolRelaySession {
   }
 
   async closeSession(session, code = 1000, reason = "Pool session closed") {
-    if (!session || session.closed) return;
+    if (!session) return;
+    if (session.closePromise) return session.closePromise;
     session.closed = true;
-    try { session.server.close(code, reason.slice(0, 120)); } catch {}
-    try { session.upstream.close(); } catch {}
-    if (this.session === session) this.session = null;
-    try { await this.state.storage.deleteAlarm(); } catch {}
+    session.closePromise = (async () => {
+      try { session.server.close(code, reason.slice(0, 120)); } catch {}
+      try { session.upstream.close(); } catch {}
+      if (this.session === session) {
+        try { await this.state.storage.deleteAlarm(); } catch {}
+        if (this.session === session) this.session = null;
+      }
+    })();
+    return session.closePromise;
   }
 
   async alarm() {
     this.openGeneration++;
-    if (this.session) await this.closeSession(this.session, 1012, "Scheduled 14-minute pool relay rotation");
-    await this.state.storage.deleteAlarm();
+    const session = this.session;
+    if (!session) {
+      await this.state.storage.deleteAlarm();
+      return;
+    }
+    // A previous alarm can race with a replacement session's newly scheduled alarm.
+    if (Date.now() + 1000 < session.rotateAt) {
+      await this.state.storage.setAlarm(session.rotateAt);
+      return;
+    }
+    await this.closeSession(session, 1012, "Scheduled 14-minute pool relay rotation");
   }
 }
