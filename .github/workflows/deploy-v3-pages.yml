@@ -1,0 +1,51 @@
+name: Deploy Mini Miner V3 Pages UI
+
+on:
+  push:
+    branches:
+      - v3/deep-core-validation
+    paths:
+      - "v3/admin/**"
+      - "v3/device/**"
+      - "v3/index.html"
+      - "v3/index.js"
+      - "gpu-sha256d-midstate-engine-v3.js"
+      - "v3/deep-core/**"
+      - ".github/workflows/deploy-v3-pages.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mini-miner-v3-pages
+  cancel-in-progress: false
+
+jobs:
+  deploy-v3-pages:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out isolated V3 branch
+        uses: actions/checkout@v4
+        with:
+          ref: v3/deep-core-validation
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Validate V3 browser clients
+        run: |
+          node --check v3/admin/client.js
+          node --check v3/device/client.js
+
+      - name: Deploy isolated V3 Pages site
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          test -n "$CLOUDFLARE_API_TOKEN"
+          test -n "$CLOUDFLARE_ACCOUNT_ID"
+          npx --yes wrangler@4 pages deploy . --project-name mini-miner-v3-ui --branch v3/deep-core-validation --commit-hash "$GITHUB_SHA" --commit-message "Update Mini Miner V3 Pages UI"
