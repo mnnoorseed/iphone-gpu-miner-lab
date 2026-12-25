@@ -226,7 +226,8 @@ async function connectPool(){
   });
   session=new PoolMiningSession({
    client,workManager:manager,workerName,
-   batchSize:Math.min(16384,state.maxBatchSize),
+   // 65,536 is the default ceiling; actual capacity remains bounded by probed texture and memory limits.
+   batchSize:Math.min(65536,state.maxBatchSize),
    engineFactory:({batchSize})=>{
     const dims=dimensionsForCount(batchSize);
     return new GpuSha256dEngine({
