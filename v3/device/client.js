@@ -209,6 +209,10 @@ async function connectPool(){
 }
 async function startPoolMining(){
  if(!state.poolSession||!state.poolConnected)return;
+ if(state.running){
+  log("Stop Deep Core block-template mining before starting Public Pool mode; both engines share one WebGL GPU.");
+  return;
+ }
  $("pool-start").disabled=true;
  try{await state.poolSession.start();}
  catch(error){log("Pool mining stopped: "+error.message);}
@@ -221,6 +225,10 @@ function stopPoolMining(){
 
 async function mine(){
  if(state.running)return;
+ if(state.poolSession?.running){
+  log("Stop Public Pool mining before starting Deep Core block-template mode; both engines share one WebGL GPU.");
+  return;
+ }
  state.running=true;$("start").disabled=true;$("stop").disabled=false;
  let totalHashes=0,startedAt=performance.now(),lastReport=startedAt;
  try{
