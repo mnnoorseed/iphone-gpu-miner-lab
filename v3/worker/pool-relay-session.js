@@ -77,6 +77,11 @@ export class V3PoolRelaySession {
   }
 
   async fetch(request) {
+    if (typeof request.url === "string" && request.url.endsWith("/diagnostic") && request.method === "GET") {
+      if (request.headers.get("x-v3-internal-admin") !== "network-diagnostic") return fail("Unauthorized", 401);
+      const { testPublicPoolSocket } = await import("./pool-network-diagnostic.js");
+      return json(await testPublicPoolSocket());
+    }
     if (typeof request.url === "string" && request.url.endsWith("/status") && request.method === "GET") {
       if (request.headers.get("x-v3-internal-admin") !== "owner-console") return fail("Unauthorized", 401);
       const deviceId = request.headers.get("x-v3-device-id") || "";
