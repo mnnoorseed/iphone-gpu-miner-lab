@@ -46,6 +46,9 @@ export class PoolMiningSession {
     this.usedHeaderPrefixes = new Set();
     this.onEvent = onEvent;
     this.connected = false;
+    this.subscriptionReady = false;
+    this.pendingNotifications = [];
+    this.maxPendingNotifications = 128;
     this.running = false;
     this.totalHashes = 0;
     this.acceptedShares = 0;
@@ -59,6 +62,21 @@ export class PoolMiningSession {
 
   handleNotification(message) {
     if (!message || message.type !== "notification") return;
+    if (!this.subscriptionReady) {
+      if (this.pendingNotifications.length >= this.maxPendingNotifications) {
+        this.pendingNotifications.length = 0;
+        this.emit("protocol-error", { message: "Pool sent too many notifications before subscription completed" });
+        this.client.close?.();
+        this.stop();
+        return;
+      }
+      this.pendingNotifications.push(message);
+      return;
+    }
+    this.applyNotification(message);
+  }
+
+  applyNotification(message) {
     try {
       const result = this.workManager.acceptNotification(message.method, message.params);
       this.emit(result.type, result);
@@ -70,9 +88,14 @@ export class PoolMiningSession {
 
   async connect() {
     if (this.connected) return;
+    this.subscriptionReady = false;
+    this.pendingNotifications.length = 0;
     await this.client.connect();
     const subscription = await this.client.subscribe();
     this.workManager.acceptSubscribe(subscription);
+    this.subscriptionReady = true;
+    const pending = this.pendingNotifications.splice(0);
+    for (const message of pending) this.applyNotification(message);
     const authorized = await this.client.authorize(this.workerName, "x");
     if (authorized !== true) {
       this.client.close?.();
@@ -86,6 +109,8 @@ export class PoolMiningSession {
     if (status === "disconnected" || status === "error" || status === "protocol-error") {
       const wasRunning = this.running;
       this.connected = false;
+      this.subscriptionReady = false;
+      this.pendingNotifications.length = 0;
       this.stop();
       this.client.close?.();
       this.emit("transport-lost", { status, wasRunning });
