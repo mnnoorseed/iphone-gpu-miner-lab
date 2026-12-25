@@ -55,6 +55,21 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#080e18;border-radius
 </section>
 
 <section class="panel">
+<strong>Public Pool · PPLNS</strong>
+<p class="muted">Optional Stratum V1 pool mode. Safari connects through the authenticated V3 TLS relay; the central payout address and pool worker identity are enforced by the server.</p>
+<div class="grid" style="margin-top:12px">
+ <div class="metric"><small>Pool connection</small><strong id="pool-state">Not connected</strong></div>
+ <div class="metric"><small>Share difficulty</small><strong id="pool-difficulty">—</strong></div>
+ <div class="metric"><small>Accepted shares</small><strong id="pool-accepted">0</strong></div>
+ <div class="metric"><small>Rejected / unknown</small><strong id="pool-other-shares">0 / 0</strong></div>
+</div>
+<button id="pool-connect" class="secondary">Connect to Public Pool</button>
+<button id="pool-start" disabled>Start Pool mining</button>
+<button id="pool-stop" class="danger" disabled>Stop Pool mining</button>
+<p class="notice">Pool mining uses the same GPU engine but a separate Stratum work loop. Pool-accepted shares are not the same as a confirmed Bitcoin block or settled payout.</p>
+</section>
+
+<section class="panel">
 <strong>Event log</strong>
 <pre id="log">Ready. Provision the device, enter its credentials and connect.</pre>
 </section>
