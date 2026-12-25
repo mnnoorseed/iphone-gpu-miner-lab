@@ -710,6 +710,27 @@ test("pool relay endpoint requires an authenticated device and WebSocket upgrade
   assert.match((await response.json()).error, /WebSocket upgrade required/);
 });
 
+test("owner can retrieve approved device IDs independently of relay status", async () => {
+  const { env } = makeEnv();
+  const deviceId = "123e4567-e89b-12d3-a456-426614174000";
+  const originalPrepare = env.DB.prepare.bind(env.DB);
+  env.DB.prepare = sql => {
+    if (sql.includes("SELECT device_id, owner_id, created_at, last_seen_at FROM v3_devices WHERE status = 'active'")) {
+      return { async all() { return { results: [
+        { device_id: deviceId, owner_id: "owner-1", created_at: 1700000000000, last_seen_at: 1700000100000 }
+      ] }; } };
+    }
+    return originalPrepare(sql);
+  };
+  const denied = await call(env, "/api/v3/admin/devices", { method: "GET" });
+  assert.equal(denied.status, 401);
+  const response = await call(env, "/api/v3/admin/devices", { method: "GET", token: ADMIN });
+  assert.equal(response.status, 200);
+  const payload = await response.json();
+  assert.equal(payload.deviceCount, 1);
+  assert.equal(payload.devices[0].deviceId, deviceId);
+  assert.equal(payload.devices[0].approved, true);
+});
 test("pool relay fleet status is protected by the V3 admin token", async () => {
   const { env } = makeEnv();
   const denied = await call(env, "/api/v3/admin/pool/status", { method: "GET" });
