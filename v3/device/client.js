@@ -153,10 +153,12 @@ function onPoolEvent(event){
  }else if(event.type==="extranonce-rollover"){
   log("Pool extranonce2 rolled to "+event.extranonce2+".");
  }else if(event.type==="mining-started"){
+  $("pool-connect").disabled=true;
   $("pool-start").disabled=true;
   $("pool-stop").disabled=false;
   log("Public Pool mining started in foreground.");
  }else if(event.type==="mining-stopped"){
+  $("pool-connect").disabled=false;
   $("pool-start").disabled=!state.poolConnected;
   $("pool-stop").disabled=true;
   log("Public Pool mining stopped.");
