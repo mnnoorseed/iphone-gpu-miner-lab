@@ -7,6 +7,12 @@ const migration = readFileSync("v3/worker/migrations/0001_v3_core.sql", "utf8");
 
 assert.equal(config.name, "mini-miner-v3-worker");
 assert.equal(config.main, "index.js");
+const workerSource = readFileSync("v3/worker/index.js", "utf8");
+assert.match(workerSource, /api\/v3\/device\/pool\/socket/);
+assert.match(workerSource, /hostname: "public-pool\\.io", port: 14333/);
+assert.match(workerSource, /secureTransport: "on"/);
+assert.match(workerSource, /rewritePoolRelayRequest/);
+assert.match(workerSource, /response.status === 101/);
 assert.equal(config.compatibility_date, "2026-12-24");
 assert.equal(config.d1_databases?.length, 1);
 assert.equal(config.d1_databases[0].binding, "DB");
