@@ -27,30 +27,25 @@
     "bindings": [
       {
         "name": "NONCE_COORDINATOR",
-        "class_name": "DurableNonceCoordinator"
+        "class_name": "DurableNonceCoordinatorV2"
       },
       {
         "name": "TEMPLATE_SERVICE",
-        "class_name": "V3TemplateService"
+        "class_name": "V3TemplateServiceV2"
       },
       {
         "name": "POOL_RELAY",
-        "class_name": "V3PoolRelaySession"
+        "class_name": "V3PoolRelaySessionV2"
       }
     ]
   },
   "migrations": [
     {
-      "tag": "v1",
-      "new_classes": [
-        "DurableNonceCoordinator",
-        "V3TemplateService"
-      ]
-    },
-    {
-      "tag": "v2",
+      "tag": "v3-sqlite",
       "new_sqlite_classes": [
-        "V3PoolRelaySession"
+        "DurableNonceCoordinatorV2",
+        "V3TemplateServiceV2",
+        "V3PoolRelaySessionV2"
       ]
     }
   ],
