@@ -11,7 +11,9 @@ export class PoolShareRejectedError extends Error {
 function explicitStratumRejection(error) {
   if (!(error instanceof Error)) return null;
   try {
-    const payload = JSON.parse(error.message);
+    const raw = error.message.startsWith("Stratum error: ")
+      ? error.message.slice("Stratum error: ".length) : error.message;
+    const payload = JSON.parse(raw);
     if (Array.isArray(payload) && typeof payload[0] === "number") {
       return new PoolShareRejectedError(payload[1] ? String(payload[1]) : "Pool rejected share");
     }
