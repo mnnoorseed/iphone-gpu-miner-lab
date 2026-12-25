@@ -134,3 +134,21 @@ test("same job ID with a new generation cannot authorize an old in-flight candid
   assert.equal(fixture.calls.filter(call => Array.isArray(call) && call[0] === "submit").length, 0);
   assert.ok(fixture.events.some(event => event.type === "stale-share-skipped"));
 });
+
+test("new job generations never reuse an identical 76-byte header prefix", async () => {
+  const fixture = makeFixture();
+  await fixture.session.connect();
+  const mining = fixture.session.start();
+  for (let i = 0; i < 50 && !fixture.events.some(event => event.type === "work-ready"); i++) {
+    await new Promise(resolve => setTimeout(resolve, 5));
+  }
+  fixture.session.handleNotification({ type: "notification", method: "mining.notify", params: ["job-2", false] });
+  for (let i = 0; i < 50 && !fixture.events.some(event => event.type === "work-ready" && event.jobId === "job-2"); i++) {
+    await new Promise(resolve => setTimeout(resolve, 5));
+  }
+  fixture.session.stop();
+  await mining;
+  const workEvents = fixture.events.filter(event => event.type === "work-ready");
+  assert.deepEqual(workEvents.map(event => event.extranonce2), ["00000000", "00000001"]);
+  assert.equal(fixture.session.snapshot().usedHeaderPrefixes, 2);
+});
