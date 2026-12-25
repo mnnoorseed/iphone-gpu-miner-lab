@@ -251,7 +251,12 @@ test("preserves prefix history and can mine again after transport reauthorizatio
 
 test("notifications arriving before subscribe response are applied after subscription", async () => {
   const fixture = makeFixture();
-  fixture.session.handleNotification({ type: "notification", method: "mining.set_difficulty", params: [2] });
+  const subscribe = fixture.session.client.subscribe.bind(fixture.session.client);
+  fixture.session.client.subscribe = async () => {
+    const result = await subscribe();
+    fixture.session.handleNotification({ type: "notification", method: "mining.set_difficulty", params: [2] });
+    return result;
+  };
   await fixture.session.connect();
   const subscribeIndex = fixture.calls.findIndex(call => Array.isArray(call) && call[0] === "accepted-subscribe");
   const difficultyIndex = fixture.calls.findIndex(call => Array.isArray(call) && call[0] === "notification");
