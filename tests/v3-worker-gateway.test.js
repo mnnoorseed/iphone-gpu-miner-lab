@@ -177,8 +177,9 @@ function makeEnv(overrides = {}) {
     DB, coordinatorCalls, templateServiceCalls
   };
 }
-async function call(env, path, { method = "GET", body, token, deviceId, origin = ORIGIN } = {}) {
+async function call(env, path, { method = "GET", body, token, deviceId, protocols, origin = ORIGIN } = {}) {
   const headers = { origin };
+  if (protocols) headers["sec-websocket-protocol"] = protocols;
   if (token) headers.authorization = "Bearer " + token;
   if (deviceId) headers["x-mini-miner-device"] = deviceId;
   if (body !== undefined) headers["content-type"] = "application/json";
@@ -680,7 +681,8 @@ test("pool relay endpoint requires an authenticated device and WebSocket upgrade
     method: "POST", token: ADMIN, body: { ownerId: "pool-relay-owner" }
   })).json();
   const response = await call(env, "/api/v3/device/pool/socket", {
-    method: "GET", token: created.credential, deviceId: created.device.deviceId
+    method: "GET",
+    protocols: "mini-miner-v3, mini-miner-v3-auth." + created.device.deviceId + "." + created.credential
   });
   assert.equal(response.status, 426);
   assert.match((await response.json()).error, /WebSocket upgrade required/);
