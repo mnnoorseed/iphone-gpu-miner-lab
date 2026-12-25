@@ -189,10 +189,7 @@ export class V3PoolRelaySession {
   async alarm() {
     this.openGeneration++;
     const session = this.session;
-    if (!session) {
-      await this.state.storage.deleteAlarm();
-      return;
-    }
+    if (!session) return;
     // A previous alarm can race with a replacement session's newly scheduled alarm.
     if (Date.now() + 1000 < session.rotateAt) {
       await this.state.storage.setAlarm(session.rotateAt);
