@@ -4,6 +4,62 @@ import { PoolShareSubmitter } from "./pool-share-submitter.js";
 const UINT32_SPACE = 0x100000000;
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 
+// Adjust GPU dispatches to a bounded wall-clock budget. Larger batches are useful only
+// while they keep Safari responsive and avoid sustained long GPU stalls.
+export class AdaptiveGpuBatchController {
+  constructor({ targetDispatchMs = 180, minBatchSize = 256, maxBatchSize = 0xffffffff,
+    emaAlpha = 0.25, slowFactor = 1.25, fastFactor = 0.65,
+    slowSamples = 2, fastSamples = 4 } = {}) {
+    if (!Number.isFinite(targetDispatchMs) || targetDispatchMs < 20 || targetDispatchMs > 2000) throw new RangeError("targetDispatchMs must be between 20 and 2000");
+    if (!Number.isSafeInteger(minBatchSize) || minBatchSize < 1 || !Number.isSafeInteger(maxBatchSize) || maxBatchSize < minBatchSize || maxBatchSize > UINT32_SPACE) throw new RangeError("Invalid adaptive batch bounds");
+    if (!Number.isFinite(emaAlpha) || emaAlpha <= 0 || emaAlpha > 1) throw new RangeError("emaAlpha must be in (0, 1]");
+    if (!Number.isSafeInteger(slowSamples) || slowSamples < 1 || !Number.isSafeInteger(fastSamples) || fastSamples < 1) throw new RangeError("Sample thresholds must be positive integers");
+    this.targetDispatchMs = targetDispatchMs;
+    this.minBatchSize = minBatchSize;
+    this.maxBatchSize = maxBatchSize;
+    this.emaAlpha = emaAlpha;
+    this.slowFactor = slowFactor;
+    this.fastFactor = fastFactor;
+    this.slowSamples = slowSamples;
+    this.fastSamples = fastSamples;
+    this.emaMs = null;
+    this.slowCount = 0;
+    this.fastCount = 0;
+  }
+  observe(elapsedMs, currentBatchSize) {
+    if (!Number.isFinite(elapsedMs) || elapsedMs <= 0) throw new RangeError("elapsedMs must be finite and positive");
+    if (!Number.isSafeInteger(currentBatchSize) || currentBatchSize < 1) throw new RangeError("currentBatchSize must be a positive safe integer");
+    this.emaMs = this.emaMs === null ? elapsedMs : this.emaAlpha * elapsedMs + (1 - this.emaAlpha) * this.emaMs;
+    let next = currentBatchSize, direction = "hold";
+    if (this.emaMs > this.targetDispatchMs * this.slowFactor) {
+      this.slowCount++; this.fastCount = 0;
+      if (this.slowCount >= this.slowSamples && currentBatchSize > this.minBatchSize) {
+        const ratio = Math.max(0.5, this.targetDispatchMs / this.emaMs * 0.85);
+        next = Math.max(this.minBatchSize, Math.floor(currentBatchSize * ratio));
+        direction = next < currentBatchSize ? "down" : "hold";
+        this.slowCount = 0;
+      }
+    } else if (this.emaMs < this.targetDispatchMs * this.fastFactor) {
+      this.fastCount++; this.slowCount = 0;
+      if (this.fastCount >= this.fastSamples && currentBatchSize < this.maxBatchSize) {
+        const ratio = Math.min(1.5, this.targetDispatchMs / this.emaMs * 0.9);
+        next = Math.min(this.maxBatchSize, Math.max(currentBatchSize + 1, Math.ceil(currentBatchSize * ratio)));
+        direction = next > currentBatchSize ? "up" : "hold";
+        this.fastCount = 0;
+      }
+    } else {
+      this.slowCount = 0; this.fastCount = 0;
+    }
+    return Object.freeze({ batchSize: next, changed: next !== currentBatchSize,
+      direction, dispatchMs: elapsedMs, emaDispatchMs: this.emaMs, targetDispatchMs: this.targetDispatchMs });
+  }
+  capAt(batchSize) {
+    if (!Number.isSafeInteger(batchSize) || batchSize < this.minBatchSize) throw new RangeError("Invalid adaptive batch cap");
+    this.maxBatchSize = Math.min(this.maxBatchSize, batchSize);
+    this.fastCount = 0;
+  }
+}
+
 function headerPrefixKey(prefix) {
   if (!(prefix instanceof Uint8Array) || prefix.length !== 76) {
     throw new TypeError("Pool work header prefix must be exactly 76 bytes");
@@ -18,7 +74,8 @@ function equalBytes(a, b) {
 
 export class PoolMiningSession {
   constructor({
-    client, workManager, workerName, engineFactory, batchSize = 4096,
+    client, workManager, workerName, engineFactory, batchSize = 4096, maxBatchSize = batchSize,
+    targetDispatchMs = 180, minBatchSize = 256, clock = () => performance.now(),
     maxShareRecords = 10000, maxHeaderPrefixes = 10000, onEvent = () => {}
   } = {}) {
     if (!client || typeof client.connect !== "function" || typeof client.subscribe !== "function" ||
@@ -30,14 +87,20 @@ export class PoolMiningSession {
       throw new TypeError("A Stratum pool work manager is required");
     }
     if (typeof engineFactory !== "function") throw new TypeError("A GPU engine factory is required");
-    if (!Number.isSafeInteger(batchSize) || batchSize < 1 || batchSize > UINT32_SPACE) {
-      throw new RangeError("batchSize must be within the uint32 nonce space");
+    if (!Number.isSafeInteger(batchSize) || batchSize < 1 || batchSize > UINT32_SPACE ||
+        !Number.isSafeInteger(maxBatchSize) || maxBatchSize < batchSize || maxBatchSize > UINT32_SPACE) {
+      throw new RangeError("GPU batch bounds must be within the uint32 nonce space");
     }
+    if (typeof clock !== "function") throw new TypeError("clock must be a function");
     this.client = client;
     this.workManager = workManager;
     this.workerName = workerName || "v3-device";
     this.engineFactory = engineFactory;
     this.batchSize = batchSize;
+    this.currentBatchSize = batchSize;
+    this.maxBatchSize = maxBatchSize;
+    this.clock = clock;
+    this.batchController = new AdaptiveGpuBatchController({ targetDispatchMs, minBatchSize: Math.min(minBatchSize, batchSize), maxBatchSize });
     if (!Number.isSafeInteger(maxHeaderPrefixes) || maxHeaderPrefixes < 1 || maxHeaderPrefixes > 100000) {
       throw new RangeError("maxHeaderPrefixes must be between 1 and 100000");
     }
@@ -198,7 +261,7 @@ export class PoolMiningSession {
         engine = null;
       }
     };
-    const prepareWork = async (nextWork, requestedBatchSize = this.batchSize) => {
+    const prepareWork = async (nextWork, requestedBatchSize = this.currentBatchSize) => {
       disposeEngine();
       engine = this.engineFactory({ work: nextWork, batchSize: requestedBatchSize });
       if (!engine || !Number.isSafeInteger(engine.count) || engine.count < 1 ||
@@ -209,6 +272,7 @@ export class PoolMiningSession {
       engine.setHeaderPrefix(nextWork.headerPrefix);
       engine.setTarget(nextWork.shareTargetHex);
       work = nextWork;
+      this.currentBatchSize = engine.count;
     };
 
     try {
@@ -264,9 +328,11 @@ export class PoolMiningSession {
           await prepareWork(nextWork, validCount);
           validCount = engine.count;
         }
+        const dispatchStarted = this.clock();
         engine.dispatch(nonce);
         engine.gl?.finish?.();
         engine.readbackHits();
+        const dispatchElapsedMs = Math.max(0.01, this.clock() - dispatchStarted);
         const hits = engine.getHits();
         this.totalHashes += validCount;
 
@@ -308,11 +374,30 @@ export class PoolMiningSession {
         }
 
         nonce += validCount;
+        const adaptation = this.batchController.observe(dispatchElapsedMs, engine.count);
+        if (adaptation.changed) {
+          const previousBatchSize = engine.count;
+          try {
+            // Rebuild only at a completed batch boundary. If the new allocation fails,
+            // restore the previous working size and stop scaling upward.
+            await prepareWork(work, adaptation.batchSize);
+            this.emit("batch-adjusted", { previousBatchSize, batchSize: engine.count,
+              direction: adaptation.direction, dispatchMs: dispatchElapsedMs,
+              emaDispatchMs: adaptation.emaDispatchMs, targetDispatchMs: adaptation.targetDispatchMs });
+          } catch (resizeError) {
+            this.batchController.capAt(previousBatchSize);
+            try { await prepareWork(work, previousBatchSize); }
+            catch (restoreError) { throw new Error("Adaptive GPU resize failed and the previous batch could not be restored: " + restoreError.message, { cause: resizeError }); }
+            this.emit("batch-adjust-failed", { attemptedBatchSize: adaptation.batchSize,
+              retainedBatchSize: engine.count, error: resizeError instanceof Error ? resizeError.message : String(resizeError) });
+          }
+        }
         this.emit("progress", {
           hashes: this.totalHashes,
           elapsedMs: Date.now() - startedAt,
           hashrate: this.totalHashes / Math.max(0.001, (Date.now() - startedAt) / 1000),
-          nonce, extranonce2Counter
+          nonce, extranonce2Counter, batchSize: engine.count,
+          dispatchMs: dispatchElapsedMs, dispatchEmaMs: adaptation.emaDispatchMs
         });
         await sleep(0);
       }
