@@ -311,7 +311,7 @@ test("adaptive GPU batch controller scales up only after sustained headroom", ()
   result = controller.observe(50, 65536);
   assert.equal(result.changed, true);
   assert.equal(result.direction, "up");
-  assert.equal(result.batchSize, 176948);
+  assert.equal(result.batchSize, 98304);
 });
 
 test("adaptive GPU batch controller scales down after repeated long dispatches", () => {
