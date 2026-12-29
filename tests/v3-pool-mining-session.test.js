@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { PoolMiningSession } from "../v3/pool/pool-mining-session.js";
+import { AdaptiveGpuBatchController, PoolMiningSession } from "../v3/pool/pool-mining-session.js";
 import { StratumPoolWorkManager } from "../v3/pool/stratum-pool-work-manager.js";
 
 function makeFixture({ holdVerify = false } = {}) {
@@ -295,4 +295,45 @@ test("retained-work fence accepts current pool work and rejects a clean-job repl
     "20000000", "207fffff", "65a0bc01", true
   ]);
   assert.equal(session.isWorkRetained(work), false);
+});
+
+
+test("adaptive GPU batch controller scales up only after sustained headroom", () => {
+  const controller = new AdaptiveGpuBatchController({
+    targetDispatchMs: 180, minBatchSize: 1024, maxBatchSize: 1000000,
+    emaAlpha: 1, fastSamples: 4
+  });
+  let result;
+  for (let i = 0; i < 3; i++) {
+    result = controller.observe(50, 65536);
+    assert.equal(result.changed, false);
+  }
+  result = controller.observe(50, 65536);
+  assert.equal(result.changed, true);
+  assert.equal(result.direction, "up");
+  assert.equal(result.batchSize, 176948);
+});
+
+test("adaptive GPU batch controller scales down after repeated long dispatches", () => {
+  const controller = new AdaptiveGpuBatchController({
+    targetDispatchMs: 180, minBatchSize: 1024, maxBatchSize: 1000000,
+    emaAlpha: 1, slowSamples: 2
+  });
+  assert.equal(controller.observe(300, 200000).changed, false);
+  const result = controller.observe(300, 200000);
+  assert.equal(result.changed, true);
+  assert.equal(result.direction, "down");
+  assert.equal(result.batchSize, 102000);
+});
+
+test("adaptive GPU batch controller respects hardware bounds and can be capped after allocation failure", () => {
+  const controller = new AdaptiveGpuBatchController({
+    targetDispatchMs: 180, minBatchSize: 512, maxBatchSize: 65536,
+    emaAlpha: 1, fastSamples: 1
+  });
+  assert.equal(controller.observe(20, 65536).changed, false);
+  controller.capAt(16384);
+  assert.equal(controller.observe(20, 8192).batchSize, 12288);
+  assert.throws(() => new AdaptiveGpuBatchController({ minBatchSize: 2048, maxBatchSize: 1024 }), /bounds/);
+  assert.throws(() => controller.observe(0, 8192), /elapsedMs/);
 });
