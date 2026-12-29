@@ -54,9 +54,14 @@ export class AdaptiveGpuBatchController {
       direction, dispatchMs: elapsedMs, emaDispatchMs: this.emaMs, targetDispatchMs: this.targetDispatchMs });
   }
   capAt(batchSize) {
-    if (!Number.isSafeInteger(batchSize) || batchSize < this.minBatchSize) throw new RangeError("Invalid adaptive batch cap");
+    if (!Number.isSafeInteger(batchSize) || batchSize < 1) throw new RangeError("Invalid adaptive batch cap");
+    // A real allocation result is authoritative. If the GPU can allocate less
+    // than the configured minimum, lower both bounds rather than retrying an
+    // impossible size on every later adaptation cycle.
+    this.minBatchSize = Math.min(this.minBatchSize, batchSize);
     this.maxBatchSize = Math.min(this.maxBatchSize, batchSize);
     this.fastCount = 0;
+    this.slowCount = 0;
   }
 }
 
@@ -273,6 +278,13 @@ export class PoolMiningSession {
       engine.setTarget(nextWork.shareTargetHex);
       work = nextWork;
       this.currentBatchSize = engine.count;
+      if (engine.count < requestedBatchSize) {
+        this.batchController.capAt(engine.count);
+        this.emit("batch-cap-detected", {
+          requestedBatchSize, allocatedBatchSize: engine.count,
+          reason: "GPU engine allocated fewer nonces than requested; adaptive ceiling reduced"
+        });
+      }
     };
 
     try {
