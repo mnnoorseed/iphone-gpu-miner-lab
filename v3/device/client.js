@@ -144,6 +144,11 @@ function onPoolEvent(event){
       (event.error?" · "+event.error:""));
  }else if(event.type==="progress"){
   $("hashrate").textContent=(event.hashrate/1e6).toFixed(2)+" MH/s";
+ }else if(event.type==="batch-adjusted"){
+  log("Adaptive GPU batch "+event.direction+" · "+event.previousBatchSize.toLocaleString()+" → "+event.batchSize.toLocaleString()+
+      " nonces · "+event.dispatchMs.toFixed(1)+" ms dispatch.");
+ }else if(event.type==="batch-adjust-failed"){
+  log("GPU batch resize unavailable; retaining "+event.retainedBatchSize.toLocaleString()+" nonces.");
  }else if(event.type==="protocol-error"){
   log("Pool protocol error: "+event.message);
  }else if(event.type==="gpu-false-positive"){
