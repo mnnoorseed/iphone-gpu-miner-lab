@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { AdaptiveGpuBatchController, PoolMiningSession } from "../v3/pool/pool-mining-session.js";
 import { StratumPoolWorkManager } from "../v3/pool/stratum-pool-work-manager.js";
 
-function makeFixture({ holdVerify = false } = {}) {
+function makeFixture({ holdVerify = false, allocationLimit = Number.MAX_SAFE_INTEGER } = {}) {
   const events = [];
   const calls = [];
   let releaseVerify, markVerifyStarted;
@@ -53,7 +53,7 @@ function makeFixture({ holdVerify = false } = {}) {
     engineInstances++;
     let start = 0;
     return {
-      count: batchSize,
+      count: Math.min(batchSize, allocationLimit),
       setHeaderPrefix() {},
       setTarget() {},
       dispatch(nonce) { start = nonce; },
@@ -336,4 +336,21 @@ test("adaptive GPU batch controller respects hardware bounds and can be capped a
   assert.equal(controller.observe(20, 8192).batchSize, 12288);
   assert.throws(() => new AdaptiveGpuBatchController({ minBatchSize: 2048, maxBatchSize: 1024 }), /bounds/);
   assert.throws(() => controller.observe(0, 8192), /elapsedMs/);
+});
+
+test("actual GPU allocation becomes the adaptive ceiling when the engine returns a smaller batch", async () => {
+  const fixture = makeFixture({ allocationLimit: 2 });
+  await fixture.session.connect();
+  const mining = fixture.session.start();
+  for (let i = 0; i < 50 && !fixture.events.some(event => event.type === "batch-cap-detected"); i++) {
+    await new Promise(resolve => setTimeout(resolve, 5));
+  }
+  fixture.session.stop();
+  await mining;
+  const capped = fixture.events.find(event => event.type === "batch-cap-detected");
+  assert.ok(capped);
+  assert.equal(capped.requestedBatchSize, 4);
+  assert.equal(capped.allocatedBatchSize, 2);
+  assert.equal(fixture.session.batchController.maxBatchSize, 2);
+  assert.equal(fixture.session.batchController.minBatchSize, 2);
 });
