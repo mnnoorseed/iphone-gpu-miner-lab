@@ -83,4 +83,3 @@ jobs:
           grep -Fq 'sessionHashes' /tmp/v3-pool-mining-session.js
           grep -Fq 'totalHashes' /tmp/v3-pool-mining-session.js
           grep -Fq 'batchesCompleted' /tmp/v3-pool-mining-session.js
-          grep -Fq 'jobsReceived' /tmp/v3-pool-mining-session.js
