@@ -300,6 +300,7 @@ final class MinerController: ObservableObject {
                                             nonceStart: nonceStart,
                                             nonceCount: count)
                     }.value
+                    guard isMining && !Task.isCancelled else { break }
                     guard workManager.currentGeneration == work.generation else { continue }
                     let dispatchSeconds = Double(DispatchTime.now().uptimeNanoseconds - batchStarted) / 1_000_000_000
 
