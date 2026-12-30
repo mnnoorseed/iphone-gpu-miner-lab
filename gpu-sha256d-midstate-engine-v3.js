@@ -38,8 +38,6 @@ void main(){
  out1=uvec4(digest[4],digest[5],digest[6],digest[7]);
  out2=uvec4(hit?1u:0u,nonce,0u,0u);
 }`;
-const ROLLING_FRAGMENT = FRAGMENT.replace("void compress(inout uint h[8],uint block[16]){\n uint w[64]; for(int i=0;i<16;i++)w[i]=block[i];\n for(int i=16;i<64;i++){uint s0=rr(w[i-15],7u)^rr(w[i-15],18u)^(w[i-15]>>3u);uint s1=rr(w[i-2],17u)^rr(w[i-2],19u)^(w[i-2]>>10u);w[i]=w[i-16]+s0+w[i-7]+s1;}\n uint a=h[0],b=h[1],c=h[2],d=h[3],e=h[4],f=h[5],g=h[6],z=h[7];\n for(int i=0;i<64;i++){uint s1=rr(e,6u)^rr(e,11u)^rr(e,25u);uint ch=(e&f)^((~e)&g);uint t1=z+s1+ch+K[i]+w[i];uint s0=rr(a,2u)^rr(a,13u)^rr(a,22u);uint maj=(a&b)^(a&c)^(b&c);uint t2=s0+maj;z=g;g=f;f=e;e=d+t1;d=c;c=b;b=a;a=t1+t2;}\n h[0]+=a;h[1]+=b;h[2]+=c;h[3]+=d;h[4]+=e;h[5]+=f;h[6]+=g;h[7]+=z;\n}", "void compress(inout uint h[8],uint block[16]){\n uint w[16];for(int i=0;i<16;i++)w[i]=block[i];\n uint a=h[0],b=h[1],c=h[2],d=h[3],e=h[4],f=h[5],g=h[6],z=h[7];\n for(int i=0;i<64;i++){\n  int j=i&15;\n  if(i>=16){\n   uint x=w[(j+1)&15],y=w[(j+9)&15],q=w[(j+14)&15];\n   uint s0=rr(x,7u)^rr(x,18u)^(x>>3u);\n   uint s1=rr(q,17u)^rr(q,19u)^(q>>10u);\n   w[j]=w[j]+s0+y+s1;\n  }\n  uint wt=w[j];\n  uint s1=rr(e,6u)^rr(e,11u)^rr(e,25u);uint ch=(e&f)^((~e)&g);uint t1=z+s1+ch+K[i]+wt;\n  uint s0=rr(a,2u)^rr(a,13u)^rr(a,22u);uint maj=(a&b)^(a&c)^(b&c);uint t2=s0+maj;\n  z=g;g=f;f=e;e=d+t1;d=c;c=b;b=a;a=t1+t2;\n }\n h[0]+=a;h[1]+=b;h[2]+=c;h[3]+=d;h[4]+=e;h[5]+=f;h[6]+=g;h[7]+=z;\n}");
-const ROLLING_COMPACT_FRAGMENT = ROLLING_FRAGMENT.replace('layout(location=0) out uvec4 out0; layout(location=1) out uvec4 out1; layout(location=2) out uvec4 out2;','layout(location=0) out uvec4 out2;').replace(' out0=uvec4(digest[0],digest[1],digest[2],digest[3]);\n out1=uvec4(digest[4],digest[5],digest[6],digest[7]);','');
 const COMPACT_FRAGMENT = FRAGMENT.replace('layout(location=0) out uvec4 out0; layout(location=1) out uvec4 out1; layout(location=2) out uvec4 out2;','layout(location=0) out uvec4 out2;').replace(' out0=uvec4(digest[0],digest[1],digest[2],digest[3]);\n out1=uvec4(digest[4],digest[5],digest[6],digest[7]);','');
 const VERTEX = `#version 300 es
 void main(){vec2 p=vec2(float((gl_VertexID<<1)&2),float(gl_VertexID&2));gl_Position=vec4(p*2.0-1.0,0.0,1.0);}`;
@@ -59,7 +57,7 @@ function targetToWords(targetHex) {
 function bytesToHex(bytes) { return Array.from(bytes,b=>b.toString(16).padStart(2,"0")).join(""); }
 
 export class GpuSha256dEngine {
-  constructor({width=64,height=64,canvas=null,memoryBudgetBytes=128*1024*1024,captureDigests=true,rollingSchedule=false}={}) { this.captureDigests=!!captureDigests; this.rollingSchedule=!!rollingSchedule;
+  constructor({width=64,height=64,canvas=null,memoryBudgetBytes=128*1024*1024,captureDigests=true}={}) { this.captureDigests=!!captureDigests;
     this.width=width;this.height=height;this.count=width*height;this.memoryBudgetBytes=memoryBudgetBytes;
     if(!Number.isInteger(width)||!Number.isInteger(height)||width<1||height<1||!Number.isSafeInteger(this.count)||this.count>0x100000000)throw new RangeError("Invalid GPU batch dimensions for uint32 nonce space");
     const bytesPerNonce=this.captureDigests?96:32;
@@ -80,7 +78,7 @@ export class GpuSha256dEngine {
     const maxTexture=gl.getParameter(gl.MAX_TEXTURE_SIZE);
     if(this.width>maxTexture||this.height>maxTexture)throw new Error("GPU batch dimensions exceed MAX_TEXTURE_SIZE ("+maxTexture+")");
     if(this.captureDigests&&(gl.getParameter(gl.MAX_DRAW_BUFFERS)<3||gl.getParameter(gl.MAX_COLOR_ATTACHMENTS)<3))throw new Error("GPU digest-capture mode requires three color draw buffers and attachments");
-    const vs=this.#compile(gl.VERTEX_SHADER,VERTEX),shader=this.rollingSchedule?(this.captureDigests?ROLLING_FRAGMENT:ROLLING_COMPACT_FRAGMENT):(this.captureDigests?FRAGMENT:COMPACT_FRAGMENT),fs=this.#compile(gl.FRAGMENT_SHADER,shader);
+    const vs=this.#compile(gl.VERTEX_SHADER,VERTEX),shader=this.captureDigests?FRAGMENT:COMPACT_FRAGMENT,fs=this.#compile(gl.FRAGMENT_SHADER,shader);
     this.program=gl.createProgram();gl.attachShader(this.program,vs);gl.attachShader(this.program,fs);gl.linkProgram(this.program);
     if(!gl.getProgramParameter(this.program,gl.LINK_STATUS))throw new Error(gl.getProgramInfoLog(this.program)||"Program link failed");
     gl.deleteShader(vs);gl.deleteShader(fs);
