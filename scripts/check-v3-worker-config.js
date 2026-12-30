@@ -9,7 +9,8 @@ const poolStatsMigration = readFileSync("v3/worker/migrations/0002_v3_pool_share
 assert.equal(config.name, "mini-miner-v3-worker");
 assert.equal(config.main, "index.js");
 const workerSource = readFileSync("v3/worker/index.js", "utf8");
-assert.match(workerSource, /api\/v3\/device\/pool\/socket/);\nassert.match(workerSource, /api\/v3\/device\/pool\/config/);
+assert.match(workerSource, /api\/v3\/device\/pool\/socket/);
+assert.match(workerSource, /api\/v3\/device\/pool\/config/);
 const networkDiagnosticSource = readFileSync("v3/worker/pool-network-diagnostic.js", "utf8");
 assert.match(networkDiagnosticSource, /port: tcpPort, tls: false/);
 assert.match(networkDiagnosticSource, /port: tlsPort, tls: true/);
