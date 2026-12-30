@@ -34,6 +34,32 @@ final class BitcoinShareVerifierTests: XCTestCase {
         XCTAssertEqual(SHA256Midstate.compute(genesisPrefix.prefix(64)), expected)
     }
 
+
+    func testNativeStratumWorkAssemblyAndDifficultyTarget() throws {
+        let manager = NativeStratumWorkManager()
+        try manager.acceptSubscribe([[], "", 8])
+        _ = try manager.acceptNotification(method: "mining.set_difficulty", params: [NSNumber(value: 8192)])
+        _ = try manager.acceptNotification(method: "mining.notify", params: [
+            "job-1",
+            String(repeating: "00", count: 32),
+            "00",
+            "00",
+            [String](),
+            "20000000",
+            "ffff001d",
+            "65000000",
+            true
+        ])
+        let work = try manager.buildWork(extranonce2Counter: 0)
+        XCTAssertEqual(work.headerPrefix.count, 76)
+        XCTAssertEqual(work.extranonce2, "0000000000000000")
+        XCTAssertEqual(work.shareDifficulty, 8192)
+        XCTAssertEqual(work.targetWords[0], 0)
+        XCTAssertEqual(work.targetWords[1], 0x0007fff8)
+        XCTAssertEqual(work.targetWords[2...7], [UInt32](repeating: 0, count: 6))
+        XCTAssertEqual(work.midstate.count, 8)
+    }
+
     func testInvalidHeaderPrefixIsRejected() {
         XCTAssertNil(BitcoinShareVerifier.digest(nonce: 0, headerPrefix: Data(repeating: 0, count: 75)))
     }
