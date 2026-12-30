@@ -115,6 +115,8 @@ struct DashboardView: View {
                             Text(miner.warning).font(.footnote).foregroundStyle(.secondary)
                             Text("Workload ceilings: nominal 100%, fair 80%, serious 50%; critical thermal state stops mining.")
                                 .font(.footnote).foregroundStyle(.secondary)
+                            Text("iOS reports a thermal state, not the iPhone's internal temperature in °C. External fan status is a manual indicator; fan control is not available without a supported accessory protocol.")
+                                .font(.footnote).foregroundStyle(.secondary)
                         }.frame(maxWidth: .infinity, alignment: .leading)
                     }
 
