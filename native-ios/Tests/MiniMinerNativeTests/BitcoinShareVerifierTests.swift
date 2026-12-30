@@ -83,7 +83,7 @@ final class BitcoinShareVerifierTests: XCTestCase {
             0, 0, 0xffff0000, 0, 0, 0, 0, 0
         ])
         XCTAssertEqual(try target(for: 1_000_000_000_000), [
-            0, 0, 0x0119787e, 0x99468e30, 0, 0, 0, 0
+            0, 0, 0x0119787e, 0x99468e32, 0xf6e0e71c, 0xef78ee03, 0x4b5f8a09, 0x44d68076
         ])
     }
 
