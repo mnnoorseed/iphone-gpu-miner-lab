@@ -404,10 +404,12 @@ final class MinerController: ObservableObject {
                     let profileElapsedMs = Double(now - profileStarted) / 1_000_000
                     if profileElapsedMs >= 60_000 {
                         let configuration = V3DeviceConfiguration(apiBase: apiBase, deviceID: deviceID, credential: deviceCredential)
-                        try? await V3DeviceAPI(configuration: configuration).reportProfile(
-                            maxBatchSize: batchSize, thermalState: thermalStateName,
-                            benchmarkHashes: profileHashes, benchmarkElapsedMs: profileElapsedMs
-                        )
+                        Task.detached(priority: .utility) {
+                            try? await V3DeviceAPI(configuration: configuration).reportProfile(
+                                maxBatchSize: batchSize, thermalState: thermalStateName,
+                                benchmarkHashes: profileHashes, benchmarkElapsedMs: profileElapsedMs
+                            )
+                        }
                         profileHashes = 0
                         profileStarted = DispatchTime.now().uptimeNanoseconds
                     }
