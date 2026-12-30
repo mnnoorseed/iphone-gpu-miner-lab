@@ -70,7 +70,7 @@ final class V3PoolRelayClient {
     }
 
     func submit(workerName: String, jobID: String, extranonce2: String, ntime: String, nonce: String) async throws -> Bool {
-        guard let result = try await request(method: "mining.submit", params: [workerName, jobID, extranonce2, ntime, nonce]) as? Bool else {
+        guard let result = try await request(method: "mining.submit", params: [workerName, jobID, extranonce2, ntime, nonce], timeout: 60) as? Bool else {
             throw V3PoolSocketError.protocolFailure("Invalid mining.submit response.")
         }
         return result
