@@ -6,6 +6,12 @@ import UIKit
 @MainActor
 final class MinerController: ObservableObject {
     @Published private(set) var engineStatus = "Checking Metal"
+    @Published var apiBase = "https://mini-miner-v3-worker.noor-dood.workers.dev"
+    @Published var deviceID = ""
+    @Published var deviceCredential = ""
+    @Published private(set) var poolStatus = "Not connected"
+    @Published private(set) var poolDifficulty = "—"
+    @Published private(set) var currentJobStatus = "Waiting for job"
     @Published private(set) var selfTestStatus = "Not run"
     @Published private(set) var benchmarkStatus = "Not run"
     @Published private(set) var isBenchmarking = false
@@ -20,6 +26,10 @@ final class MinerController: ObservableObject {
 
     private var thermalObserver: NSObjectProtocol?
     private let device = MTLCreateSystemDefaultDevice()
+    private var poolClient: V3PoolRelayClient?
+    private let workManager = NativeStratumWorkManager()
+    private var poolSubscribed = false
+    private var pendingPoolNotifications: [(String, [Any])] = []
 
     init() {
         gpuName = device?.name ?? "Metal unavailable"
@@ -41,6 +51,71 @@ final class MinerController: ObservableObject {
     func setCoolingAssist(_ enabled: Bool) {
         coolingAssistEnabled = enabled
         refreshThermalState()
+    }
+
+    func connectPool() {
+        guard !deviceID.isEmpty, !deviceCredential.isEmpty else {
+            warning = "Enter the V3 device ID and credential provisioned by the Owner Console."
+            return
+        }
+        guard deviceID.range(of: "^[0-9a-fA-F-]{36}$", options: .regularExpression) != nil,
+              deviceCredential.range(of: "^[0-9a-fA-F]{64}$", options: .regularExpression) != nil else {
+            warning = "Device ID or credential format is invalid."
+            return
+        }
+        poolStatus = "Connecting to authenticated V3 relay"
+        Task {
+            do {
+                try V3CredentialStore.save(V3DeviceConfiguration(apiBase: apiBase, deviceID: deviceID, credential: deviceCredential))
+                let client = V3PoolRelayClient()
+                client.onNotification = { [weak self] method, params in
+                    guard let self else { return }
+                    if !self.poolSubscribed {
+                        self.pendingPoolNotifications.append((method, params))
+                        return
+                    }
+                    self.handlePoolNotification(method: method, params: params)
+                }
+                try await client.connect(apiBase: apiBase, deviceID: deviceID, credential: deviceCredential)
+                let subscription = try await client.subscribe()
+                try workManager.acceptSubscribe(subscription)
+                poolSubscribed = true
+                let queued = pendingPoolNotifications
+                pendingPoolNotifications.removeAll()
+                for (method, params) in queued {
+                    handlePoolNotification(method: method, params: params)
+                }
+                let worker = "native-" + String(deviceID.prefix(8))
+                guard try await client.authorize(workerName: worker) else {
+                    throw V3PoolSocketError.protocolFailure("Public Pool rejected worker authorization.")
+                }
+                poolClient = client
+                poolStatus = "Authorized through V3 relay"
+                warning = "Pool connection is ready. Mining remains disabled until the native mining loop is validated."
+            } catch {
+                poolStatus = "Connection failed"
+                warning = error.localizedDescription
+                poolClient?.disconnect()
+                poolClient = nil
+                poolSubscribed = false
+            }
+        }
+    }
+
+    private func handlePoolNotification(method: String, params: [Any]) {
+        do {
+            let changed = try workManager.acceptNotification(method: method, params: params)
+            if method == "mining.set_difficulty", let difficulty = workManager.currentDifficulty {
+                poolDifficulty = String(difficulty)
+            }
+            if changed || workManager.hasJob, workManager.currentDifficulty != nil {
+                let work = try workManager.buildWork(extranonce2Counter: 0)
+                currentJobStatus = "Job " + work.jobID + " · generation " + String(work.generation)
+                poolStatus = "Authorized · job ready"
+            }
+        } catch {
+            warning = "Pool work notification: " + error.localizedDescription
+        }
     }
 
     func runSelfTest() {
