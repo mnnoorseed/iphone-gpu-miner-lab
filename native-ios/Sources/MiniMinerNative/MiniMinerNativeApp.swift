@@ -11,15 +11,13 @@ struct MiniMinerNativeApp: App {
             DashboardView()
                 .environmentObject(miner)
                 .preferredColorScheme(.dark)
-                .onAppear {
-                    UIApplication.shared.isIdleTimerDisabled = true
-                    miner.runSelfTest()
+                .onAppear { miner.runSelfTest() }
+                .onDisappear {
+                    UIApplication.shared.isIdleTimerDisabled = false
+                    miner.stop()
                 }
-                .onDisappear { UIApplication.shared.isIdleTimerDisabled = false }
                 .onChange(of: scenePhase) { phase in
-                    if phase == .active {
-                        UIApplication.shared.isIdleTimerDisabled = true
-                    } else {
+                    if phase != .active {
                         UIApplication.shared.isIdleTimerDisabled = false
                         miner.stop()
                     }
