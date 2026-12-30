@@ -385,7 +385,7 @@ final class MinerController: ObservableObject {
             }
         } catch {
             warning = "Mining stopped: " + error.localizedDescription
-            poolStatus = "Mining stopped"
+            poolStatus = poolClient?.isConnected == true ? "Mining stopped" : "Disconnected"
             stop()
         }
         if !isMining { miningTask = nil }
