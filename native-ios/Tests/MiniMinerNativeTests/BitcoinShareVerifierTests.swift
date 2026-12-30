@@ -1,0 +1,31 @@
+import XCTest
+@testable import MiniMinerNative
+
+final class BitcoinShareVerifierTests: XCTestCase {
+    private let genesisPrefix = Data(hex:
+        "01000000" +
+        String(repeating: "00", count: 32) +
+        "3ba3edfd7a7b12b27ac72c3e67768f617fc81bc3888a51323a9fb8aa4b1e5e4a" +
+        "29ab5f49ffff001d"
+    )!
+
+    func testGenesisSHA256dVector() {
+        XCTAssertEqual(genesisPrefix.count, 76)
+        XCTAssertTrue(BitcoinShareVerifier.verify(
+            nonce: 0x7c2bac1d,
+            headerPrefix: genesisPrefix,
+            expectedDigestHex: "6fe28c0ab6f1b372c1a6a246ae63f74f931e8365e15a089c68d6190000000000"
+        ))
+    }
+
+    func testGenesisHashMeetsDifficultyOneTarget() {
+        let target = Data(hex: "00000000ffff0000000000000000000000000000000000000000000000000000")!
+        XCTAssertTrue(BitcoinShareVerifier.meetsTarget(
+            nonce: 0x7c2bac1d, headerPrefix: genesisPrefix, targetBigEndian: target
+        ))
+    }
+
+    func testInvalidHeaderPrefixIsRejected() {
+        XCTAssertNil(BitcoinShareVerifier.digest(nonce: 0, headerPrefix: Data(repeating: 0, count: 75)))
+    }
+}
