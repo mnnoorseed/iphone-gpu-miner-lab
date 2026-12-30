@@ -304,6 +304,7 @@ final class MinerController: ObservableObject {
         var profileStarted = DispatchTime.now().uptimeNanoseconds
         var batchSize = 65_536
         let sessionStarted = DispatchTime.now().uptimeNanoseconds
+        var lastRateUpdate = sessionStarted
         do {
             while isMining && !Task.isCancelled {
                 guard let client = poolClient, client.isConnected else {
@@ -390,8 +391,11 @@ final class MinerController: ObservableObject {
                     sessionHashes += UInt64(count)
                     profileHashes += count
                     let now = DispatchTime.now().uptimeNanoseconds
-                    let elapsed = Double(now - sessionStarted) / 1_000_000_000
-                    if elapsed > 0 { hashrate = Double(sessionHashes) / elapsed }
+                    if now - lastRateUpdate >= 1_000_000_000 {
+                        let elapsed = Double(now - sessionStarted) / 1_000_000_000
+                        if elapsed > 0 { hashrate = Double(sessionHashes) / elapsed }
+                        lastRateUpdate = now
+                    }
                     let profileElapsedMs = Double(now - profileStarted) / 1_000_000
                     if profileElapsedMs >= 60_000 {
                         let configuration = V3DeviceConfiguration(apiBase: apiBase, deviceID: deviceID, credential: deviceCredential)
