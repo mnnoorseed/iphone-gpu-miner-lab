@@ -52,6 +52,11 @@ final class MinerController: ObservableObject {
     init() {
         gpuName = device?.name ?? "Metal unavailable"
         engineStatus = device == nil ? "Metal unavailable" : "Metal device detected"
+        if let saved = V3CredentialStore.load() {
+            apiBase = saved.apiBase
+            deviceID = saved.deviceID
+            deviceCredential = saved.credential
+        }
         refreshThermalState()
         thermalObserver = NotificationCenter.default.addObserver(
             forName: ProcessInfo.thermalStateDidChangeNotification,
