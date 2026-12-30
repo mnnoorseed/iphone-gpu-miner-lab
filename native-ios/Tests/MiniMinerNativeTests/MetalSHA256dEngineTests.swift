@@ -3,6 +3,9 @@ import XCTest
 
 final class MetalSHA256dEngineTests: XCTestCase {
     func testGenesisNonceMatchesExactTargetAndFailsOneBelow() throws {
+        #if targetEnvironment(simulator)
+        throw XCTSkip("Metal nonce-scan correctness is validated on physical iPhone hardware; simulator GPU behavior is not representative.")
+        #endif
         let engine = try MetalSHA256dEngine()
         let midstate: [UInt32] = [
             0xbc909a33, 0x6358bff0, 0x90ccac7d, 0x1e59caa8,
