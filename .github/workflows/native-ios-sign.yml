@@ -145,7 +145,7 @@ jobs:
         if: steps.signing-preflight.outputs.ready == 'true'
         working-directory: native-ios
         run: |
-          brew install xcodegen
+          if ! command -v xcodegen >/dev/null 2>&1; then HOMEBREW_NO_AUTO_UPDATE=1 brew install xcodegen; fi
           xcodegen generate
 
       - name: Archive signed iOS application
