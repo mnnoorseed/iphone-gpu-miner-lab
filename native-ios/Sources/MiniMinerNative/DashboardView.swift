@@ -55,6 +55,19 @@ struct DashboardView: View {
                         }.frame(maxWidth: .infinity, alignment: .leading)
                     }
 
+                    metricCard {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Label("Native GPU benchmark", systemImage: "speedometer").font(.headline)
+                            Text(miner.benchmarkStatus).font(.footnote).foregroundStyle(.secondary)
+                            Button(action: miner.runBenchmark) {
+                                Label(miner.isBenchmarking ? "Benchmark running..." : "Run 5-second benchmark", systemImage: "play.fill")
+                                    .frame(maxWidth: .infinity).padding(.vertical, 8)
+                            }
+                            .buttonStyle(.borderedProminent).tint(.cyan)
+                            .disabled(miner.selfTestStatus != "Genesis vector passed" || miner.isBenchmarking)
+                        }.frame(maxWidth: .infinity, alignment: .leading)
+                    }
+
                     Button(action: miner.start) {
                         Label("Mining engine not yet validated", systemImage: "lock.shield")
                             .frame(maxWidth: .infinity).padding(.vertical, 13)
