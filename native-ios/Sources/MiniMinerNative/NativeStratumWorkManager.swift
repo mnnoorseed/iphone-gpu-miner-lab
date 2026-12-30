@@ -66,6 +66,7 @@ final class NativeStratumWorkManager {
         }
         extranonce1 = extra1.lowercased()
         extranonce2Size = sizeNumber.intValue
+        difficulty = nil
         generation &+= 1
         job = nil
     }
