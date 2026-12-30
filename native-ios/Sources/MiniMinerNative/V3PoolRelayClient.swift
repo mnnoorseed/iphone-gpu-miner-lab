@@ -24,6 +24,7 @@ final class V3PoolRelayClient {
     private var nextRequestID = 1
     private var pending: [Int: CheckedContinuation<Any, Error>] = [:]
     var onNotification: (@MainActor (String, [Any]) -> Void)?
+    var onDisconnect: (@MainActor (Error) -> Void)?
 
     var isConnected: Bool { socket?.state == .running }
 
@@ -165,6 +166,7 @@ final class V3PoolRelayClient {
         session = nil
         heartbeatTask?.cancel()
         heartbeatTask = nil
+        onDisconnect?(error)
     }
 
     private func processLine(_ line: String) {
