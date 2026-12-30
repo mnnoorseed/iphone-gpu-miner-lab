@@ -18,7 +18,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: native-ios-${{ github.event.pull_request.head.ref || github.ref_name }}
+  group: native-ios-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref_name }}
   cancel-in-progress: true
 
 
