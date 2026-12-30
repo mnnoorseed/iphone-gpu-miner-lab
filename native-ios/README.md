@@ -45,3 +45,16 @@ The first device run is a required validation step: simulator CI cannot validate
 The app does not claim unrestricted background mining. iOS may suspend applications outside the foreground, so mining stops when the app becomes inactive. Thermal protection uses Apple's public `ProcessInfo.thermalState`; it does not estimate battery or skin temperature. An external cooling fan may improve heat transfer, but cannot override iOS thermal protection.
 
 No pool credentials, device credentials, payout secrets, signing keys or certificates belong in source control.
+
+
+## Device installation and signing
+
+The CI artifact is an **unsigned** IPA. It proves that the iOS device archive and Metal library package successfully, but iOS will not install it until it is signed with an Apple development or ad-hoc distribution identity and a provisioning profile that includes the target iPhone's UDID.
+
+Do not put Apple certificates, passwords, provisioning profiles, or device credentials in the repository. The signed-build workflow uses GitHub Actions secrets:
+- `IOS_CERTIFICATE_BASE64`: base64-encoded `.p12` signing certificate.
+- `IOS_CERTIFICATE_PASSWORD`: password for the `.p12`.
+- `IOS_PROVISIONING_PROFILE_BASE64`: base64-encoded development or ad-hoc `.mobileprovision`.
+- `IOS_TEAM_ID`: Apple Developer Team ID.
+
+The profile must cover `com.miniminer.native` and include the iPhone's registered UDID. Choose a development profile for personal Xcode-device installation or an ad-hoc profile for registered-device distribution. A physical iPhone test remains mandatory: simulator CI cannot validate Metal GPU execution, pool authorization, accepted shares, sustained hashrate, or thermal behavior.
