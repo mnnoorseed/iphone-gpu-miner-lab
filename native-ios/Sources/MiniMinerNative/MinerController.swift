@@ -64,6 +64,7 @@ final class MinerController: ObservableObject {
 
     func connectPool() {
         guard poolClient?.isConnected != true else { return }
+        poolClient?.disconnect()
         pendingPoolNotifications.removeAll()
         poolSubscribed = false
         guard !deviceID.isEmpty, !deviceCredential.isEmpty else {
