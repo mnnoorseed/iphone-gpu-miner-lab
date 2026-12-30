@@ -22,7 +22,7 @@ final class V3PoolRelayClient {
     private var receiveTask: Task<Void, Never>?
     private var nextRequestID = 1
     private var pending: [Int: CheckedContinuation<Any, Error>] = [:]
-    var onNotification: ((String, [Any]) -> Void)?
+    var onNotification: (@MainActor (String, [Any]) -> Void)?
 
     var isConnected: Bool { socket?.state == .running }
 
@@ -157,9 +157,4 @@ final class V3PoolRelayClient {
         continuation.resume(throwing: error)
     }
 
-    deinit {
-        receiveTask?.cancel()
-        socket?.cancel(with: .goingAway, reason: nil)
-        session?.invalidateAndCancel()
-    }
 }
