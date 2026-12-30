@@ -61,7 +61,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/ipa/Payload"
           cp -R "$RUNNER_TEMP/MiniMinerNative.xcarchive/Products/Applications/MiniMinerNative.app" "$RUNNER_TEMP/ipa/Payload/"
           cd "$RUNNER_TEMP/ipa"
-          /usr/bin/zip -qry "$RUNNER_TEMP/MiniMinerNative-unsigned.ipa" Payload
+          /usr/bin/ditto -c -k --sequesterRsrc --keepParent Payload "$RUNNER_TEMP/MiniMinerNative-unsigned.ipa"
       - name: Upload unsigned IPA artifact
         uses: actions/upload-artifact@v4
         with:
