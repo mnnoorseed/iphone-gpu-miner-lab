@@ -29,10 +29,13 @@ final class V3PoolRelayClient {
     func connect(apiBase: String, deviceID: String, credential: String) async throws {
         guard let base = URLComponents(string: apiBase),
               let scheme = base.scheme?.lowercased(),
-              scheme == "https" || scheme == "http",
-              let host = base.host else { throw V3PoolSocketError.invalidEndpoint }
+              scheme == "https",
+              let host = base.host,
+              host.lowercased() == "mini-miner-v3-worker.noor-dood.workers.dev" else {
+            throw V3PoolSocketError.invalidEndpoint
+        }
         var endpoint = base
-        endpoint.scheme = scheme == "https" ? "wss" : "ws"
+        endpoint.scheme = "wss"
         endpoint.path = "/api/v3/device/pool/socket"
         endpoint.query = nil
         endpoint.fragment = nil
