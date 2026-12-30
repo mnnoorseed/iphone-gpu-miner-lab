@@ -17,7 +17,7 @@ struct V3DeviceAPI {
     func reportProfile(maxBatchSize: Int, thermalState: String,
                        benchmarkHashes: Int? = nil, benchmarkElapsedMs: Double? = nil) async throws {
         guard var components = URLComponents(string: configuration.apiBase),
-              components.scheme == "https",
+              components.scheme?.lowercased() == "https",
               components.host?.lowercased() == "mini-miner-v3-worker.noor-dood.workers.dev",
               (components.port == nil || components.port == 443),
               components.user == nil, components.password == nil else {
