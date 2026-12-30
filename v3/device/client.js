@@ -5,7 +5,7 @@ import { PoolMiningSession } from "../pool/pool-mining-session.js";
 
 const $ = id => document.getElementById(id);
 const MAX_NONCE_SPACE = 0x100000000;
-const state = { connected:false, running:false, api:"", deviceId:"", credential:"", maxTexture:0, maxBatchSize:0, renderer:"", currentWork:null, benchmarkHps:null, poolSession:null, poolConnected:false, poolAutoReconnect:false, poolEverConnected:false, poolWasMining:false, poolReconnectTimer:null, poolReconnectAttempts:0 };
+const state = { connected:false, running:false, api:"", deviceId:"", credential:"", maxTexture:0, maxBatchSize:0, renderer:"", currentWork:null, benchmarkHps:null, poolSession:null, poolConnected:false, poolAutoReconnect:false, poolEverConnected:false, poolWasMining:false, poolReconnectTimer:null, poolReconnectAttempts:0, lastPoolProgressLogAt:0 };
 const memoryBudget = () => Number($("memory").value);
 const hexToBytes = value => Uint8Array.from(value.match(/../g) || [], pair => Number.parseInt(pair,16));
 const bytesToHex = value => Array.from(value,byte=>byte.toString(16).padStart(2,"0")).join("");
@@ -138,7 +138,7 @@ function onPoolEvent(event){
   state.poolReconnectAttempts=0;
   $("pool-state").textContent="Authorized";
   $("pool-start").disabled=false;
-  log("Public Pool connection authorized through the V3 TLS relay.");
+  log("Public Pool connection authorized through the V3 relay.");
   if(state.poolWasMining){
    state.poolWasMining=false;
    setTimeout(()=>startPoolMining(),0);
@@ -161,6 +161,14 @@ function onPoolEvent(event){
  }else if(event.type==="progress"){
   $("hashrate").textContent=(event.hashrate/1e6).toFixed(2)+" MH/s";
   updatePoolWorkCounters(event);
+  const now=performance.now();
+  if(event.batchesCompleted>0 && now-state.lastPoolProgressLogAt>=15000){
+   state.lastPoolProgressLogAt=now;
+   const stats=state.poolSession?.snapshot();
+   log("GPU progress · "+event.batchesCompleted.toLocaleString()+" batches · "+
+       event.hashesProcessed.toLocaleString()+" hashes · "+(event.hashrate/1e6).toFixed(2)+
+       " MH/s · job "+event.jobId+" · "+(stats?.acceptedShares??0)+" accepted shares.");
+  }
  }else if(event.type==="batch-adjusted"){
   log("Adaptive GPU batch "+event.direction+" · "+event.previousBatchSize.toLocaleString()+" → "+event.batchSize.toLocaleString()+
       " nonces · "+event.dispatchMs.toFixed(1)+" ms dispatch.");
