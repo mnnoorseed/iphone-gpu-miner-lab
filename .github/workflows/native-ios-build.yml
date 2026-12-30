@@ -22,15 +22,16 @@ concurrency:
   group: native-ios-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref_name }}
   cancel-in-progress: true
 
-
 jobs:
   ios-simulator-build:
     runs-on: macos-26-intel
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - name: Install XcodeGen
         run: if ! command -v xcodegen >/dev/null 2>&1; then HOMEBREW_NO_AUTO_UPDATE=1 brew install xcodegen; fi
+      - name: Install Metal toolchain
+        run: xcodebuild -downloadComponent MetalToolchain
       - name: Generate Xcode project
         working-directory: native-ios
         run: xcodegen generate
@@ -53,7 +54,6 @@ jobs:
             -destination "platform=iOS Simulator,id=$SIMULATOR_ID" \
             CODE_SIGNING_ALLOWED=NO \
             test
-
       - name: Archive unsigned iOS application
         working-directory: native-ios
         run: |
