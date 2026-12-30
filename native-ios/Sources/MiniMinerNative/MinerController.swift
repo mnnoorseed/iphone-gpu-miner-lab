@@ -67,9 +67,6 @@ final class MinerController: ObservableObject {
         }
     }
 
-    deinit {
-        if let thermalObserver { NotificationCenter.default.removeObserver(thermalObserver) }
-    }
 
     func setCoolingAssist(_ enabled: Bool) {
         coolingAssistEnabled = enabled
