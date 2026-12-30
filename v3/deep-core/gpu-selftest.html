@@ -28,8 +28,23 @@ const fromHex=s=>Uint8Array.from(s.match(/../g),x=>parseInt(x,16));
   largeBatchDigest=hex(largeEngine.getDigest(0));
   largeBatchSupported=largeBatchCount>65536&&largeBatchDigest===expected;
  }finally{largeEngine?.dispose();}
- const finalPass=pass&&largeBatchSupported;
- window.__V3_GPU_TEST_RESULT__={pass:finalPass,renderer:largeEngine?.renderer??null,actual,cpu,expected,hit,nonceEcho:"0x"+nonceEcho.toString(16),exactAccepted,oneBelowRejected,nonceBoundaryGuard,largeBatchSupported,largeBatchCount,largeBatchDigest};
+ let compactPass=false,compactResult=null,compactEngine;
+ try{
+  compactEngine=new GpuSha256dEngine({width:16,height:16,captureDigests:false});
+  compactEngine.setHeaderPrefix(prefix);
+  compactEngine.setTarget(exactTarget);
+  compactEngine.dispatch(nonce);compactEngine.gl.finish();compactEngine.readbackHits();
+  const compactHits=compactEngine.getHits();
+  const compactCpu=compactHits.length===1?hex(await compactEngine.verifyNonce(prefix,compactHits[0].nonce)):"";
+  const exactHit=compactHits.length===1&&compactHits[0].nonce===nonce&&compactCpu===expected;
+  compactEngine.setTarget((BigInt("0x"+exactTarget)-1n).toString(16).padStart(64,"0"));
+  compactEngine.dispatch(nonce);compactEngine.gl.finish();compactEngine.readbackHits();
+  const belowRejected=compactEngine.getHits().length===0;
+  compactPass=exactHit&&belowRejected;
+  compactResult={exactHit,belowRejected,compactHits:compactHits.length,cpuDigest:compactCpu};
+ }finally{compactEngine?.dispose();}
+ const finalPass=pass&&largeBatchSupported&&compactPass;
+ window.__V3_GPU_TEST_RESULT__={pass:finalPass,renderer:largeEngine?.renderer??null,actual,cpu,expected,hit,nonceEcho:"0x"+nonceEcho.toString(16),exactAccepted,oneBelowRejected,nonceBoundaryGuard,largeBatchSupported,largeBatchCount,largeBatchDigest,compactPass,compactResult};
  document.getElementById("result").textContent=JSON.stringify(window.__V3_GPU_TEST_RESULT__,null,2);
  }catch(e){window.__V3_GPU_TEST_RESULT__={pass:false,error:e.stack||e.message};document.getElementById("result").textContent=JSON.stringify(window.__V3_GPU_TEST_RESULT__,null,2);}
  finally{engine?.dispose();}
