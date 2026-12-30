@@ -1,4 +1,5 @@
 import Foundation
+import CoreFoundation
 import Security
 
 struct V3DeviceConfiguration: Codable {
