@@ -1,0 +1,121 @@
+# Deploy the isolated V3 Pages UI, including runtime modules imported by the device client.
+name: Deploy Mini Miner V3 Pages UI
+
+on:
+  push:
+    branches:
+      - v3/deep-core-validation
+    paths:
+      - "v3/index.html"
+      - "v3/admin/**"
+      - "v3/device/**"
+      - "v3/pool/**"
+      - "v3/deep-core/**"
+      - "gpu-sha256d-midstate-engine-v3.js"
+      - "gpu-sha256d-engine-v2.js"
+      - "stratum-core.js"
+      - ".github/workflows/deploy-v3-pages.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mini-miner-v3-pages-production
+  cancel-in-progress: false
+
+jobs:
+  deploy-v3-pages:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out isolated V3 branch
+        uses: actions/checkout@v4
+        with:
+          ref: v3/deep-core-validation
+
+      - name: Assemble complete V3 static site
+        run: |
+          set -euo pipefail
+          rm -rf dist
+          mkdir -p dist/v3
+          cp v3/index.html dist/index.html
+          cp v3/index.html dist/v3/index.html
+          cp -R v3/admin dist/v3/admin
+          cp -R v3/device dist/v3/device
+          cp -R v3/pool dist/v3/pool
+          cp -R v3/deep-core dist/v3/deep-core
+          cp gpu-sha256d-midstate-engine-v3.js dist/gpu-sha256d-midstate-engine-v3.js
+          cp gpu-sha256d-engine-v2.js dist/gpu-sha256d-engine-v2.js
+          cp stratum-core.js dist/stratum-core.js
+          cat > dist/_headers <<'EOF'
+          /v3/device/*
+            Cache-Control: no-store, max-age=0, must-revalidate
+          /v3/pool/*
+            Cache-Control: no-store, max-age=0, must-revalidate
+          EOF
+          test -s dist/index.html
+          test -s dist/v3/index.html
+          test -s dist/v3/admin/index.html
+          test -s dist/v3/admin/client.js
+          test -s dist/v3/device/index.html
+          test -s dist/v3/device/client.js
+          test -s dist/v3/pool/pool-mining-session.js
+          test -s dist/v3/deep-core/gpu-selftest.html
+          test -s dist/v3/deep-core/gpu-benchmark.html
+          test -s dist/gpu-sha256d-midstate-engine-v3.js
+          test -s dist/gpu-sha256d-engine-v2.js
+          test -s dist/stratum-core.js
+          grep -Fq '../pool/pool-mining-session.js' dist/v3/device/client.js
+          grep -Fq 'sessionHashes' dist/v3/pool/pool-mining-session.js
+          grep -Fq 'totalHashes' dist/v3/pool/pool-mining-session.js
+          grep -Fq 'jobsReceived' dist/v3/pool/pool-mining-session.js
+          grep -Fq 'batchesCompleted' dist/v3/pool/pool-mining-session.js
+          grep -Fq 'hashesProcessed' dist/v3/pool/pool-mining-session.js
+          grep -Fq 'captureDigests:false' dist/v3/device/client.js
+          grep -Fq 'compactPass' dist/v3/deep-core/gpu-selftest.html
+          grep -Fq 'pool-jobs-received' dist/v3/device/index.html
+          grep -Fq 'pool-batches' dist/v3/device/index.html
+          grep -Fq 'pool-hashes' dist/v3/device/index.html
+          find dist -type f -print | sort
+
+      - name: Deploy complete V3 Pages site
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          test -n "$CLOUDFLARE_API_TOKEN"
+          test -n "$CLOUDFLARE_ACCOUNT_ID"
+          deploy_output="$(npx --yes wrangler@4 pages deploy dist --project-name mini-miner-v3-ui --branch v3/deep-core-validation 2>&1)"
+          echo "$deploy_output"
+          deployment_url="$(echo "$deploy_output" | grep -oE 'https://[[:alnum:]-]+[.]mini-miner-v3-ui[.]pages[.]dev' | tail -n 1)"
+          test -n "$deployment_url"
+          echo "V3_PAGES_DEPLOYMENT_URL=$deployment_url" >> "$GITHUB_ENV"
+
+      - name: Verify served device page and runtime modules
+        run: |
+          set -euo pipefail
+          base="$V3_PAGES_DEPLOYMENT_URL"
+          for path in / /v3/ /v3/device/ /v3/device/client.js /v3/pool/pool-mining-session.js /v3/deep-core/gpu-selftest.html /v3/deep-core/gpu-benchmark.html /gpu-sha256d-midstate-engine-v3.js /gpu-sha256d-engine-v2.js /stratum-core.js /v3/admin/ /v3/admin/client.js; do
+            curl --fail --silent --show-error --retry 5 --retry-all-errors --retry-delay 2 "$base$path" -o /dev/null
+          done
+          curl --fail --silent --show-error --retry 5 --retry-all-errors --retry-delay 2 "$base/v3/device/client.js?deployment=$GITHUB_SHA" -o /tmp/v3-device-client.js
+          grep -Fq '../pool/pool-mining-session.js' /tmp/v3-device-client.js
+          curl --fail --silent --show-error --retry 5 --retry-all-errors --retry-delay 2 -D /tmp/v3-device-dir.headers "$base/v3/device/?deployment=$GITHUB_SHA" -o /tmp/v3-device-dir.html
+          curl --fail --silent --show-error --retry 5 --retry-all-errors --retry-delay 2 -D /tmp/v3-device-file.headers "$base/v3/device/index.html?deployment=$GITHUB_SHA" -o /tmp/v3-device-file.html
+          echo "Directory route headers:"
+          cat /tmp/v3-device-dir.headers
+          echo "Directory route bytes and checksum:"
+          wc -c /tmp/v3-device-dir.html
+          sha256sum /tmp/v3-device-dir.html
+          echo "Explicit index route headers:"
+          cat /tmp/v3-device-file.headers
+          echo "Explicit index route bytes and checksum:"
+          wc -c /tmp/v3-device-file.html
+          sha256sum /tmp/v3-device-file.html
+          echo "Served HTML marker diagnostics:"
+          grep -nE 'pool-jobs-received|pool-batches|pool-hashes' /tmp/v3-device-dir.html /tmp/v3-device-file.html || true
+          grep -Fq 'pool-jobs-received' /tmp/v3-device-dir.html
+          grep -Fq 'pool-batches' /tmp/v3-device-dir.html
+          grep -Fq 'pool-hashes' /tmp/v3-device-dir.html

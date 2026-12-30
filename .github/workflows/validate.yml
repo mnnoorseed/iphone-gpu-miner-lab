@@ -21,3 +21,31 @@ jobs:
       - run: npm run check
       - run: npx playwright install --with-deps chromium
       - run: npm run test:browser
+      - run: npm run test:deployed-ui
+      - name: Smoke-test isolated V3 Worker
+        run: |
+          body="$(curl --fail --silent --show-error --retry 5 --retry-all-errors --retry-delay 2 https://mini-miner-v3-worker.noor-dood.workers.dev/healthz)"
+          node -e 'const r=JSON.parse(process.argv[1]); if(r.ok!==true || r.service!=="mini-miner-v3-worker") process.exit(1)' "$body"
+      - name: Smoke-test V3 Pages UI
+        run: |
+          base="https://mini-miner-v3-ui.pages.dev"
+          for path in / /v3/device/ /v3/admin/; do
+            curl --fail --silent --show-error --retry 5 --retry-all-errors --retry-delay 2 "$base$path" -o /dev/null
+          done
+      - name: Verify V3 API CORS origin
+        run: |
+          headers="$(curl --silent --show-error --retry 5 --retry-all-errors --retry-delay 2 -D - -o /dev/null -X OPTIONS \
+            -H 'Origin: https://mini-miner-v3-ui.pages.dev' \
+            -H 'Access-Control-Request-Method: GET' \
+            -H 'Access-Control-Request-Headers: authorization,x-mini-miner-device' \
+            https://mini-miner-v3-worker.noor-dood.workers.dev/api/v3/device/work)"
+          printf '%s\n' "$headers" | grep -iq '^access-control-allow-origin: https://mini-miner-v3-ui.pages.dev'
+      - name: Verify V3 admin route rejects unauthenticated requests
+        run: |
+          status="$(curl --silent --show-error --retry 5 --retry-all-errors --retry-delay 2 -o /dev/null -w '%{http_code}' \
+            -X POST \
+            -H 'Origin: https://mini-miner-v3-ui.pages.dev' \
+            -H 'Content-Type: application/json' \
+            --data '{"ownerId":"ci-smoke-test"}' \
+            https://mini-miner-v3-worker.noor-dood.workers.dev/api/v3/admin/devices)"
+          test "$status" = "401"

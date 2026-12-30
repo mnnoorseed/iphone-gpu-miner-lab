@@ -1,0 +1,12 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { computeSha256Midstate,sha256dHeader,sha256dHeaderWithMidstate,sha256dHeaderNonce,buildHeaderWithNonce,digestHex } from "../v3/deep-core/sha256d-midstate.js";
+const fromHex=s=>Uint8Array.from(s.match(/../g),x=>parseInt(x,16));
+const doubleSha=b=>createHash("sha256").update(createHash("sha256").update(b).digest()).digest();
+const PREFIX="01000000"+"00".repeat(32)+"3ba3edfd7a7b12b27ac72c3e67768f617fc81bc3888a51323a9fb8aa4b1e5e4a"+"29ab5f49ffff001d";
+const HEADER=PREFIX+"1dac2b7c", GENESIS="6fe28c0ab6f1b372c1a6a246ae63f74f931e8365e15a089c68d6190000000000";
+test("V3 SHA-256d reference matches Bitcoin genesis block hash",()=>{const h=fromHex(HEADER);assert.equal(h.length,80);assert.equal(digestHex(sha256dHeader(h)),GENESIS);assert.equal(doubleSha(h).toString("hex"),GENESIS);});
+test("reusable midstate matches independent Node SHA-256 for multiple nonces",()=>{const p=fromHex(PREFIX),m=computeSha256Midstate(p);for(const n of [0,1,0x1d2bac7c,0x7c2bac1d,0xffffffff]){const h=buildHeaderWithNonce(p,n),expected=doubleSha(h).toString("hex");assert.equal(digestHex(sha256dHeaderWithMidstate(h,m)),expected);assert.equal(digestHex(sha256dHeaderNonce(p,n,m)),expected);}});
+test("cached and uncached V3 paths agree",()=>{const h=fromHex(HEADER),m=computeSha256Midstate(h);assert.equal(digestHex(sha256dHeaderWithMidstate(h,m)),digestHex(sha256dHeader(h)));});
+test("V3 rejects malformed headers, midstates, and nonce ranges",()=>{assert.throws(()=>computeSha256Midstate(new Uint8Array(63)),/at least 64 bytes/);assert.throws(()=>sha256dHeader(new Uint8Array(79)),/exactly 80 bytes/);assert.throws(()=>sha256dHeaderWithMidstate(new Uint8Array(80),new Uint32Array(7)),/eight words/);assert.throws(()=>buildHeaderWithNonce(new Uint8Array(75),0),/exactly 76 bytes/);assert.throws(()=>buildHeaderWithNonce(new Uint8Array(76),-1),/unsigned 32-bit/);assert.throws(()=>buildHeaderWithNonce(new Uint8Array(76),0x100000000),/unsigned 32-bit/);});
