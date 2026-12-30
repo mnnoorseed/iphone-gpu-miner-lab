@@ -55,11 +55,32 @@ struct DashboardView: View {
                                 Text(miner.poolDifficulty).monospacedDigit()
                             }
                             Text(miner.currentJobStatus).font(.caption).foregroundStyle(.secondary)
+                            HStack {
+                                Text("Accepted shares").foregroundStyle(.secondary)
+                                Spacer()
+                                Text(String(miner.acceptedShares)).monospacedDigit()
+                            }
+                            HStack {
+                                Text("Rejected shares").foregroundStyle(.secondary)
+                                Spacer()
+                                Text(String(miner.rejectedShares)).monospacedDigit()
+                            }
                             Button(action: miner.connectPool) {
                                 Label("Connect and authorize", systemImage: "bolt.horizontal.circle")
                                     .frame(maxWidth: .infinity).padding(.vertical, 8)
                             }
                             .buttonStyle(.borderedProminent).tint(.cyan)
+                            Button(action: miner.start) {
+                                Label(miner.isMining ? "Mining active" : "Start Bitcoin mining", systemImage: "play.fill")
+                                    .frame(maxWidth: .infinity).padding(.vertical, 8)
+                            }
+                            .buttonStyle(.borderedProminent).tint(.green)
+                            .disabled(miner.isMining || miner.selfTestStatus != "Genesis vector passed" || !miner.poolStatus.contains("job ready"))
+                            Button(action: miner.stop) {
+                                Label("Stop mining", systemImage: "stop.fill")
+                                    .frame(maxWidth: .infinity).padding(.vertical, 8)
+                            }
+                            .buttonStyle(.bordered).tint(.red).disabled(!miner.isMining)
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
                     }
@@ -95,7 +116,7 @@ struct DashboardView: View {
                                     .frame(maxWidth: .infinity).padding(.vertical, 8)
                             }
                             .buttonStyle(.borderedProminent).tint(.cyan)
-                            .disabled(miner.selfTestStatus != "Genesis vector passed" || miner.isBenchmarking)
+                            .disabled(miner.selfTestStatus != "Genesis vector passed" || miner.isBenchmarking || miner.isMining)
                         }.frame(maxWidth: .infinity, alignment: .leading)
                     }
 
