@@ -176,7 +176,9 @@ export class PoolMiningSession {
       const result = this.workManager.acceptNotification(message.method, message.params);
       if (result.type === "job") {
         this.jobsReceived++;
-        const stats = this.getJobStats(result.jobId, result.generation);
+        const receivedGeneration = Number.isSafeInteger(result.generation)
+          ? result.generation : (this.workManager.job?.generation ?? 0);
+        const stats = this.getJobStats(result.jobId, receivedGeneration);
         stats.status = "received";
         for (const [key, prior] of this.jobStats) {
           const retained = this.workManager.jobs?.get(prior.jobId);
