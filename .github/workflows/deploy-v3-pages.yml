@@ -40,6 +40,12 @@ jobs:
           cp -R v3/admin dist/v3/admin
           cp -R v3/device dist/v3/device
           cp -R v3/pool dist/v3/pool
+          cat > dist/_headers <<'EOF'
+          /v3/device/*
+            Cache-Control: no-store, max-age=0, must-revalidate
+          /v3/pool/*
+            Cache-Control: no-store, max-age=0, must-revalidate
+          EOF
           test -s dist/index.html
           test -s dist/v3/index.html
           test -s dist/v3/admin/index.html
@@ -80,7 +86,7 @@ jobs:
           done
           curl --fail --silent --show-error --retry 5 --retry-all-errors --retry-delay 2 "$base/v3/device/client.js" -o /tmp/v3-device-client.js
           grep -Fq '../pool/pool-mining-session.js' /tmp/v3-device-client.js
-          curl --fail --silent --show-error --retry 5 --retry-all-errors --retry-delay 2 "$base/v3/device/index.html" -o /tmp/v3-device-index.html
+          curl --fail --silent --show-error --retry 5 --retry-all-errors --retry-delay 2 "$base/v3/device/index.html?deployment=$GITHUB_SHA" -o /tmp/v3-device-index.html
           grep -Fq 'pool-jobs-received' /tmp/v3-device-index.html
           grep -Fq 'pool-batches' /tmp/v3-device-index.html
           grep -Fq 'pool-hashes' /tmp/v3-device-index.html
