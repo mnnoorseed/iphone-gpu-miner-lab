@@ -10,6 +10,10 @@ on:
       - "v3/admin/**"
       - "v3/device/**"
       - "v3/pool/**"
+      - "v3/deep-core/**"
+      - "gpu-sha256d-midstate-engine-v3.js"
+      - "gpu-sha256d-engine-v2.js"
+      - "stratum-core.js"
       - ".github/workflows/deploy-v3-pages.yml"
   workflow_dispatch:
 
@@ -40,6 +44,10 @@ jobs:
           cp -R v3/admin dist/v3/admin
           cp -R v3/device dist/v3/device
           cp -R v3/pool dist/v3/pool
+          cp -R v3/deep-core dist/v3/deep-core
+          cp gpu-sha256d-midstate-engine-v3.js dist/gpu-sha256d-midstate-engine-v3.js
+          cp gpu-sha256d-engine-v2.js dist/gpu-sha256d-engine-v2.js
+          cp stratum-core.js dist/stratum-core.js
           cat > dist/_headers <<'EOF'
           /v3/device/*
             Cache-Control: no-store, max-age=0, must-revalidate
@@ -53,12 +61,19 @@ jobs:
           test -s dist/v3/device/index.html
           test -s dist/v3/device/client.js
           test -s dist/v3/pool/pool-mining-session.js
+          test -s dist/v3/deep-core/gpu-selftest.html
+          test -s dist/v3/deep-core/gpu-benchmark.html
+          test -s dist/gpu-sha256d-midstate-engine-v3.js
+          test -s dist/gpu-sha256d-engine-v2.js
+          test -s dist/stratum-core.js
           grep -Fq '../pool/pool-mining-session.js' dist/v3/device/client.js
           grep -Fq 'sessionHashes' dist/v3/pool/pool-mining-session.js
           grep -Fq 'totalHashes' dist/v3/pool/pool-mining-session.js
           grep -Fq 'jobsReceived' dist/v3/pool/pool-mining-session.js
           grep -Fq 'batchesCompleted' dist/v3/pool/pool-mining-session.js
           grep -Fq 'hashesProcessed' dist/v3/pool/pool-mining-session.js
+          grep -Fq 'captureDigests:false' dist/v3/device/client.js
+          grep -Fq 'compactPass' dist/v3/deep-core/gpu-selftest.html
           grep -Fq 'pool-jobs-received' dist/v3/device/index.html
           grep -Fq 'pool-batches' dist/v3/device/index.html
           grep -Fq 'pool-hashes' dist/v3/device/index.html
@@ -82,7 +97,7 @@ jobs:
         run: |
           set -euo pipefail
           base="$V3_PAGES_DEPLOYMENT_URL"
-          for path in / /v3/ /v3/device/ /v3/device/client.js /v3/pool/pool-mining-session.js /v3/admin/ /v3/admin/client.js; do
+          for path in / /v3/ /v3/device/ /v3/device/client.js /v3/pool/pool-mining-session.js /v3/deep-core/gpu-selftest.html /v3/deep-core/gpu-benchmark.html /gpu-sha256d-midstate-engine-v3.js /gpu-sha256d-engine-v2.js /stratum-core.js /v3/admin/ /v3/admin/client.js; do
             curl --fail --silent --show-error --retry 5 --retry-all-errors --retry-delay 2 "$base$path" -o /dev/null
           done
           curl --fail --silent --show-error --retry 5 --retry-all-errors --retry-delay 2 "$base/v3/device/client.js?deployment=$GITHUB_SHA" -o /tmp/v3-device-client.js
