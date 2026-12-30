@@ -1,7 +1,9 @@
 name: Native iOS Build
 
 on:
-  pull_request:
+  push:
+    branches:
+      - native/ios-metal
     paths:
       - "native-ios/**"
       - ".github/workflows/native-ios-build.yml"
