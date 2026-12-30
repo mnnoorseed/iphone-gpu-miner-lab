@@ -6,6 +6,7 @@ import UIKit
 @MainActor
 final class MinerController: ObservableObject {
     @Published private(set) var engineStatus = "Checking Metal"
+    @Published private(set) var selfTestStatus = "Not run"
     @Published private(set) var gpuName = "—"
     @Published private(set) var thermalLabel = "Unknown"
     @Published private(set) var thermalColor: Color = .secondary
@@ -37,6 +38,29 @@ final class MinerController: ObservableObject {
     func setCoolingAssist(_ enabled: Bool) {
         coolingAssistEnabled = enabled
         refreshThermalState()
+    }
+
+    func runSelfTest() {
+        guard device != nil else { selfTestStatus = "Metal unavailable"; return }
+        selfTestStatus = "Running Genesis vector"
+        Task {
+            do {
+                let passed = try await Task.detached(priority: .userInitiated) { () throws -> Bool in
+                    let engine = try MetalSHA256dEngine()
+                    let midstate: [UInt32] = [0xbc909a33, 0x6358bff0, 0x90ccac7d, 0x1e59caa8, 0xc3c8d8e9, 0x4f0103c8, 0x96b18736, 0x4719f91b]
+                    let tail: [UInt32] = [0x4b1e5e4a, 0x29ab5f49, 0xffff001d]
+                    let target: [UInt32] = [0x00000000, 0xffff0000, 0, 0, 0, 0, 0, 0]
+                    let result = try engine.runBatch(midstate: midstate, headerTailWords: tail, targetWords: target,
+                                                     nonceStart: 0x7c2bac1d, nonceCount: 1)
+                    return result.candidateNonces.contains(0x7c2bac1d)
+                }.value
+                selfTestStatus = passed ? "Genesis vector passed" : "Genesis vector FAILED"
+                if !passed { warning = "Metal SHA-256d self-test failed. Mining remains disabled." }
+            } catch {
+                selfTestStatus = "Self-test error"
+                warning = error.localizedDescription
+            }
+        }
     }
 
     func start() {
