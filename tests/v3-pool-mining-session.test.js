@@ -405,3 +405,24 @@ test("job lifecycle telemetry distinguishes activation from completed GPU work",
   assert.ok(fixture.events.some(event => event.type === "progress" &&
     event.jobId === "job-1" && event.jobBatchesCompleted >= 1 && event.jobHashesProcessed >= 4));
 });
+
+
+test("live Stratum notifications increment received jobs before GPU activation", async () => {
+  const fixture = makeFixture();
+  await fixture.session.connect();
+  fixture.session.handleNotification({
+    type: "notification", method: "mining.notify", params: ["job-2", false]
+  });
+  const stats = fixture.session.snapshot();
+  assert.equal(stats.jobsReceived, 1);
+  assert.ok(fixture.events.some(event => event.type === "job-counter" &&
+    event.jobsReceived === 1 && event.jobId === "job-2"));
+  assert.equal(stats.jobsActivated, 0);
+  const mining = fixture.session.start();
+  for (let i = 0; i < 100 && !fixture.events.some(event => event.type === "work-ready" && event.jobId === "job-2"); i++) {
+    await new Promise(resolve => setTimeout(resolve, 2));
+  }
+  fixture.session.stop();
+  await mining;
+  assert.equal(fixture.session.snapshot().jobsActivated, 1);
+});
