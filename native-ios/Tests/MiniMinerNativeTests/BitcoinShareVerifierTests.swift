@@ -25,6 +25,15 @@ final class BitcoinShareVerifierTests: XCTestCase {
         ))
     }
 
+
+    func testGenesisFirstBlockMidstate() {
+        let expected: [UInt32] = [
+            0xbc909a33, 0x6358bff0, 0x90ccac7d, 0x1e59caa8,
+            0xc3c8d8e9, 0x4f0103c8, 0x96b18736, 0x4719f91b
+        ]
+        XCTAssertEqual(SHA256Midstate.compute(genesisPrefix.prefix(64)), expected)
+    }
+
     func testInvalidHeaderPrefixIsRejected() {
         XCTAssertNil(BitcoinShareVerifier.digest(nonce: 0, headerPrefix: Data(repeating: 0, count: 75)))
     }
