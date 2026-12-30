@@ -93,8 +93,9 @@ final class MinerController: ObservableObject {
                 guard try await client.authorize(workerName: worker) else {
                     throw V3PoolSocketError.protocolFailure("Public Pool rejected worker authorization.")
                 }
-                poolStatus = "Authorized through V3 relay"
-                warning = "Pool connection is ready. Mining remains disabled until the native mining loop is validated."
+                poolStatus = workManager.hasJob && workManager.currentDifficulty != nil
+                    ? "Authorized · job ready" : "Authorized · waiting for job"
+                warning = "Pool connection authorized. Native mining is available after the GPU self-test passes."
             } catch {
                 poolStatus = "Connection failed"
                 warning = error.localizedDescription
@@ -114,7 +115,8 @@ final class MinerController: ObservableObject {
             if changed || workManager.hasJob, workManager.currentDifficulty != nil {
                 let work = try workManager.buildWork(extranonce2Counter: 0)
                 currentJobStatus = "Job " + work.jobID + " · generation " + String(work.generation)
-                poolStatus = "Authorized · job ready"
+                if isMining { poolStatus = "Mining · job updated" }
+                else { poolStatus = "Authorized · job ready" }
             }
         } catch {
             warning = "Pool work notification: " + error.localizedDescription
@@ -155,7 +157,7 @@ final class MinerController: ObservableObject {
     }
 
     func runBenchmark() {
-        guard selfTestStatus == "Genesis vector passed", device != nil, !isBenchmarking else { return }
+        guard selfTestStatus == "Genesis vector passed", device != nil, !isBenchmarking, !isMining else { return }
         guard ProcessInfo.processInfo.thermalState != .serious,
               ProcessInfo.processInfo.thermalState != .critical else {
             benchmarkStatus = "Cooling required before benchmark"
@@ -276,14 +278,16 @@ final class MinerController: ObservableObject {
 
                     let count = min(batchSize, Int(0x1_0000_0000 - nextNonce))
                     let nonceStart = UInt32(nextNonce)
+                    let headerWords = Self.headerTailWords(work.headerPrefix)
                     let batchStarted = DispatchTime.now().uptimeNanoseconds
                     let batch = try await Task.detached(priority: .userInitiated) {
                         try engine.runBatch(midstate: work.midstate,
-                                            headerTailWords: Self.headerTailWords(work.headerPrefix),
+                                            headerTailWords: headerWords,
                                             targetWords: work.targetWords,
                                             nonceStart: nonceStart,
                                             nonceCount: count)
                     }.value
+                    guard workManager.currentGeneration == work.generation else { continue }
                     let dispatchSeconds = Double(DispatchTime.now().uptimeNanoseconds - batchStarted) / 1_000_000_000
 
                     for candidate in batch.candidateNonces {
