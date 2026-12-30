@@ -8,7 +8,7 @@ Native iOS Bitcoin SHA-256d miner for Mini Miner V3. The app is isolated in `nat
 - Native Metal SHA-256d nonce-scan kernel with bounded, adaptive nonce batches.
 - Genesis block GPU self-test with exact-target and one-below-target boundary checks.
 - CPU SHA-256d verification of every GPU candidate before pool submission.
-- Authenticated V3 Worker WebSocket relay connection; device credentials stored in the iOS Keychain.
+- Authenticated V3 Worker WebSocket relay connection; device credentials stored in the iOS Keychain. Before opening the socket, the app authenticates to the Worker and verifies that the server confirms PPLNS over TLS on the approved endpoint; Solo or unverified configurations are blocked.
 - Stratum V1 subscribe, authorize, difficulty, extranonce, job assembly and share submission for the configured Public Pool relay.
 - Foreground-only mining. The app stops mining when it leaves the active scene.
 - Thermal governor: nominal 100% workload, fair 80%, serious 50%, critical stops mining.
