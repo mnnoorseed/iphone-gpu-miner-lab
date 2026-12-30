@@ -197,21 +197,23 @@ test("pool hashrate window resets on stop and restart while lifetime hashes rema
   }
   fixture.session.stop();
   await firstRun;
+  const progressAfterFirstRun = fixture.events.filter(event => event.type === "progress").length;
+  const lifetimeHashesAfterFirstRun = fixture.session.snapshot().totalHashes;
 
   const secondRun = fixture.session.start();
-  for (let i = 0; i < 100 && fixture.events.filter(event => event.type === "progress").length < 2; i++) {
+  for (let i = 0; i < 100 && fixture.events.filter(event => event.type === "progress").length <= progressAfterFirstRun; i++) {
     await new Promise(resolve => setTimeout(resolve, 2));
   }
   fixture.session.stop();
   await secondRun;
 
   const progress = fixture.events.filter(event => event.type === "progress");
-  assert.equal(progress.length >= 2, true);
-  assert.equal(progress[0].hashes, 4);
-  assert.equal(progress[1].hashes, 4);
-  assert.equal(progress[0].totalHashes, 4);
-  assert.equal(progress[1].totalHashes, 8);
-  assert.ok(Number.isFinite(progress[1].hashrate) && progress[1].hashrate > 0);
+  assert.ok(progressAfterFirstRun >= 1);
+  assert.ok(progress.length > progressAfterFirstRun);
+  const secondRunFirstProgress = progress[progressAfterFirstRun];
+  assert.equal(secondRunFirstProgress.hashes, 4);
+  assert.equal(secondRunFirstProgress.totalHashes, lifetimeHashesAfterFirstRun + 4);
+  assert.ok(Number.isFinite(secondRunFirstProgress.hashrate) && secondRunFirstProgress.hashrate > 0);
 });
 
 test("transport loss clears authorization and permits a fresh subscribe/authorize cycle", async () => {
