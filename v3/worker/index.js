@@ -388,6 +388,22 @@ async function getWorkForDevice(env) {
     remainingNonces: epoch.endExclusive - epoch.nextNonce
   } });
 }
+async function getDevicePoolConfig(env) {
+  try {
+    const { resolvePoolTransport } = await import("./pool-relay-config.js");
+    const endpoint = resolvePoolTransport(env);
+    return json({
+      ok: true,
+      poolMode: endpoint.poolMode,
+      host: endpoint.hostname,
+      port: endpoint.port,
+      transport: endpoint.transport
+    });
+  } catch {
+    return fail("V3 pool relay is not configured for Public Pool PPLNS over TLS", 503);
+  }
+}
+
 async function updateDeviceProfile(request, env, device) {
   const body = await readJson(request);
   const maxBatchSize = body.maxBatchSize;
@@ -674,6 +690,7 @@ async function handle(request, env, ctx) {
     const deviceRoutes = {
       "/api/v3/device/work": { method: "GET", key: "work", limit: 120 },
       "/api/v3/device/profile": { method: "POST", key: "profile", limit: 30 },
+      "/api/v3/device/pool/config": { method: "GET", key: "pool_config", limit: 30 },
       "/api/v3/device/lease": { method: "POST", key: "lease", limit: 60 },
       "/api/v3/device/lease/complete": { method: "POST", key: "complete", limit: 60 },
       "/api/v3/device/candidate": { method: "POST", key: "candidate", limit: 10 }
@@ -685,6 +702,7 @@ async function handle(request, env, ctx) {
     if (limited) return limited;
     if (route.key === "work") return getWorkForDevice(env);
     if (route.key === "profile") return updateDeviceProfile(request, env, device);
+    if (route.key === "pool_config") return getDevicePoolConfig(env);
     if (route.key === "lease") return leaseForDevice(request, env, device);
     if (route.key === "complete") return completeLeaseForDevice(request, env, device);
     if (route.key === "candidate") return submitCandidate(request, env, device);
