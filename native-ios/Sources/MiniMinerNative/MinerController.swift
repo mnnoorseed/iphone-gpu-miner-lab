@@ -62,6 +62,9 @@ final class MinerController: ObservableObject {
     }
 
     func connectPool() {
+        guard poolClient?.isConnected != true else { return }
+        pendingPoolNotifications.removeAll()
+        poolSubscribed = false
         guard !deviceID.isEmpty, !deviceCredential.isEmpty else {
             warning = "Enter the V3 device ID and credential provisioned by the Owner Console."
             return
