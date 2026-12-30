@@ -20,6 +20,7 @@ final class V3PoolRelayClient {
     private var session: URLSession?
     private var socket: URLSessionWebSocketTask?
     private var receiveTask: Task<Void, Never>?
+    private var heartbeatTask: Task<Void, Never>?
     private var nextRequestID = 1
     private var pending: [Int: CheckedContinuation<Any, Error>] = [:]
     var onNotification: (@MainActor (String, [Any]) -> Void)?
@@ -56,6 +57,14 @@ final class V3PoolRelayClient {
             }
         }
         receiveTask = Task { await receiveLoop() }
+        heartbeatTask = Task {
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 25_000_000_000)
+                guard !Task.isCancelled, let socket = self.socket, socket.state == .running else { return }
+                do { try await self.sendPing(socket) }
+                catch { self.handleTransportFailure(error); return }
+            }
+        }
     }
 
     func subscribe() async throws -> [Any] {
@@ -104,6 +113,8 @@ final class V3PoolRelayClient {
     func disconnect() {
         receiveTask?.cancel()
         receiveTask = nil
+        heartbeatTask?.cancel()
+        heartbeatTask = nil
         socket?.cancel(with: .normalClosure, reason: nil)
         socket = nil
         session?.invalidateAndCancel()
@@ -127,14 +138,29 @@ final class V3PoolRelayClient {
                     processLine(String(line))
                 }
             } catch {
-                let waiting = pending.values
-                pending.removeAll()
-                for continuation in waiting { continuation.resume(throwing: error) }
-                socket.cancel(with: .abnormalClosure, reason: nil)
-                self.socket = nil
+                handleTransportFailure(error)
                 return
             }
         }
+    }
+
+    private func sendPing(_ socket: URLSessionWebSocketTask) async throws {
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
+            socket.sendPing { error in
+                if let error { continuation.resume(throwing: error) }
+                else { continuation.resume() }
+            }
+        }
+    }
+
+    private func handleTransportFailure(_ error: Error) {
+        let waiting = pending.values
+        pending.removeAll()
+        for continuation in waiting { continuation.resume(throwing: error) }
+        socket?.cancel(with: .abnormalClosure, reason: nil)
+        socket = nil
+        heartbeatTask?.cancel()
+        heartbeatTask = nil
     }
 
     private func processLine(_ line: String) {
