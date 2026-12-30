@@ -159,6 +159,8 @@ final class V3PoolRelayClient {
         for continuation in waiting { continuation.resume(throwing: error) }
         socket?.cancel(with: .abnormalClosure, reason: nil)
         socket = nil
+        session?.invalidateAndCancel()
+        session = nil
         heartbeatTask?.cancel()
         heartbeatTask = nil
     }
