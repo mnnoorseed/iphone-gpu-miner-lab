@@ -117,6 +117,19 @@ async function connect(){
  }catch(error){log("Connection failed: "+error.message);state.connected=false;$("start").disabled=true;}
  finally{$("connect").disabled=false;}
 }
+function updatePoolWorkCounters(progress=null){
+ const stats=state.poolSession?.snapshot();
+ if(!stats)return;
+ $("pool-jobs-received").textContent=String(stats.jobsReceived);
+ $("pool-jobs-activated").textContent=String(stats.jobsActivated);
+ $("pool-batches").textContent=stats.batchesCompleted.toLocaleString()+" / "+stats.batchesStarted.toLocaleString();
+ $("pool-hashes").textContent=stats.hashesProcessed.toLocaleString();
+ const active=stats.activeJob;
+ $("pool-job-state").textContent=active ? active.status+" · "+active.batchesCompleted.toLocaleString()+" batches" : "Waiting for work";
+ if(progress){
+  $("pool-job-progress").textContent=progress.jobId+" · "+progress.jobHashesProcessed.toLocaleString()+" hashes · nonce "+progress.jobNonceExclusive.toLocaleString()+" / 4,294,967,296";
+ }
+}
 function onPoolEvent(event){
  if(event.type==="connected"){
   state.poolConnected=true;
@@ -134,8 +147,10 @@ function onPoolEvent(event){
   log("Pool share difficulty set to "+event.difficulty+".");
  }else if(event.type==="job"){
   log("Pool job "+event.jobId+" received; clean_jobs="+String(event.cleanJobs)+".");
+  updatePoolWorkCounters();
  }else if(event.type==="work-ready"){
-  log("Pool work ready for "+event.jobId+" at share difficulty "+event.shareDifficulty+".");
+  log("Pool work activated for "+event.jobId+" at share difficulty "+event.shareDifficulty+".");
+  updatePoolWorkCounters();
  }else if(event.type==="share-result"){
   const stats=state.poolSession?.snapshot();
   $("pool-accepted").textContent=String(stats?.acceptedShares??0);
@@ -144,6 +159,7 @@ function onPoolEvent(event){
       (event.error?" · "+event.error:""));
  }else if(event.type==="progress"){
   $("hashrate").textContent=(event.hashrate/1e6).toFixed(2)+" MH/s";
+  updatePoolWorkCounters(event);
  }else if(event.type==="batch-adjusted"){
   log("Adaptive GPU batch "+event.direction+" · "+event.previousBatchSize.toLocaleString()+" → "+event.batchSize.toLocaleString()+
       " nonces · "+event.dispatchMs.toFixed(1)+" ms dispatch.");
