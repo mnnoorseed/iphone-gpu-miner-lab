@@ -52,11 +52,15 @@ final class MinerController: ObservableObject {
                     let engine = try MetalSHA256dEngine()
                     let midstate: [UInt32] = [0xbc909a33, 0x6358bff0, 0x90ccac7d, 0x1e59caa8, 0xc3c8d8e9, 0x4f0103c8, 0x96b18736, 0x4719f91b]
                     let tail: [UInt32] = [0x4b1e5e4a, 0x29ab5f49, 0xffff001d]
-                    let target: [UInt32] = [0x00000000, 0xffff0000, 0, 0, 0, 0, 0, 0]
-                    let result = try engine.runBatch(midstate: midstate, headerTailWords: tail, targetWords: target,
-                                                     nonceStart: 0x7c2bac1d, nonceCount: 1)
+                    let exactTarget: [UInt32] = [0x00000000, 0x0019d668, 0x9c085ae1, 0x65831e93, 0x4ff763ae, 0x46a2a6c1, 0x72b3f1b6, 0x0a8ce26f]
+                    let oneBelowTarget: [UInt32] = [0x00000000, 0x0019d668, 0x9c085ae1, 0x65831e93, 0x4ff763ae, 0x46a2a6c1, 0x72b3f1b6, 0x0a8ce26e]
                     let prefix = Data(hex: "0100000000000000000000000000000000000000000000000000000000000000000000003ba3edfd7a7b12b27ac72c3e67768f617fc81bc3888a51323a9fb8aa4b1e5e4a29ab5f49ffff001d")!
-                    guard result.candidateNonces.contains(0x7c2bac1d) else { return false }
+                    let exactResult = try engine.runBatch(midstate: midstate, headerTailWords: tail, targetWords: exactTarget,
+                                                          nonceStart: 0x7c2bac1d, nonceCount: 1)
+                    guard exactResult.candidateNonces.contains(0x7c2bac1d) else { return false }
+                    let belowResult = try engine.runBatch(midstate: midstate, headerTailWords: tail, targetWords: oneBelowTarget,
+                                                          nonceStart: 0x7c2bac1d, nonceCount: 1)
+                    guard !belowResult.candidateNonces.contains(0x7c2bac1d) else { return false }
                     return BitcoinShareVerifier.verify(
                         nonce: 0x7c2bac1d,
                         headerPrefix: prefix,
