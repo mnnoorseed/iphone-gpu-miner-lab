@@ -60,14 +60,18 @@ jobs:
           set -euo pipefail
           test -n "$CLOUDFLARE_API_TOKEN"
           test -n "$CLOUDFLARE_ACCOUNT_ID"
-          npx --yes wrangler@4 pages deploy dist \
-            --project-name mini-miner-v3-ui \
-            --branch v3/deep-core-validation
+          deploy_output="$(npx --yes wrangler@4 pages deploy dist \\
+            --project-name mini-miner-v3-ui \\
+            --branch v3/deep-core-validation 2>&1)"
+          printf '%s\\n' "$deploy_output"
+          deployment_url="$(printf '%s\\n' "$deploy_output" | sed -nE 's#.*(https://[[:alnum:]-]+\\.mini-miner-v3-ui\\.pages\\.dev).*#\\1#p' | tail -n 1)"
+          test -n "$deployment_url"
+          echo "V3_PAGES_DEPLOYMENT_URL=$deployment_url" >> "$GITHUB_ENV"
 
       - name: Verify production routes and deployed correction
         run: |
           set -euo pipefail
-          base="https://mini-miner-v3-ui.pages.dev"
+          base="$V3_PAGES_DEPLOYMENT_URL"
           for path in / /v3/ /v3/device/ /v3/device/client.js /v3/pool/pool-mining-session.js /v3/admin/ /v3/admin/client.js; do
             curl --fail --silent --show-error --retry 5 --retry-all-errors --retry-delay 2 "$base$path" -o /dev/null
           done
