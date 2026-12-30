@@ -10,7 +10,7 @@ struct NativeStratumWork: Sendable {
     let midstate: [UInt32]
     let shareTarget: Data
     let targetWords: [UInt32]
-    let shareDifficulty: UInt64
+    let shareDifficulty: Double
 }
 
 enum NativeStratumError: Error, LocalizedError {
@@ -46,12 +46,14 @@ final class NativeStratumWorkManager {
 
     private var extranonce1: String?
     private var extranonce2Size: Int?
-    private var difficulty: UInt64?
+    private var difficultyValue: Double?
+    private var difficultyNumerator: UInt64?
+    private var difficultyDenominator: UInt32?
     private var job: Job?
     private var generation: UInt64 = 0
 
     var hasJob: Bool { job != nil }
-    var currentDifficulty: UInt64? { difficulty }
+    var currentDifficulty: Double? { difficultyValue }
     var currentGeneration: UInt64? { job?.generation }
 
     func acceptSubscribe(_ result: [Any]) throws {
@@ -61,12 +63,14 @@ final class NativeStratumWorkManager {
               let sizeNumber = result[2] as? NSNumber else {
             throw NativeStratumError.invalidMessage("Invalid mining.subscribe result.")
         }
-        guard Self.isHex(extra1), (1...8).contains(sizeNumber.intValue) else {
+        guard Self.isHex(extra1), (1...16).contains(sizeNumber.intValue) else {
             throw NativeStratumError.invalidMessage("Unsupported pool extranonce parameters.")
         }
         extranonce1 = extra1.lowercased()
         extranonce2Size = sizeNumber.intValue
-        difficulty = nil
+        difficultyValue = nil
+        difficultyNumerator = nil
+        difficultyDenominator = nil
         generation &+= 1
         job = nil
     }
@@ -79,10 +83,13 @@ final class NativeStratumWorkManager {
                 throw NativeStratumError.invalidMessage("Invalid mining.set_difficulty notification.")
             }
             let raw = value.doubleValue
-            guard raw.isFinite, raw >= 1, raw <= Double(UInt32.max), raw.rounded() == raw else {
+            guard raw.isFinite, raw > 0,
+                  let fraction = Self.difficultyFraction(raw) else {
                 throw NativeStratumError.unsupportedDifficulty
             }
-            difficulty = UInt64(raw)
+            difficultyValue = raw
+            difficultyNumerator = fraction.numerator
+            difficultyDenominator = fraction.denominator
             if let current = job {
                 generation &+= 1
                 job = Job(id: current.id, prevhash: current.prevhash,
@@ -96,7 +103,7 @@ final class NativeStratumWorkManager {
             guard params.count == 2,
                   let extra1 = params[0] as? String,
                   let size = params[1] as? NSNumber,
-                  Self.isHex(extra1), (1...8).contains(size.intValue) else {
+                  Self.isHex(extra1), (1...16).contains(size.intValue) else {
                 throw NativeStratumError.invalidMessage("Invalid mining.set_extranonce notification.")
             }
             extranonce1 = extra1.lowercased()
@@ -140,7 +147,9 @@ final class NativeStratumWorkManager {
         guard let job, let extranonce1, let extranonce2Size else {
             throw NativeStratumError.subscriptionRequired
         }
-        guard let difficulty else { throw NativeStratumError.difficultyRequired }
+        guard let difficultyValue, let difficultyNumerator, let difficultyDenominator else {
+            throw NativeStratumError.difficultyRequired
+        }
         if extranonce2Size < 8 {
             let limit = UInt64(1) << UInt64(extranonce2Size * 8)
             guard extranonce2Counter < limit else { throw NativeStratumError.extranonceExhausted }
@@ -180,7 +189,7 @@ final class NativeStratumWorkManager {
         guard prefix.count == 76 else {
             throw NativeStratumError.invalidMessage("Assembled Bitcoin header prefix is not 76 bytes.")
         }
-        let targetWords = Self.shareTargetWords(difficulty: difficulty)
+        let targetWords = Self.shareTargetWords(numerator: difficultyNumerator, denominator: difficultyDenominator)
         var targetData = Data()
         for word in targetWords {
             var bigEndian = word.bigEndian
@@ -191,18 +200,83 @@ final class NativeStratumWorkManager {
                                  headerPrefix: prefix,
                                  midstate: SHA256Midstate.compute(prefix.prefix(64)),
                                  shareTarget: targetData, targetWords: targetWords,
-                                 shareDifficulty: difficulty)
+                                 shareDifficulty: difficultyValue)
     }
 
-    private static func shareTargetWords(difficulty: UInt64) -> [UInt32] {
-        var words: [UInt32] = [0x00000000, 0xffff0000, 0, 0, 0, 0, 0, 0]
-        var remainder: UInt64 = 0
-        for index in words.indices {
-            let dividend = (remainder << 32) | UInt64(words[index])
-            words[index] = UInt32(dividend / difficulty)
-            remainder = dividend % difficulty
+    // Convert the JSON number's decimal representation to an exact rational.
+    // The denominator is capped at UInt32 because the 256-bit target multiply
+    // uses 32-bit limbs; ordinary Stratum decimal difficulties fit comfortably.
+    private static func difficultyFraction(_ value: Double) -> (numerator: UInt64, denominator: UInt32)? {
+        let text = String(value).lowercased()
+        let scientific = text.split(separator: "e", maxSplits: 1, omittingEmptySubsequences: false)
+        let mantissa = String(scientific[0])
+        let exponent = scientific.count > 1 ? Int(scientific[1]) : 0
+        guard let exponent else { return nil }
+        let parts = mantissa.split(separator: ".", omittingEmptySubsequences: false)
+        guard parts.count <= 2 else { return nil }
+        let fractionDigits = parts.count == 2 ? parts[1].count : 0
+        let digits = parts.joined()
+        guard !digits.isEmpty, var numerator = UInt64(digits) else { return nil }
+        var denominator: UInt64 = 1
+        let scale = exponent - fractionDigits
+        func powerOfTen(_ count: Int) -> UInt64? {
+            guard count >= 0, count <= 19 else { return nil }
+            var result: UInt64 = 1
+            for _ in 0..<count {
+                let (next, overflow) = result.multipliedReportingOverflow(by: 10)
+                if overflow { return nil }
+                result = next
+            }
+            return result
         }
-        return words
+        if scale >= 0 {
+            guard let multiplier = powerOfTen(scale) else { return nil }
+            let (scaled, overflow) = numerator.multipliedReportingOverflow(by: multiplier)
+            guard !overflow else { return nil }
+            numerator = scaled
+        } else {
+            guard let divisor = powerOfTen(-scale) else { return nil }
+            denominator = divisor
+        }
+        guard numerator > 0 else { return nil }
+        var a = numerator, b = denominator
+        while b != 0 { let remainder = a % b; a = b; b = remainder }
+        numerator /= a
+        denominator /= a
+        guard denominator <= UInt64(UInt32.max) else { return nil }
+        return (numerator, UInt32(denominator))
+    }
+
+    private static func shareTargetWords(numerator: UInt64, denominator: UInt32) -> [UInt32] {
+        // Bitcoin difficulty-one target in big-endian 32-bit limbs.
+        let difficultyOne: [UInt32] = [0x00000000, 0xffff0000, 0, 0, 0, 0, 0, 0]
+        // Compute floor(diff1Target * denominator / numerator) in 288 bits.
+        var product = [UInt32](repeating: 0, count: 9)
+        var carry: UInt64 = 0
+        for index in stride(from: 7, through: 0, by: -1) {
+            let value = UInt64(difficultyOne[index]) * UInt64(denominator) + carry
+            product[index + 1] = UInt32(truncatingIfNeeded: value)
+            carry = value >> 32
+        }
+        product[0] = UInt32(carry)
+
+        var quotient = [UInt32](repeating: 0, count: 9)
+        var remainder: UInt64 = 0
+        for index in 0..<9 {
+            // Long division in base 2^32. dividingFullWidth safely handles
+            // a 96-bit (remainder * 2^32 + limb) dividend.
+            let high = remainder >> 32
+            let low = (remainder << 32) | UInt64(product[index])
+            let division = numerator.dividingFullWidth((high: high, low: low))
+            quotient[index] = UInt32(division.quotient)
+            remainder = division.remainder
+        }
+
+        // Clamp targets above uint256 and prevent a zero target after flooring.
+        if quotient[0] != 0 { return [UInt32](repeating: UInt32.max, count: 8) }
+        var result = Array(quotient[1...8])
+        if result.allSatisfy({ $0 == 0 }) { result[7] = 1 }
+        return result
     }
 
     private static func doubleSHA256(_ data: Data) -> Data {
