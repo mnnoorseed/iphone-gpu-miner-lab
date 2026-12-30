@@ -105,8 +105,9 @@ jobs:
               expiry = expiry.replace(tzinfo=datetime.timezone.utc)
           if expiry <= datetime.datetime.now(datetime.timezone.utc):
               raise SystemExit("Provisioning profile is expired.")
+          normalize_udid = lambda value: "".join(character for character in value.upper() if character.isalnum())
           devices = profile.get("ProvisionedDevices") or []
-          if udid.upper() not in {item.upper() for item in devices}:
+          if normalize_udid(udid) not in {normalize_udid(item) for item in devices}:
               raise SystemExit("The target iPhone UDID is not included in the provisioning profile.")
           print("Provisioning profile validated for the target iPhone and Mini Miner bundle ID.")
           PY
