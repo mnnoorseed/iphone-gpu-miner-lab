@@ -31,7 +31,7 @@ final class MinerController: ObservableObject {
     private let device = MTLCreateSystemDefaultDevice()
     var canStartMining: Bool {
         selfTestStatus == "Genesis vector passed" && poolClient?.isConnected == true &&
-        workManager.hasJob && workManager.currentDifficulty != nil && !isMining &&
+        workManager.hasJob && workManager.currentDifficulty != nil && !isMining && !isBenchmarking &&
         ProcessInfo.processInfo.thermalState != .critical
     }
     private var thermalStateName: String {
@@ -265,7 +265,7 @@ final class MinerController: ObservableObject {
             warning = "Connect and authorize with Public Pool, then wait for a valid Stratum job."
             return
         }
-        guard !isMining else { return }
+        guard !isMining, !isBenchmarking else { return }
         do {
             let engine = try MetalSHA256dEngine(device: device)
             isMining = true
