@@ -9,6 +9,7 @@ final class MinerController: ObservableObject {
     @Published private(set) var selfTestStatus = "Not run"
     @Published private(set) var gpuName = "—"
     @Published private(set) var thermalLabel = "Unknown"
+    @Published private(set) var thermalWorkloadScale = 1.0
     @Published private(set) var thermalColor: Color = .secondary
     @Published private(set) var isMining = false
     @Published private(set) var hashrate = 0.0
@@ -81,20 +82,24 @@ final class MinerController: ObservableObject {
         switch state {
         case .nominal:
             thermalLabel = "Nominal"
+            thermalWorkloadScale = 1.0
             thermalColor = .green
         case .fair:
-            thermalLabel = "Fair"
+            thermalLabel = "Fair — 80% workload ceiling"
+            thermalWorkloadScale = 0.8
             thermalColor = .yellow
         case .serious:
-            thermalLabel = "Serious — reduce GPU load"
+            thermalLabel = "Serious — 50% workload ceiling"
+            thermalWorkloadScale = 0.5
             thermalColor = .orange
-            if isMining { stop() }
         case .critical:
             thermalLabel = "Critical — mining stopped"
+            thermalWorkloadScale = 0.0
             thermalColor = .red
             stop()
         @unknown default:
             thermalLabel = "Unknown"
+            thermalWorkloadScale = 0.5
             thermalColor = .secondary
         }
         if coolingAssistEnabled {
