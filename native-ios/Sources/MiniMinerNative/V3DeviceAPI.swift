@@ -11,7 +11,7 @@ enum V3DeviceAPIError: Error, LocalizedError {
     }
 }
 
-struct V3DeviceAPI {
+struct V3DeviceAPI: Sendable {
     let configuration: V3DeviceConfiguration
 
     func reportProfile(maxBatchSize: Int, thermalState: String,
