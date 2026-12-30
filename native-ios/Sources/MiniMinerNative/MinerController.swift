@@ -388,10 +388,19 @@ final class MinerController: ObservableObject {
             thermalWorkloadScale = 0.5
             thermalColor = .secondary
         }
-        if coolingAssistEnabled {
-            warning = "Cooling assist profile enabled. iOS does not expose a universal external-fan sensor or fan-control API."
-        } else if state == .nominal {
-            warning = "Native Metal compute engine is under development."
+        switch state {
+        case .critical:
+            warning = "Critical iOS thermal state. Mining has been stopped."
+        case .serious:
+            warning = "Serious thermal state. GPU duty cycle is limited to 50%."
+        case .fair:
+            warning = "Fair thermal state. GPU duty cycle is limited to 80%."
+        case .nominal:
+            warning = coolingAssistEnabled
+                ? "External fan marked active manually; iOS cannot verify its operation."
+                : "Thermal state nominal. External cooling is optional."
+        @unknown default:
+            warning = "Thermal state unknown. Conservative 50% workload ceiling applied."
         }
     }
 }
