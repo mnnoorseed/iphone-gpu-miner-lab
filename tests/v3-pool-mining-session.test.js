@@ -383,3 +383,25 @@ test("actual GPU allocation becomes the adaptive ceiling when the engine returns
   assert.equal(fixture.session.batchController.maxBatchSize, 2);
   assert.equal(fixture.session.batchController.minBatchSize, 2);
 });
+
+
+test("job lifecycle telemetry distinguishes activation from completed GPU work", async () => {
+  const fixture = makeFixture();
+  await fixture.session.connect();
+  const mining = fixture.session.start();
+  for (let i = 0; i < 100 && !fixture.events.some(event => event.type === "progress"); i++) {
+    await new Promise(resolve => setTimeout(resolve, 2));
+  }
+  fixture.session.stop();
+  await mining;
+  const stats = fixture.session.snapshot();
+  assert.equal(stats.jobsReceived, 0, "fixture's initial job was not a live notification");
+  assert.equal(stats.jobsActivated, 1);
+  assert.ok(stats.batchesStarted >= 1);
+  assert.ok(stats.batchesCompleted >= 1);
+  assert.equal(stats.batchesCompleted, stats.batchesStarted);
+  assert.equal(stats.hashesProcessed, stats.totalHashes);
+  assert.equal(stats.activeJob.status, "active");
+  assert.ok(fixture.events.some(event => event.type === "progress" &&
+    event.jobId === "job-1" && event.jobBatchesCompleted >= 1 && event.jobHashesProcessed >= 4));
+});
