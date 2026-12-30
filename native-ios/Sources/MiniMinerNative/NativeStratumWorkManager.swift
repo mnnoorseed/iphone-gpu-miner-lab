@@ -147,17 +147,26 @@ final class NativeStratumWorkManager {
             throw NativeStratumError.invalidMessage("Could not decode Stratum job hex.")
         }
 
-        var merkle = Self.doubleSHA256(coinbase1 + extra1 + extra2 + coinbase2)
+        var coinbase = coinbase1
+        coinbase.append(extra1)
+        coinbase.append(extra2)
+        coinbase.append(coinbase2)
+        var merkle = Self.doubleSHA256(coinbase)
         for branchHex in job.branches {
             guard let branch = Data(hex: branchHex) else {
                 throw NativeStratumError.invalidMessage("Invalid Merkle branch.")
             }
-            merkle = Self.doubleSHA256(merkle + branch)
+            var branchInput = merkle
+            branchInput.append(branch)
+            merkle = Self.doubleSHA256(branchInput)
         }
 
         let headerPrevhash = Self.wordSwap(prevhash)
-        let prefix = Self.reverse(version) + headerPrevhash + merkle +
-                     Self.reverse(ntime) + Self.reverse(nbits)
+        var prefix = Self.reverse(version)
+        prefix.append(headerPrevhash)
+        prefix.append(merkle)
+        prefix.append(Self.reverse(ntime))
+        prefix.append(Self.reverse(nbits))
         guard prefix.count == 76 else {
             throw NativeStratumError.invalidMessage("Assembled Bitcoin header prefix is not 76 bytes.")
         }
@@ -210,10 +219,3 @@ final class NativeStratumWorkManager {
     }
 }
 
-private extension Data {
-    static func + (lhs: Data, rhs: Data) -> Data {
-        var value = lhs
-        value.append(rhs)
-        return value
-    }
-}
