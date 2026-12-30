@@ -90,6 +90,12 @@ final class MinerController: ObservableObject {
                     }
                     self.handlePoolNotification(method: method, params: params)
                 }
+                client.onDisconnect = { [weak self] error in
+                    guard let self else { return }
+                    self.stop()
+                    self.poolStatus = "Disconnected"
+                    self.warning = "Pool relay disconnected: " + error.localizedDescription
+                }
                 try await client.connect(apiBase: apiBase, deviceID: deviceID, credential: deviceCredential)
                 let subscription = try await client.subscribe()
                 try workManager.acceptSubscribe(subscription)
