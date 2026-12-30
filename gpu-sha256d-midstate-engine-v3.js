@@ -38,7 +38,7 @@ void main(){
  out1=uvec4(digest[4],digest[5],digest[6],digest[7]);
  out2=uvec4(hit?1u:0u,nonce,0u,0u);
 }`;
-const COMPACT_FRAGMENT = FRAGMENT.replace('layout(location=0) out uvec4 out0; layout(location=1) out uvec4 out1; layout(location=2) out uvec4 out2;','layout(location=0) out uvec4 out2;').replace(/out0=uvec4\\(digest\\[0\\],digest\\[1\\],digest\\[2\\],digest\\[3\\]\\);\\s*out1=uvec4\\(digest\\[4\\],digest\\[5\\],digest\\[6\\],digest\\[7\\]\\);/, '');
+const COMPACT_FRAGMENT = FRAGMENT.replace('layout(location=0) out uvec4 out0; layout(location=1) out uvec4 out1; layout(location=2) out uvec4 out2;','layout(location=0) out uvec4 out2;').replace(/out0=uvec4\(digest\[0\],digest\[1\],digest\[2\],digest\[3\]\);\s*out1=uvec4\(digest\[4\],digest\[5\],digest\[6\],digest\[7\]\);/, '');
 const VERTEX = `#version 300 es
 void main(){vec2 p=vec2(float((gl_VertexID<<1)&2),float(gl_VertexID&2));gl_Position=vec4(p*2.0-1.0,0.0,1.0);}`;
 
