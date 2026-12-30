@@ -116,6 +116,16 @@ final class MinerController: ObservableObject {
         }
     }
 
+    func disconnectPool() {
+        stop()
+        poolClient?.disconnect()
+        poolClient = nil
+        poolSubscribed = false
+        pendingPoolNotifications.removeAll()
+        poolStatus = "Disconnected"
+        currentJobStatus = "Waiting for job"
+    }
+
     private func handlePoolNotification(method: String, params: [Any]) {
         do {
             _ = try workManager.acceptNotification(method: method, params: params)
