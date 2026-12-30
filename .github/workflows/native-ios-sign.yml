@@ -1,6 +1,12 @@
 name: Sign Mini Miner Native for iPhone
 
 on:
+  push:
+    branches:
+      - native/ios-standalone
+    paths:
+      - "native-ios/**"
+      - ".github/workflows/native-ios-sign.yml"
   workflow_dispatch:
     inputs:
       distribution:
@@ -13,7 +19,7 @@ on:
         default: development
       device_udid:
         description: Registered iPhone UDID included in the provisioning profile
-        required: true
+        required: false
         type: string
 
 permissions:
@@ -28,18 +34,33 @@ jobs:
       IOS_CERTIFICATE_PASSWORD: ${{ secrets.IOS_CERTIFICATE_PASSWORD }}
       IOS_PROVISIONING_PROFILE_BASE64: ${{ secrets.IOS_PROVISIONING_PROFILE_BASE64 }}
       IOS_TEAM_ID: ${{ secrets.IOS_TEAM_ID }}
-      DISTRIBUTION: ${{ inputs.distribution }}
-      TARGET_UDID: ${{ inputs.device_udid }}
+      IOS_DEVICE_UDID: ${{ secrets.IOS_DEVICE_UDID }}
+      DISTRIBUTION: ${{ inputs.distribution || 'development' }}
+      TARGET_UDID: ${{ inputs.device_udid || secrets.IOS_DEVICE_UDID }}
     steps:
       - uses: actions/checkout@v4
         with:
           ref: native/ios-standalone
 
+      - name: Check whether iPhone signing is configured
+        id: signing-preflight
+        shell: bash
+        run: |
+          if [[ -z "$IOS_CERTIFICATE_BASE64" || -z "$IOS_CERTIFICATE_PASSWORD" ||
+                -z "$IOS_PROVISIONING_PROFILE_BASE64" || -z "$IOS_TEAM_ID" ||
+                -z "$TARGET_UDID" ]]; then
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Signed IPA packaging is waiting for Apple signing secrets and a registered iPhone UDID."
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Validate signing materials and install them in an ephemeral keychain
+        if: steps.signing-preflight.outputs.ready == 'true'
         shell: bash
         run: |
           set -euo pipefail
-          for name in IOS_CERTIFICATE_BASE64 IOS_CERTIFICATE_PASSWORD IOS_PROVISIONING_PROFILE_BASE64 IOS_TEAM_ID; do
+          for name in IOS_CERTIFICATE_BASE64 IOS_CERTIFICATE_PASSWORD IOS_PROVISIONING_PROFILE_BASE64 IOS_TEAM_ID IOS_DEVICE_UDID; do
             if [[ -z "${!name}" ]]; then
               echo "::error::Missing required GitHub Actions secret: $name"
               exit 1
@@ -108,12 +129,14 @@ jobs:
           echo "SIGN_IDENTITY=$SIGN_IDENTITY" >> "$GITHUB_ENV"
 
       - name: Generate Xcode project
+        if: steps.signing-preflight.outputs.ready == 'true'
         working-directory: native-ios
         run: |
           brew install xcodegen
           xcodegen generate
 
       - name: Archive signed iOS application
+        if: steps.signing-preflight.outputs.ready == 'true'
         working-directory: native-ios
         run: |
           xcodebuild \
@@ -132,6 +155,7 @@ jobs:
             archive
 
       - name: Export and verify installable IPA
+        if: steps.signing-preflight.outputs.ready == 'true'
         run: |
           set -euo pipefail
           python3 - "$RUNNER_TEMP/ExportOptions.plist" "$DISTRIBUTION" "$IOS_TEAM_ID" "$PROFILE_NAME" <<'PY'
@@ -167,6 +191,7 @@ jobs:
           cp "$IPA_PATH" "$RUNNER_TEMP/final-ipa/MiniMinerNative-signed.ipa"
 
       - name: Upload signed iPhone IPA
+        if: steps.signing-preflight.outputs.ready == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: MiniMinerNative-signed-ipa
@@ -175,7 +200,7 @@ jobs:
           retention-days: 14
 
       - name: Remove ephemeral signing keychain
-        if: always()
+        if: always() && steps.signing-preflight.outputs.ready == 'true'
         run: |
           if [[ -n "${KEYCHAIN_PATH:-}" ]]; then
             security delete-keychain "$KEYCHAIN_PATH" || true
