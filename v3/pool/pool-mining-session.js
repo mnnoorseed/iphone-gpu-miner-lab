@@ -179,7 +179,8 @@ export class PoolMiningSession {
         const stats = this.getJobStats(result.jobId, result.generation);
         stats.status = "received";
         for (const [key, prior] of this.jobStats) {
-          if (prior.status !== "completed" && !this.workManager.jobs?.has(prior.jobId)) {
+          const retained = this.workManager.jobs?.get(prior.jobId);
+          if (prior.status !== "completed" && (!retained || retained.generation !== prior.generation)) {
             prior.status = "superseded";
           }
         }
