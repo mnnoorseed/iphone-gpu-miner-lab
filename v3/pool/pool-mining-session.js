@@ -258,7 +258,10 @@ export class PoolMiningSession {
     let nonce = 0;
     let work = null;
     let engine = null;
-    const startedAt = Date.now();
+    // Keep the cumulative lifetime counter separate from the per-start rate window.
+    // A stop/restart must never divide old hashes by the new session's short elapsed time.
+    const startedAt = this.clock();
+    let sessionHashes = 0;
 
     const disposeEngine = () => {
       if (engine) {
@@ -347,6 +350,7 @@ export class PoolMiningSession {
         const dispatchElapsedMs = Math.max(0.01, this.clock() - dispatchStarted);
         const hits = engine.getHits();
         this.totalHashes += validCount;
+        sessionHashes += validCount;
 
         for (const hit of hits) {
           if (!this.running) break;
@@ -405,9 +409,11 @@ export class PoolMiningSession {
           }
         }
         this.emit("progress", {
-          hashes: this.totalHashes,
-          elapsedMs: Date.now() - startedAt,
-          hashrate: this.totalHashes / Math.max(0.001, (Date.now() - startedAt) / 1000),
+          // hashes/hashrate are scoped to this start() invocation; totalHashes is lifetime cumulative.
+          hashes: sessionHashes,
+          totalHashes: this.totalHashes,
+          elapsedMs: Math.max(0, this.clock() - startedAt),
+          hashrate: sessionHashes / Math.max(0.001, (this.clock() - startedAt) / 1000),
           nonce, extranonce2Counter, batchSize: engine.count,
           dispatchMs: dispatchElapsedMs, dispatchEmaMs: adaptation.emaDispatchMs
         });
