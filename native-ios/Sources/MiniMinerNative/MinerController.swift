@@ -34,6 +34,15 @@ final class MinerController: ObservableObject {
         workManager.hasJob && workManager.currentDifficulty != nil && !isMining &&
         ProcessInfo.processInfo.thermalState != .critical
     }
+    private var thermalStateName: String {
+        switch ProcessInfo.processInfo.thermalState {
+        case .nominal: return "nominal"
+        case .fair: return "fair"
+        case .serious: return "serious"
+        case .critical: return "critical"
+        @unknown default: return "unknown"
+        }
+    }
     private var poolClient: V3PoolRelayClient?
     private let workManager = NativeStratumWorkManager()
     private var miningTask: Task<Void, Never>?
@@ -111,6 +120,9 @@ final class MinerController: ObservableObject {
                 }
                 poolStatus = workManager.hasJob && workManager.currentDifficulty != nil
                     ? "Authorized · job ready" : "Authorized · waiting for job"
+                try? await V3DeviceAPI(configuration: V3DeviceConfiguration(
+                    apiBase: apiBase, deviceID: deviceID, credential: deviceCredential
+                )).reportProfile(maxBatchSize: 65_536, thermalState: thermalStateName)
                 warning = "Pool connection authorized. Native mining is available after the GPU self-test passes."
             } catch {
                 poolStatus = "Connection failed"
@@ -230,6 +242,11 @@ final class MinerController: ObservableObject {
             if result.seconds > 0 {
                 hashrate = Double(result.hashes) / result.seconds
                 benchmarkStatus = result.stoppedForThermal ? "Stopped by thermal protection" : String(format: "%.2f MH/s", hashrate / 1_000_000)
+                let configuration = V3DeviceConfiguration(apiBase: apiBase, deviceID: deviceID, credential: deviceCredential)
+                try? await V3DeviceAPI(configuration: configuration).reportProfile(
+                    maxBatchSize: 65_536, thermalState: thermalStateName,
+                    benchmarkHashes: result.hashes, benchmarkElapsedMs: result.seconds * 1000
+                )
             } else {
                 benchmarkStatus = "Benchmark failed or thermal stop"
             }
@@ -281,6 +298,8 @@ final class MinerController: ObservableObject {
         var extranonce2Counter: UInt64 = 0
         var nextNonce: UInt64 = 0
         var sessionHashes: UInt64 = 0
+        var profileHashes = 0
+        var profileStarted = DispatchTime.now().uptimeNanoseconds
         var batchSize = 65_536
         let sessionStarted = DispatchTime.now().uptimeNanoseconds
         do {
@@ -363,8 +382,20 @@ final class MinerController: ObservableObject {
                     if workManager.currentGeneration != work.generation { continue }
                     nextNonce += UInt64(count)
                     sessionHashes += UInt64(count)
-                    let elapsed = Double(DispatchTime.now().uptimeNanoseconds - sessionStarted) / 1_000_000_000
+                    profileHashes += count
+                    let now = DispatchTime.now().uptimeNanoseconds
+                    let elapsed = Double(now - sessionStarted) / 1_000_000_000
                     if elapsed > 0 { hashrate = Double(sessionHashes) / elapsed }
+                    let profileElapsedMs = Double(now - profileStarted) / 1_000_000
+                    if profileElapsedMs >= 60_000 {
+                        let configuration = V3DeviceConfiguration(apiBase: apiBase, deviceID: deviceID, credential: deviceCredential)
+                        try? await V3DeviceAPI(configuration: configuration).reportProfile(
+                            maxBatchSize: batchSize, thermalState: thermalStateName,
+                            benchmarkHashes: profileHashes, benchmarkElapsedMs: profileElapsedMs
+                        )
+                        profileHashes = 0
+                        profileStarted = DispatchTime.now().uptimeNanoseconds
+                    }
 
                     if dispatchSeconds > 0.22, batchSize > 4_096 {
                         batchSize = max(4_096, batchSize * 4 / 5)
