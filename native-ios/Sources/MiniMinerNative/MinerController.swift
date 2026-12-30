@@ -378,6 +378,10 @@ final class MinerController: ObservableObject {
                             case .invalidEndpoint:
                                 throw submitError
                             }
+                        } catch {
+                            unknownShares += 1
+                            warning = "Share submission transport error; status is unknown. Nonce will not be resubmitted."
+                            if !client.isConnected { throw error }
                         }
                     }
 
