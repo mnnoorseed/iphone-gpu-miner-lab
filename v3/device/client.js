@@ -5,7 +5,7 @@ import { PoolMiningSession } from "../pool/pool-mining-session.js";
 
 const $ = id => document.getElementById(id);
 const MAX_NONCE_SPACE = 0x100000000;
-const state = { connected:false, running:false, api:"", deviceId:"", credential:"", maxTexture:0, maxBatchSize:0, renderer:"", currentWork:null, benchmarkHps:null, poolSession:null, poolConnected:false, poolAutoReconnect:false, poolEverConnected:false, poolWasMining:false, poolReconnectTimer:null, poolReconnectAttempts:0, lastPoolProgressLogAt:0 };
+const state = { connected:false, running:false, api:"", deviceId:"", credential:"", maxTexture:0, maxBatchSize:0, renderer:"", currentWork:null, benchmarkHps:null, poolSession:null, poolConnected:false, poolAutoReconnect:false, poolEverConnected:false, poolWasMining:false, poolReconnectTimer:null, poolReconnectAttempts:0, lastPoolProgressLogAt:0, lastPoolUiUpdateAt:0, poolUiTimer:null, pendingPoolProgress:null, pendingPoolHashrate:undefined };
 const memoryBudget = () => Number($("memory").value);
 const hexToBytes = value => Uint8Array.from(value.match(/../g) || [], pair => Number.parseInt(pair,16));
 const bytesToHex = value => Array.from(value,byte=>byte.toString(16).padStart(2,"0")).join("");
@@ -117,7 +117,7 @@ async function connect(){
  }catch(error){log("Connection failed: "+error.message);state.connected=false;$("start").disabled=true;}
  finally{$("connect").disabled=false;}
 }
-function updatePoolWorkCounters(progress=null){
+function renderPoolTelemetry(){
  const stats=state.poolSession?.snapshot();
  if(!stats)return;
  $("pool-jobs-received").textContent=String(stats.jobsReceived);
@@ -127,8 +127,28 @@ function updatePoolWorkCounters(progress=null){
  $("pool-nonce-spaces").textContent=stats.nonceSpacesExhausted.toLocaleString();
  const active=stats.activeJob;
  $("pool-job-state").textContent=active ? active.status+" · "+active.batchesCompleted.toLocaleString()+" batches" : "Waiting for work";
- if(progress){
+ if(state.pendingPoolProgress){
+  const progress=state.pendingPoolProgress;
   $("pool-job-progress").textContent=progress.jobId+" · "+progress.jobHashesProcessed.toLocaleString()+" hashes · nonce "+progress.jobNonceExclusive.toLocaleString()+" / 4,294,967,296";
+ }
+}
+function schedulePoolUiUpdate(progress=null){
+ if(progress)state.pendingPoolProgress=progress;
+ const now=performance.now(),elapsed=now-state.lastPoolUiUpdateAt;
+ const render=()=>{
+  state.poolUiTimer=null;
+  state.lastPoolUiUpdateAt=performance.now();
+  if(state.pendingPoolHashrate!==undefined){
+   $("hashrate").textContent=(state.pendingPoolHashrate/1e6).toFixed(2)+" MH/s";
+   state.pendingPoolHashrate=undefined;
+  }
+  renderPoolTelemetry();
+ };
+ if(elapsed>=1000){
+  if(state.poolUiTimer){clearTimeout(state.poolUiTimer);state.poolUiTimer=null;}
+  render();
+ }else if(!state.poolUiTimer){
+  state.poolUiTimer=setTimeout(render,Math.max(0,1000-elapsed));
  }
 }
 function onPoolEvent(event){
@@ -148,10 +168,10 @@ function onPoolEvent(event){
   log("Pool share difficulty set to "+event.difficulty+".");
  }else if(event.type==="job"){
   log("Pool job "+event.jobId+" received; clean_jobs="+String(event.cleanJobs)+".");
-  updatePoolWorkCounters();
+  schedulePoolUiUpdate();
  }else if(event.type==="work-ready"){
   log("Pool work activated for "+event.jobId+" at share difficulty "+event.shareDifficulty+".");
-  updatePoolWorkCounters();
+  schedulePoolUiUpdate();
  }else if(event.type==="share-result"){
   const stats=state.poolSession?.snapshot();
   $("pool-accepted").textContent=String(stats?.acceptedShares??0);
@@ -159,8 +179,8 @@ function onPoolEvent(event){
   log("Pool share "+event.status+" · job "+event.jobId+" · nonce "+event.nonce+
       (event.error?" · "+event.error:""));
  }else if(event.type==="progress"){
-  $("hashrate").textContent=(event.hashrate/1e6).toFixed(2)+" MH/s";
-  updatePoolWorkCounters(event);
+  state.pendingPoolHashrate=event.hashrate;
+  schedulePoolUiUpdate(event);
   const now=performance.now();
   if(event.batchesCompleted>0 && now-state.lastPoolProgressLogAt>=15000){
    state.lastPoolProgressLogAt=now;
