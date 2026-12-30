@@ -75,7 +75,7 @@ struct DashboardView: View {
                                     .frame(maxWidth: .infinity).padding(.vertical, 8)
                             }
                             .buttonStyle(.borderedProminent).tint(.green)
-                            .disabled(miner.isMining || miner.selfTestStatus != "Genesis vector passed" || !miner.poolStatus.contains("job ready"))
+                            .disabled(!miner.canStartMining)
                             Button(action: miner.stop) {
                                 Label("Stop mining", systemImage: "stop.fill")
                                     .frame(maxWidth: .infinity).padding(.vertical, 8)
