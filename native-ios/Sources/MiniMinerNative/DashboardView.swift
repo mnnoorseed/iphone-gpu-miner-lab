@@ -28,6 +28,7 @@ struct DashboardView: View {
                         metricTile("ENGINE", value: miner.engineStatus, symbol: "memorychip")
                     }
                     HStack(spacing: 12) {
+                        metricTile("SHA-256d TEST", value: miner.selfTestStatus, symbol: "checkmark.shield")
                         metricTile("THERMAL", value: miner.thermalLabel, symbol: "thermometer.medium", tint: miner.thermalColor)
                         metricTile("POOL", value: "Not connected", symbol: "network")
                     }
