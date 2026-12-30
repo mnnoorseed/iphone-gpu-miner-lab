@@ -61,6 +61,7 @@ jobs:
           grep -Fq 'hashesProcessed' dist/v3/pool/pool-mining-session.js
           grep -Fq 'pool-jobs-received' dist/v3/device/index.html
           grep -Fq 'pool-batches' dist/v3/device/index.html
+          grep -Fq 'pool-hashes' dist/v3/device/index.html
           find dist -type f -print | sort
 
       - name: Deploy complete V3 Pages site
@@ -77,16 +78,29 @@ jobs:
           test -n "$deployment_url"
           echo "V3_PAGES_DEPLOYMENT_URL=$deployment_url" >> "$GITHUB_ENV"
 
-      - name: Verify production routes and deployed correction
+      - name: Verify served device page and runtime modules
         run: |
           set -euo pipefail
           base="$V3_PAGES_DEPLOYMENT_URL"
           for path in / /v3/ /v3/device/ /v3/device/client.js /v3/pool/pool-mining-session.js /v3/admin/ /v3/admin/client.js; do
             curl --fail --silent --show-error --retry 5 --retry-all-errors --retry-delay 2 "$base$path" -o /dev/null
           done
-          curl --fail --silent --show-error --retry 5 --retry-all-errors --retry-delay 2 "$base/v3/device/client.js" -o /tmp/v3-device-client.js
+          curl --fail --silent --show-error --retry 5 --retry-all-errors --retry-delay 2 "$base/v3/device/client.js?deployment=$GITHUB_SHA" -o /tmp/v3-device-client.js
           grep -Fq '../pool/pool-mining-session.js' /tmp/v3-device-client.js
-          curl --fail --silent --show-error --retry 5 --retry-all-errors --retry-delay 2 "$base/v3/device/index.html?deployment=$GITHUB_SHA" -o /tmp/v3-device-index.html
-          grep -Fq 'pool-jobs-received' /tmp/v3-device-index.html
-          grep -Fq 'pool-batches' /tmp/v3-device-index.html
-          grep -Fq 'pool-hashes' /tmp/v3-device-index.html
+          curl --fail --silent --show-error --retry 5 --retry-all-errors --retry-delay 2 -D /tmp/v3-device-dir.headers "$base/v3/device/?deployment=$GITHUB_SHA" -o /tmp/v3-device-dir.html
+          curl --fail --silent --show-error --retry 5 --retry-all-errors --retry-delay 2 -D /tmp/v3-device-file.headers "$base/v3/device/index.html?deployment=$GITHUB_SHA" -o /tmp/v3-device-file.html
+          echo "Directory route headers:"
+          cat /tmp/v3-device-dir.headers
+          echo "Directory route bytes and checksum:"
+          wc -c /tmp/v3-device-dir.html
+          sha256sum /tmp/v3-device-dir.html
+          echo "Explicit index route headers:"
+          cat /tmp/v3-device-file.headers
+          echo "Explicit index route bytes and checksum:"
+          wc -c /tmp/v3-device-file.html
+          sha256sum /tmp/v3-device-file.html
+          echo "Served HTML marker diagnostics:"
+          grep -nE 'pool-jobs-received|pool-batches|pool-hashes' /tmp/v3-device-dir.html /tmp/v3-device-file.html || true
+          grep -Fq 'pool-jobs-received' /tmp/v3-device-dir.html
+          grep -Fq 'pool-batches' /tmp/v3-device-dir.html
+          grep -Fq 'pool-hashes' /tmp/v3-device-dir.html
