@@ -10,6 +10,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: native-ios-${{ github.event.pull_request.head.ref || github.ref_name }}
+  cancel-in-progress: true
+
 
 jobs:
   ios-simulator-build:
