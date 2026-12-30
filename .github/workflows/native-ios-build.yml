@@ -1,0 +1,37 @@
+name: Native iOS Build
+
+on:
+  push:
+    branches:
+      - native/ios-metal
+    paths:
+      - "native-ios/**"
+      - ".github/workflows/native-ios-build.yml"
+  pull_request:
+    paths:
+      - "native-ios/**"
+      - ".github/workflows/native-ios-build.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  ios-simulator-build:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install XcodeGen
+        run: brew install xcodegen
+      - name: Generate Xcode project
+        working-directory: native-ios
+        run: xcodegen generate
+      - name: Build iOS Simulator target
+        working-directory: native-ios
+        run: |
+          xcodebuild \
+            -project MiniMinerNative.xcodeproj \
+            -scheme MiniMinerNative \
+            -destination 'generic/platform=iOS Simulator' \
+            CODE_SIGNING_ALLOWED=NO \
+            build
