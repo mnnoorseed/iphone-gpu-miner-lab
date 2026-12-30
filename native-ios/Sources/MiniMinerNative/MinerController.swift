@@ -117,11 +117,11 @@ final class MinerController: ObservableObject {
 
     private func handlePoolNotification(method: String, params: [Any]) {
         do {
-            let changed = try workManager.acceptNotification(method: method, params: params)
+            _ = try workManager.acceptNotification(method: method, params: params)
             if method == "mining.set_difficulty", let difficulty = workManager.currentDifficulty {
                 poolDifficulty = String(difficulty)
             }
-            if changed || workManager.hasJob, workManager.currentDifficulty != nil {
+            if workManager.hasJob, workManager.currentDifficulty != nil {
                 let work = try workManager.buildWork(extranonce2Counter: 0)
                 currentJobStatus = "Job " + work.jobID + " · generation " + String(work.generation)
                 if isMining { poolStatus = "Mining · job updated" }
