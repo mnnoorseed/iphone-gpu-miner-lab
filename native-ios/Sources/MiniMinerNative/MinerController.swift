@@ -48,7 +48,7 @@ final class MinerController: ObservableObject {
             do {
                 let passed = try await Task.detached(priority: .userInitiated) { () throws -> Bool in
                     let engine = try MetalSHA256dEngine()
-                    let midstate: [UInt32] = [0xbc909a33, 0x6358bff0, 0x90ccac7d, 0x1e59caa8, 0xc3c8d8e9, 0x4f0103c8, 0x96b18736, 0x4719f91b]
+                    let midstate: [UInt32] = [0x36837a0e, 0xd2138ff9, 0x09f51b68, 0x2da4a67e, 0x633cebe0, 0x4750a005, 0xfc38db9b, 0xed94723e]
                     let tail: [UInt32] = [0x4b1e5e4a, 0x29ab5f49, 0xffff001d]
                     let target: [UInt32] = [0x00000000, 0xffff0000, 0, 0, 0, 0, 0, 0]
                     let result = try engine.runBatch(midstate: midstate, headerTailWords: tail, targetWords: target,
