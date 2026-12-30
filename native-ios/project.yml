@@ -38,3 +38,12 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: com.miniminer.native.tests
         GENERATE_INFOPLIST_FILE: YES
         CODE_SIGN_STYLE: Automatic
+
+schemes:
+  MiniMinerNative:
+    build:
+      targets:
+        MiniMinerNative: all
+    test:
+      targets:
+        - MiniMinerNativeTests
