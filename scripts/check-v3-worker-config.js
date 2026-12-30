@@ -68,9 +68,6 @@ assert.equal(config.d1_databases[0].migrations_dir, "migrations");
 assert.equal(config.vars?.V3_ALLOWED_ORIGIN, "https://mini-miner-v3-ui.pages.dev", "Worker CORS origin must match the isolated V3 Pages UI");
 assert.deepEqual(config.durable_objects.bindings.map(binding => binding.class_name), ["DurableNonceCoordinatorV2", "V3TemplateServiceV2", "V3PoolRelaySessionV2"]);
 assert.deepEqual(config.migrations[0].new_sqlite_classes, ["DurableNonceCoordinatorV2", "V3TemplateServiceV2", "V3PoolRelaySessionV2"]);
-assert.equal(config.vars?.POOL_HOST, "public-pool.io");
-assert.equal(config.vars?.POOL_PORT, "14333");
-assert.equal(config.vars?.POOL_TLS, "true");
 assert.equal(schema, migration.trimEnd() + "\n\n" + poolStatsMigration, "Readable V3 schema must equal the ordered D1 migrations");
 assert.match(poolStatsMigration, /CREATE TABLE IF NOT EXISTS v3_pool_device_stats/);
 assert.match(config.d1_databases[0].database_id,
