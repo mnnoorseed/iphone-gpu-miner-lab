@@ -20,7 +20,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#080e18;border-radius
 <label for="batch">Nonce batch size</label>
 <select id="batch"><option value="16384">16,384</option><option value="32768">32,768</option><option value="65536" selected>65,536</option></select>
 <label for="duration">Each benchmark trial</label>
-<select id="duration"><option value="2000">2 seconds</option><option value="3000" selected>3 seconds</option><option value="5000">5 seconds</option></select>
+<select id="duration"><option value="2000">2 seconds</option><option value="3000">3 seconds</option><option value="5000" selected>5 seconds</option></select>
 <button id="run">Run correctness checks and benchmark</button>
 <p class="small">Runs three trials per mode in alternating order. Compact mode reads back only candidate flags/nonces; candidate hashes are independently verified on the CPU. Keep Safari in the foreground and stop if the phone becomes unusually hot.</p>
 </div>
@@ -36,8 +36,8 @@ const prefix=fromHex("01000000"+"00".repeat(32)+"3ba3edfd7a7b12b27ac72c3e67768f6
 const nonce=0x7c2bac1d,expected="6fe28c0ab6f1b372c1a6a246ae63f74f931e8365e15a089c68d6190000000000";
 function dimensions(count){if(count===16384)return [128,128];if(count===32768)return [256,128];if(count===65536)return [256,256];throw new Error("Unsupported batch size");}
 function median(values){const a=[...values].sort((x,y)=>x-y);return a[Math.floor(a.length/2)];}
-async function checkEngine(Engine,count,captureDigests=true){
- const [width,height]=dimensions(count),engine=new Engine({width,height,captureDigests});
+async function checkEngine(Engine,count,captureDigests=true,rollingSchedule=false){
+ const [width,height]=dimensions(count),engine=new Engine({width,height,captureDigests,rollingSchedule});
  try{
   engine.setHeaderPrefix(prefix);
   const target=hex(Uint8Array.from(fromHex(expected)).reverse());
@@ -57,27 +57,27 @@ async function checkEngine(Engine,count,captureDigests=true){
   return {renderer:engine.renderer,engine};
  }catch(e){engine.dispose();throw e;}
 }
-async function trial(Engine,count,duration,captureDigests=true){
- const {renderer,engine}=await checkEngine(Engine,count,captureDigests);
+async function trial(Engine,count,duration,captureDigests=true,rollingSchedule=false){
+ const {renderer,engine}=await checkEngine(Engine,count,captureDigests,rollingSchedule);
  try{return {renderer,...await engine.benchmark(duration,64)};}
  finally{engine.dispose();}
 }
 $("run").addEventListener("click",async()=>{
  const button=$("run");button.disabled=true;$("results").textContent="";const count=Number($("batch").value),duration=Number($("duration").value);
- const order=["V2","V3 full","V3 compact","V3 compact","V3 full","V2","V3 full","V3 compact","V2"],values={"V2":[],"V3 full":[],"V3 compact":[]},details=[];
+ const order=["V2","V3 full","V3 compact","V3 rolling compact","V3 rolling compact","V3 compact","V3 full","V2","V3 full","V3 compact","V2","V3 rolling compact"],values={"V2":[],"V3 full":[],"V3 compact":[],"V3 rolling compact":[]},details=[];
  try{
-  $("status").textContent="Checking Genesis vector and target comparator on all three execution modes…";
+  $("status").textContent="Checking Genesis vector and target comparator across all four execution modes…";
   for(let i=0;i<order.length;i++){
-   const name=order[i],compact=name==="V3 compact",Engine=name==="V2"?V2Engine:V3Engine;
+   const name=order[i],compact=name.includes("compact"),rolling=name==="V3 rolling compact",Engine=name==="V2"?V2Engine:V3Engine;
    $("status").textContent="Trial "+(i+1)+"/"+order.length+": "+name+", batch "+count+"… Keep Safari in foreground.";
-   await new Promise(resolve=>setTimeout(resolve,350));
-   const result=await trial(Engine,count,duration,!compact);
+   await new Promise(resolve=>setTimeout(resolve,500));
+   const result=await trial(Engine,count,duration,!compact,rolling);
    values[name].push(result.hashesPerSecond);
    details.push({mode:name,trial:values[name].length,hashes:result.hashes,seconds:result.seconds,hashesPerSecond:Math.round(result.hashesPerSecond),renderer:result.renderer});
    $("results").textContent=JSON.stringify({batchSize:count,trialDurationMs:duration,completed:details},null,2);
   }
-  const v2=median(values["V2"]),v3=median(values["V3 full"]),compact=median(values["V3 compact"]);
-  const summary={batchSize:count,trialsPerMode:3,v2MedianHps:Math.round(v2),v3FullMedianHps:Math.round(v3),v3CompactMedianHps:Math.round(compact),compactVsV3Full:(compact/v3*100).toFixed(1)+"%",compactVsV2:(compact/v2*100).toFixed(1)+"%",allGenesisChecksPassed:true,trialDetails:details};
+  const v2=median(values["V2"]),v3=median(values["V3 full"]),compact=median(values["V3 compact"]),rolling=median(values["V3 rolling compact"]);
+  const summary={batchSize:count,trialsPerMode:3,v2MedianHps:Math.round(v2),v3FullMedianHps:Math.round(v3),v3CompactMedianHps:Math.round(compact),v3RollingCompactMedianHps:Math.round(rolling),compactVsV3Full:(compact/v3*100).toFixed(1)+"%",rollingVsV3Compact:(rolling/compact*100).toFixed(1)+"%",rollingVsV2:(rolling/v2*100).toFixed(1)+"%",allGenesisChecksPassed:true,trialDetails:details};
   $("results").textContent=JSON.stringify(summary,null,2);
   $("status").textContent="Completed. Compare compact mode against full-output mode; this is a browser benchmark, not pool hashrate or payout measurement.";
  }catch(error){$("status").textContent="Test failed: "+(error.stack||error.message);}
