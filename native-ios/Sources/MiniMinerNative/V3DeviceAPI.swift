@@ -18,7 +18,9 @@ struct V3DeviceAPI {
                        benchmarkHashes: Int? = nil, benchmarkElapsedMs: Double? = nil) async throws {
         guard var components = URLComponents(string: configuration.apiBase),
               components.scheme == "https",
-              components.host?.lowercased() == "mini-miner-v3-worker.noor-dood.workers.dev" else {
+              components.host?.lowercased() == "mini-miner-v3-worker.noor-dood.workers.dev",
+              (components.port == nil || components.port == 443),
+              components.user == nil, components.password == nil else {
             throw V3DeviceAPIError.invalidURL
         }
         components.path = "/api/v3/device/profile"
