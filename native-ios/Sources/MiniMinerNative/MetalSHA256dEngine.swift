@@ -16,13 +16,13 @@ enum MetalMinerError: Error, LocalizedError {
         }
     }
 }
-struct MetalBatchResult {
+struct MetalBatchResult: Sendable {
     let hashesProcessed: Int
     let candidateNonces: [UInt32]
     let elapsedSeconds: Double
     var hashesPerSecond: Double { elapsedSeconds > 0 ? Double(hashesProcessed) / elapsedSeconds : 0 }
 }
-final class MetalSHA256dEngine {
+final class MetalSHA256dEngine: @unchecked Sendable {
     private let device: MTLDevice
     private let queue: MTLCommandQueue
     private let pipeline: MTLComputePipelineState
