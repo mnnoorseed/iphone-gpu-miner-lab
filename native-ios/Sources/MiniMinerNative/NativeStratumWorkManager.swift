@@ -1,7 +1,7 @@
 import CryptoKit
 import Foundation
 
-struct NativeStratumWork {
+struct NativeStratumWork: Sendable {
     let jobID: String
     let generation: UInt64
     let extranonce2: String
