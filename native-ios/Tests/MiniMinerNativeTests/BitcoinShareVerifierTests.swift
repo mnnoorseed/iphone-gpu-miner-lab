@@ -87,6 +87,31 @@ final class BitcoinShareVerifierTests: XCTestCase {
         ])
     }
 
+    func testNativeMerkleAssemblyMatchesRawDigestBranchChainingVector() throws {
+        let manager = NativeStratumWorkManager()
+        try manager.acceptSubscribe([[], "cc", 1])
+        _ = try manager.acceptNotification(method: "mining.set_difficulty", params: [NSNumber(value: 1)])
+        _ = try manager.acceptNotification(method: "mining.notify", params: [
+            "merkle-job",
+            String(repeating: "00", count: 32),
+            "aa",
+            "bb",
+            [String](repeating: String(repeating: "11", count: 32), count: 1),
+            "20000000",
+            "1d00ffff",
+            "65abcdef",
+            true
+        ])
+        let work = try manager.buildWork(extranonce2Counter: 0)
+        XCTAssertEqual(
+            work.headerPrefix[36..<68],
+            Data(hex: "2c7c87e1476a03ad874d36e795408cedc91090077c6b489595bdad0114566f5d")!
+        )
+        XCTAssertEqual(work.headerPrefix[0..<4], Data(hex: "00000020")!)
+        XCTAssertEqual(work.headerPrefix[68..<72], Data(hex: "efcdab65")!)
+        XCTAssertEqual(work.headerPrefix[72..<76], Data(hex: "ffff001d")!)
+    }
+
     func testInvalidHeaderPrefixIsRejected() {
         XCTAssertNil(BitcoinShareVerifier.digest(nonce: 0, headerPrefix: Data(repeating: 0, count: 75)))
     }
