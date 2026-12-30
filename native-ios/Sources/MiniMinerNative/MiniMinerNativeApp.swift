@@ -2,6 +2,7 @@ import SwiftUI
 
 @main
 struct MiniMinerNativeApp: App {
+    @Environment(\.scenePhase) private var scenePhase
     @StateObject private var miner = MinerController()
 
     var body: some Scene {
