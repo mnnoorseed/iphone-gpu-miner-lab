@@ -9,7 +9,7 @@ struct MiniMinerNativeApp: App {
             DashboardView()
                 .environmentObject(miner)
                 .preferredColorScheme(.dark)
-                .onAppear { UIApplication.shared.isIdleTimerDisabled = true; miner.runSelfTest() }
+                .onAppear { miner.runSelfTest() }
                 .onDisappear { UIApplication.shared.isIdleTimerDisabled = false }
         }
     }
