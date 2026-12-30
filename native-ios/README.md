@@ -5,9 +5,9 @@ Native iOS client for Mini Miner V3. This target is intentionally isolated from 
 ## Current milestone
 
 - SwiftUI iOS application scaffold.
-- Metal device discovery.
+- Metal device discovery and a first SHA-256d nonce-scan kernel.\n- Genesis block GPU self-test is run at app launch.
 - iOS thermal-state monitoring.
-- Serious/critical thermal state stops the mining session (the mining engine is not yet enabled).
+- Thermal workload ceilings: nominal 100%, fair 80%, serious 50%, critical 0% and stop (the mining engine is not yet enabled).
 - Manual external-cooling-assist profile. iOS does not expose a universal fan telemetry/control API.
 - XcodeGen project specification.
 
