@@ -1,4 +1,4 @@
-# Re-trigger the isolated V3 Pages deployment after Owner Console interaction fixes.
+# Deploy the isolated V3 Pages UI, including runtime modules imported by the device client.
 name: Deploy Mini Miner V3 Pages UI
 
 on:
@@ -9,6 +9,7 @@ on:
       - "v3/index.html"
       - "v3/admin/**"
       - "v3/device/**"
+      - "v3/pool/**"
       - ".github/workflows/deploy-v3-pages.yml"
   workflow_dispatch:
 
@@ -38,12 +39,14 @@ jobs:
           cp v3/index.html dist/v3/index.html
           cp -R v3/admin dist/v3/admin
           cp -R v3/device dist/v3/device
+          cp -R v3/pool dist/v3/pool
           test -s dist/index.html
           test -s dist/v3/index.html
           test -s dist/v3/admin/index.html
           test -s dist/v3/admin/client.js
           test -s dist/v3/device/index.html
           test -s dist/v3/device/client.js
+          test -s dist/v3/pool/pool-mining-session.js
           find dist -type f -print | sort
 
       - name: Deploy complete V3 Pages site
@@ -62,6 +65,6 @@ jobs:
         run: |
           set -euo pipefail
           base="https://mini-miner-v3-ui.pages.dev"
-          for path in / /v3/ /v3/device/ /v3/device/client.js /v3/admin/ /v3/admin/client.js; do
+          for path in / /v3/ /v3/device/ /v3/device/client.js /v3/pool/pool-mining-session.js /v3/admin/ /v3/admin/client.js; do
             curl --fail --silent --show-error --retry 5 --retry-all-errors --retry-delay 2 "$base$path" -o /dev/null
           done
