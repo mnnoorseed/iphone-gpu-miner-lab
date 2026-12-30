@@ -53,7 +53,7 @@ jobs:
   signed-iphone-ipa:
     needs: signing-preflight
     if: needs.signing-preflight.outputs.ready == 'true'
-    runs-on: macos-15
+    runs-on: macos-26-intel
     timeout-minutes: 30
     env:
       IOS_CERTIFICATE_BASE64: ${{ secrets.IOS_CERTIFICATE_BASE64 }}
