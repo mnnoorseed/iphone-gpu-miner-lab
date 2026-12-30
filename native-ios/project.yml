@@ -22,7 +22,19 @@ targets:
         INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
         INFOPLIST_KEY_UIStatusBarStyle: UIStatusBarStyleLightContent
         INFOPLIST_KEY_UILaunchScreen_Generation: YES
-        INFOPLIST_KEY_NSAppTransportSecurity_NSAllowsArbitraryLoads: NO
         GENERATE_INFOPLIST_FILE: YES
         CODE_SIGN_STYLE: Automatic
+        ENABLE_TESTABILITY: YES
         SWIFT_STRICT_CONCURRENCY: targeted
+  MiniMinerNativeTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: Tests/MiniMinerNativeTests
+    dependencies:
+      - target: MiniMinerNative
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.miniminer.native.tests
+        GENERATE_INFOPLIST_FILE: YES
+        CODE_SIGN_STYLE: Automatic
