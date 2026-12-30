@@ -104,12 +104,12 @@ final class BitcoinShareVerifierTests: XCTestCase {
         ])
         let work = try manager.buildWork(extranonce2Counter: 0)
         XCTAssertEqual(
-            work.headerPrefix[36..<68],
+            Data(work.headerPrefix[36..<68]),
             Data(hex: "2c7c87e1476a03ad874d36e795408cedc91090077c6b489595bdad0114566f5d")!
         )
-        XCTAssertEqual(work.headerPrefix[0..<4], Data(hex: "00000020")!)
-        XCTAssertEqual(work.headerPrefix[68..<72], Data(hex: "efcdab65")!)
-        XCTAssertEqual(work.headerPrefix[72..<76], Data(hex: "ffff001d")!)
+        XCTAssertEqual(Data(work.headerPrefix[0..<4]), Data(hex: "00000020")!)
+        XCTAssertEqual(Data(work.headerPrefix[68..<72]), Data(hex: "efcdab65")!)
+        XCTAssertEqual(Data(work.headerPrefix[72..<76]), Data(hex: "ffff001d")!)
     }
 
     func testInvalidHeaderPrefixIsRejected() {
