@@ -66,6 +66,11 @@ struct DashboardView: View {
                                 Spacer()
                                 Text(String(miner.rejectedShares)).monospacedDigit()
                             }
+                            HStack {
+                                Text("Unknown shares").foregroundStyle(.secondary)
+                                Spacer()
+                                Text(String(miner.unknownShares)).monospacedDigit()
+                            }
                             Button(action: miner.connectPool) {
                                 Label("Connect and authorize", systemImage: "bolt.horizontal.circle")
                                     .frame(maxWidth: .infinity).padding(.vertical, 8)
