@@ -7,6 +7,8 @@ import UIKit
 final class MinerController: ObservableObject {
     @Published private(set) var engineStatus = "Checking Metal"
     @Published private(set) var selfTestStatus = "Not run"
+    @Published private(set) var benchmarkStatus = "Not run"
+    @Published private(set) var isBenchmarking = false
     @Published private(set) var gpuName = "—"
     @Published private(set) var thermalLabel = "Unknown"
     @Published private(set) var thermalWorkloadScale = 1.0
@@ -60,6 +62,55 @@ final class MinerController: ObservableObject {
             } catch {
                 selfTestStatus = "Self-test error"
                 warning = error.localizedDescription
+            }
+        }
+    }
+
+    func runBenchmark() {
+        guard selfTestStatus == "Genesis vector passed", device != nil, !isBenchmarking else { return }
+        guard ProcessInfo.processInfo.thermalState != .serious,
+              ProcessInfo.processInfo.thermalState != .critical else {
+            benchmarkStatus = "Cooling required before benchmark"
+            return
+        }
+        isBenchmarking = true
+        benchmarkStatus = "Running 5-second GPU benchmark"
+        Task {
+            let result = await Task.detached(priority: .userInitiated) { () -> (hashes: Int, seconds: Double, stoppedForThermal: Bool) in
+                do {
+                    let engine = try MetalSHA256dEngine()
+                    let midstate: [UInt32] = [0xbc909a33, 0x6358bff0, 0x90ccac7d, 0x1e59caa8, 0xc3c8d8e9, 0x4f0103c8, 0x96b18736, 0x4719f91b]
+                    let tail: [UInt32] = [0x4b1e5e4a, 0x29ab5f49, 0xffff001d]
+                    let zeroTarget = [UInt32](repeating: 0, count: 8)
+                    let started = DispatchTime.now().uptimeNanoseconds
+                    var hashes = 0
+                    var nonce: UInt32 = 0
+                    var thermalStop = false
+                    while Double(DispatchTime.now().uptimeNanoseconds - started) / 1_000_000_000 < 5 {
+                        let thermal = ProcessInfo.processInfo.thermalState
+                        if thermal == .serious || thermal == .critical {
+                            thermalStop = true
+                            break
+                        }
+                        let batch = try engine.runBatch(midstate: midstate, headerTailWords: tail,
+                                                         targetWords: zeroTarget, nonceStart: nonce,
+                                                         nonceCount: 65_536)
+                        hashes += batch.hashesProcessed
+                        nonce &+= 65_536
+                        if thermal == .fair { Thread.sleep(forTimeInterval: 0.015) }
+                    }
+                    let elapsed = Double(DispatchTime.now().uptimeNanoseconds - started) / 1_000_000_000
+                    return (hashes, elapsed, thermalStop)
+                } catch {
+                    return (0, 0, true)
+                }
+            }.value
+            isBenchmarking = false
+            if result.seconds > 0 {
+                hashrate = Double(result.hashes) / result.seconds
+                benchmarkStatus = result.stoppedForThermal ? "Stopped by thermal protection" : String(format: "%.2f MH/s", hashrate / 1_000_000)
+            } else {
+                benchmarkStatus = "Benchmark failed or thermal stop"
             }
         }
     }
