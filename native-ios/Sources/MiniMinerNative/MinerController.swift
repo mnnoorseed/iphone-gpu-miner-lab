@@ -144,6 +144,7 @@ final class MinerController: ObservableObject {
     }
 
     func runSelfTest() {
+        guard selfTestStatus == "Not run" else { return }
         guard device != nil else { selfTestStatus = "Metal unavailable"; return }
         selfTestStatus = "Running Genesis vector"
         Task {
