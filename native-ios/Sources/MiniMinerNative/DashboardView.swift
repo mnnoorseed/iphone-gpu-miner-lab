@@ -40,7 +40,7 @@ struct DashboardView: View {
                         )) {
                             VStack(alignment: .leading, spacing: 4) {
                                 Text("External cooling assist").font(.headline)
-                                Text("Manual fan profile; thermal governor remains active.")
+                                Text("Manual indicator only; iOS cannot detect or control a universal external fan.")
                                     .font(.caption).foregroundStyle(.secondary)
                             }
                         }.tint(.cyan)
@@ -50,7 +50,7 @@ struct DashboardView: View {
                         VStack(alignment: .leading, spacing: 8) {
                             Label("Device protection", systemImage: "shield.lefthalf.filled").font(.headline)
                             Text(miner.warning).font(.footnote).foregroundStyle(.secondary)
-                            Text("Mining will stop automatically at serious or critical iOS thermal states in this initial safety profile.")
+                            Text("Workload ceilings: nominal 100%, fair 80%, serious 50%; critical thermal state stops mining.")
                                 .font(.footnote).foregroundStyle(.secondary)
                         }.frame(maxWidth: .infinity, alignment: .leading)
                     }
