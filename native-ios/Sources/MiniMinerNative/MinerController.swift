@@ -418,7 +418,10 @@ final class MinerController: ObservableObject {
                         stop()
                         break
                     } else if scale < 1 {
-                        try? await Task.sleep(nanoseconds: UInt64(dispatchSeconds * (1 / scale - 1) * 1_000_000_000))
+                        let idleFraction = (1.0 / scale) - 1.0
+                        let idleSeconds = dispatchSeconds * idleFraction
+                        let idleNanoseconds = UInt64(max(0, idleSeconds) * 1_000_000_000.0)
+                        try? await Task.sleep(nanoseconds: idleNanoseconds)
                     }
                 } else {
                     try? await Task.sleep(nanoseconds: 250_000_000)
