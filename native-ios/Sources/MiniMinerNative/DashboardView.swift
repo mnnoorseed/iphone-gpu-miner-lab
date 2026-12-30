@@ -128,7 +128,7 @@ struct DashboardView: View {
             }
             .background(Color(red: 0.035, green: 0.055, blue: 0.085))
             .toolbar(.hidden, for: .navigationBar)
-            .onChange(of: scenePhase) { _, phase in
+            .onChange(of: scenePhase) { phase in
                 if phase != .active { miner.stop() }
             }
         }
