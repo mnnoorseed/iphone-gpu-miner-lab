@@ -56,5 +56,9 @@ Do not put Apple certificates, passwords, provisioning profiles, or device crede
 - `IOS_CERTIFICATE_PASSWORD`: password for the `.p12`.
 - `IOS_PROVISIONING_PROFILE_BASE64`: base64-encoded development or ad-hoc `.mobileprovision`.
 - `IOS_TEAM_ID`: Apple Developer Team ID.
+- `IOS_DEVICE_UDID`: optional fallback for the registered iPhone UDID; it can instead be supplied when manually dispatching the signing workflow.
 
 The profile must cover `com.miniminer.native` and include the iPhone's registered UDID. Choose a development profile for personal Xcode-device installation or an ad-hoc profile for registered-device distribution. A physical iPhone test remains mandatory: simulator CI cannot validate Metal GPU execution, pool authorization, accepted shares, sustained hashrate, or thermal behavior.
+
+
+To trigger automatic signed packaging after adding the secrets, push any native app or signing-workflow update to `native/ios-standalone`. The signing workflow safely skips signing when the required materials are absent. The `development` profile is the default; an `ad-hoc` export can be selected from a manual workflow dispatch when the workflow is available on the default branch.
