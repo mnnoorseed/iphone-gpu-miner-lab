@@ -28,6 +28,11 @@ final class MinerController: ObservableObject {
 
     private var thermalObserver: NSObjectProtocol?
     private let device = MTLCreateSystemDefaultDevice()
+    var canStartMining: Bool {
+        selfTestStatus == "Genesis vector passed" && poolClient?.isConnected == true &&
+        workManager.hasJob && workManager.currentDifficulty != nil && !isMining &&
+        ProcessInfo.processInfo.thermalState != .critical
+    }
     private var poolClient: V3PoolRelayClient?
     private let workManager = NativeStratumWorkManager()
     private var miningTask: Task<Void, Never>?
@@ -240,7 +245,10 @@ final class MinerController: ObservableObject {
         miningTask = nil
         isMining = false
         hashrate = 0
-        if poolClient?.isConnected == true { poolStatus = "Authorized · stopped" }
+        if poolClient?.isConnected == true {
+            poolStatus = workManager.hasJob && workManager.currentDifficulty != nil
+                ? "Authorized · job ready" : "Authorized · waiting for job"
+        }
     }
 
     private func runMiningLoop(engine: MetalSHA256dEngine) async {
