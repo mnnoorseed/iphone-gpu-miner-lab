@@ -25,18 +25,9 @@
   ],
   "durable_objects": {
     "bindings": [
-      {
-        "name": "NONCE_COORDINATOR",
-        "class_name": "DurableNonceCoordinatorV2"
-      },
-      {
-        "name": "TEMPLATE_SERVICE",
-        "class_name": "V3TemplateServiceV2"
-      },
-      {
-        "name": "POOL_RELAY",
-        "class_name": "V3PoolRelaySessionV2"
-      }
+      { "name": "NONCE_COORDINATOR", "class_name": "DurableNonceCoordinatorV2" },
+      { "name": "TEMPLATE_SERVICE", "class_name": "V3TemplateServiceV2" },
+      { "name": "POOL_RELAY", "class_name": "V3PoolRelaySessionV2" }
     ]
   },
   "migrations": [
@@ -52,7 +43,7 @@
   "vars": {
     "V3_ALLOWED_ORIGIN": "https://mini-miner-v3-ui.pages.dev",
     "POOL_HOST": "public-pool.io",
-    "POOL_PORT": "13333",
+    "POOL_PORT": "3333",
     "POOL_TLS": "false"
   }
 }
