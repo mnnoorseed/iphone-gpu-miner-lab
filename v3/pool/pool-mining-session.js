@@ -81,7 +81,7 @@ export class PoolMiningSession {
   constructor({
     client, workManager, workerName, engineFactory, batchSize = 4096, maxBatchSize = batchSize,
     targetDispatchMs = 180, minBatchSize = 256, clock = () => performance.now(),
-    maxShareRecords = 10000, maxHeaderPrefixes = 10000, onEvent = () => {}
+    maxShareRecords = 10000, maxHeaderPrefixes = 10000, maxJobRecords = 512, onEvent = () => {}
   } = {}) {
     if (!client || typeof client.connect !== "function" || typeof client.subscribe !== "function" ||
         typeof client.authorize !== "function" || typeof client.submit !== "function") {
@@ -110,6 +110,10 @@ export class PoolMiningSession {
       throw new RangeError("maxHeaderPrefixes must be between 1 and 100000");
     }
     this.submitter = new PoolShareSubmitter({ client, workerName: this.workerName, maxRecords: maxShareRecords });
+    if (!Number.isSafeInteger(maxJobRecords) || maxJobRecords < 16 || maxJobRecords > 10000) {
+      throw new RangeError("maxJobRecords must be between 16 and 10000");
+    }
+    this.maxJobRecords = maxJobRecords;
     this.maxHeaderPrefixes = maxHeaderPrefixes;
     this.usedHeaderPrefixes = new Set();
     this.onEvent = onEvent;
@@ -140,6 +144,13 @@ export class PoolMiningSession {
     const key = this.jobKey(jobId, generation);
     let stats = this.jobStats.get(key);
     if (!stats) {
+      if (this.jobStats.size >= this.maxJobRecords) {
+        const removable = [...this.jobStats].find(([candidateKey, candidate]) =>
+          candidateKey !== this.activeJobKey && candidate.status !== "active");
+        const fallback = removable ?? [...this.jobStats].find(([candidateKey]) => candidateKey !== this.activeJobKey);
+        if (!fallback) throw new Error("Pool job telemetry ledger is full; refusing unbounded growth");
+        this.jobStats.delete(fallback[0]);
+      }
       stats = { jobId, generation, status: "received", batchesStarted: 0, batchesCompleted: 0,
         hashesProcessed: 0, nonceSpacesExhausted: 0, lastNonceExclusive: 0 };
       this.jobStats.set(key, stats);
@@ -182,7 +193,9 @@ export class PoolMiningSession {
         stats.status = "received";
         for (const [key, prior] of this.jobStats) {
           const retained = this.workManager.jobs?.get(prior.jobId);
-          if (prior.status !== "completed" && (!retained || retained.generation !== prior.generation)) {
+          if (retained && retained.generation === prior.generation) {
+            if (prior.status === "active") prior.status = "retained";
+          } else if (prior.status !== "completed") {
             prior.status = "superseded";
           }
         }
