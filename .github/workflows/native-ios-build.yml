@@ -16,6 +16,10 @@ on:
 permissions:
   contents: read
 
+concurrency:
+  group: native-ios-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   ios-simulator-build:
     runs-on: macos-15
