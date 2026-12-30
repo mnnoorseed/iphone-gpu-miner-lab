@@ -47,6 +47,9 @@ jobs:
           test -s dist/v3/device/index.html
           test -s dist/v3/device/client.js
           test -s dist/v3/pool/pool-mining-session.js
+          grep -Fq '../pool/pool-mining-session.js' dist/v3/device/client.js
+          grep -Fq 'sessionHashes' dist/v3/pool/pool-mining-session.js
+          grep -Fq 'totalHashes' dist/v3/pool/pool-mining-session.js
           find dist -type f -print | sort
 
       - name: Deploy complete V3 Pages site
@@ -61,10 +64,14 @@ jobs:
             --project-name mini-miner-v3-ui \
             --branch v3/deep-core-validation
 
-      - name: Verify production routes
+      - name: Verify production routes and deployed correction
         run: |
           set -euo pipefail
           base="https://mini-miner-v3-ui.pages.dev"
           for path in / /v3/ /v3/device/ /v3/device/client.js /v3/pool/pool-mining-session.js /v3/admin/ /v3/admin/client.js; do
             curl --fail --silent --show-error --retry 5 --retry-all-errors --retry-delay 2 "$base$path" -o /dev/null
           done
+          curl --fail --silent --show-error --retry 5 --retry-all-errors --retry-delay 2 "$base/v3/device/client.js" | grep -Fq '../pool/pool-mining-session.js'
+          module="$(curl --fail --silent --show-error --retry 5 --retry-all-errors --retry-delay 2 "$base/v3/pool/pool-mining-session.js")"
+          printf '%s' "$module" | grep -Fq 'sessionHashes'
+          printf '%s' "$module" | grep -Fq 'totalHashes'
