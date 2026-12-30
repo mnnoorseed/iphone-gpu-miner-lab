@@ -55,7 +55,13 @@ final class MinerController: ObservableObject {
                     let target: [UInt32] = [0x00000000, 0xffff0000, 0, 0, 0, 0, 0, 0]
                     let result = try engine.runBatch(midstate: midstate, headerTailWords: tail, targetWords: target,
                                                      nonceStart: 0x7c2bac1d, nonceCount: 1)
-                    return result.candidateNonces.contains(0x7c2bac1d)
+                    let prefix = Data(hex: "0100000000000000000000000000000000000000000000000000000000000000000000003ba3edfd7a7b12b27ac72c3e67768f617fc81bc3888a51323a9fb8aa4b1e5e4a29ab5f49ffff001d")!
+                    guard result.candidateNonces.contains(0x7c2bac1d) else { return false }
+                    return BitcoinShareVerifier.verify(
+                        nonce: 0x7c2bac1d,
+                        headerPrefix: prefix,
+                        expectedDigestHex: "6fe28c0ab6f1b372c1a6a246ae63f74f931e8365e15a089c68d6190000000000"
+                    )
                 }.value
                 selfTestStatus = passed ? "Genesis vector passed" : "Genesis vector FAILED"
                 if !passed { warning = "Metal SHA-256d self-test failed. Mining remains disabled." }
