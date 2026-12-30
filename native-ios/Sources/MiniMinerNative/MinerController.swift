@@ -68,6 +68,7 @@ final class MinerController: ObservableObject {
             do {
                 try V3CredentialStore.save(V3DeviceConfiguration(apiBase: apiBase, deviceID: deviceID, credential: deviceCredential))
                 let client = V3PoolRelayClient()
+                poolClient = client
                 client.onNotification = { [weak self] method, params in
                     guard let self else { return }
                     if !self.poolSubscribed {
@@ -89,7 +90,6 @@ final class MinerController: ObservableObject {
                 guard try await client.authorize(workerName: worker) else {
                     throw V3PoolSocketError.protocolFailure("Public Pool rejected worker authorization.")
                 }
-                poolClient = client
                 poolStatus = "Authorized through V3 relay"
                 warning = "Pool connection is ready. Mining remains disabled until the native mining loop is validated."
             } catch {
