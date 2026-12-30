@@ -228,6 +228,7 @@ final class MinerController: ObservableObject {
         do {
             let engine = try MetalSHA256dEngine(device: device)
             isMining = true
+            UIApplication.shared.isIdleTimerDisabled = true
             acceptedShares = 0
             rejectedShares = 0
             hashrate = 0
@@ -244,6 +245,7 @@ final class MinerController: ObservableObject {
         miningTask?.cancel()
         miningTask = nil
         isMining = false
+        UIApplication.shared.isIdleTimerDisabled = false
         hashrate = 0
         if poolClient?.isConnected == true {
             poolStatus = workManager.hasJob && workManager.currentDifficulty != nil
