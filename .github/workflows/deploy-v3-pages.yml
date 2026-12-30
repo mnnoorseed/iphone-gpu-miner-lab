@@ -71,7 +71,14 @@ jobs:
           for path in / /v3/ /v3/device/ /v3/device/client.js /v3/pool/pool-mining-session.js /v3/admin/ /v3/admin/client.js; do
             curl --fail --silent --show-error --retry 5 --retry-all-errors --retry-delay 2 "$base$path" -o /dev/null
           done
-          curl --fail --silent --show-error --retry 5 --retry-all-errors --retry-delay 2 "$base/v3/device/client.js" | grep -Fq '../pool/pool-mining-session.js'
-          module="$(curl --fail --silent --show-error --retry 5 --retry-all-errors --retry-delay 2 "$base/v3/pool/pool-mining-session.js")"
-          printf '%s' "$module" | grep -Fq 'sessionHashes'
-          printf '%s' "$module" | grep -Fq 'totalHashes'
+          curl --fail --silent --show-error --retry 5 --retry-all-errors --retry-delay 2 "$base/v3/device/client.js" -o /tmp/v3-device-client.js
+          grep -Fq '../pool/pool-mining-session.js' /tmp/v3-device-client.js
+          curl --fail --silent --show-error --retry 5 --retry-all-errors --retry-delay 2 "$base/v3/device/index.html" -o /tmp/v3-device-index.html
+          grep -Fq 'pool-jobs-received' /tmp/v3-device-index.html
+          grep -Fq 'pool-batches' /tmp/v3-device-index.html
+          grep -Fq 'pool-hashes' /tmp/v3-device-index.html
+          curl --fail --silent --show-error --retry 5 --retry-all-errors --retry-delay 2 "$base/v3/pool/pool-mining-session.js" -o /tmp/v3-pool-mining-session.js
+          grep -Fq 'sessionHashes' /tmp/v3-pool-mining-session.js
+          grep -Fq 'totalHashes' /tmp/v3-pool-mining-session.js
+          grep -Fq 'batchesCompleted' /tmp/v3-pool-mining-session.js
+          grep -Fq 'jobsReceived' /tmp/v3-pool-mining-session.js
