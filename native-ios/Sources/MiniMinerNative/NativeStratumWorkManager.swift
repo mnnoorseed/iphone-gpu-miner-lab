@@ -50,6 +50,9 @@ final class NativeStratumWorkManager {
     private var job: Job?
     private var generation: UInt64 = 0
 
+    var hasJob: Bool { job != nil }
+    var currentDifficulty: UInt64? { difficulty }
+
     func acceptSubscribe(_ result: [Any]) throws {
         guard result.count >= 3,
               result[0] is [Any],
