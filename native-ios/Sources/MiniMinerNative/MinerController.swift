@@ -305,6 +305,8 @@ final class MinerController: ObservableObject {
                     let dispatchSeconds = Double(DispatchTime.now().uptimeNanoseconds - batchStarted) / 1_000_000_000
 
                     for candidate in batch.candidateNonces {
+                        guard isMining && !Task.isCancelled else { break }
+                        guard workManager.currentGeneration == work.generation else { break }
                         guard UInt64(candidate) >= nextNonce,
                               UInt64(candidate) < nextNonce + UInt64(count) else { continue }
                         guard BitcoinShareVerifier.meetsTarget(nonce: candidate,
