@@ -61,10 +61,10 @@ async function probeGpu(){
  if(!gl)throw new Error("WebGL2 is unavailable in this browser");
  state.maxTexture=gl.getParameter(gl.MAX_TEXTURE_SIZE);
  const drawBuffers=gl.getParameter(gl.MAX_DRAW_BUFFERS),attachments=gl.getParameter(gl.MAX_COLOR_ATTACHMENTS);
- if(drawBuffers<3||attachments<3)throw new Error("This GPU does not expose the three integer attachments required by V3");
+ if(drawBuffers<1||attachments<1)throw new Error("This GPU does not expose an integer color attachment required by V3");
  state.renderer=gl.getParameter(gl.RENDERER);
  const budget=memoryBudget();
- state.maxBatchSize=Math.min(MAX_NONCE_SPACE,Math.floor(budget/96),state.maxTexture*state.maxTexture);
+ state.maxBatchSize=Math.min(MAX_NONCE_SPACE,Math.floor(budget/32),state.maxTexture*state.maxTexture);
  gl.getExtension("WEBGL_lose_context")?.loseContext();
  if(state.maxBatchSize<256)throw new Error("GPU memory/texture limits are too small for a safe V3 batch");
  return {renderer:state.renderer,maxTexture:state.maxTexture,maxBatchSize:state.maxBatchSize,memoryBudgetBytes:budget};
@@ -74,7 +74,7 @@ async function benchmarkWork(work){
  const target=work.target;
  const count=Math.min(16384,state.maxBatchSize);
  const dims=dimensionsForCount(count);
- const engine=new GpuSha256dEngine({width:dims.width,height:dims.height,memoryBudgetBytes:memoryBudget()});
+ const engine=new GpuSha256dEngine({width:dims.width,height:dims.height,memoryBudgetBytes:memoryBudget(),captureDigests:false});
  try{
   engine.setHeaderPrefix(prefix);
   // Benchmark only the compression path; target zero prevents a test hash being treated as block work.
@@ -283,7 +283,7 @@ async function connectPool(){
    engineFactory:({batchSize})=>{
     const dims=dimensionsForCount(batchSize);
     return new GpuSha256dEngine({
-     width:dims.width,height:dims.height,memoryBudgetBytes:memoryBudget()
+     width:dims.width,height:dims.height,memoryBudgetBytes:memoryBudget(),captureDigests:false
     });
    },
    onEvent:onPoolEvent
