@@ -2,7 +2,7 @@ import Foundation
 import CoreFoundation
 import Security
 
-struct V3DeviceConfiguration: Codable {
+struct V3DeviceConfiguration: Codable, Sendable {
     var apiBase: String
     var deviceID: String
     var credential: String
