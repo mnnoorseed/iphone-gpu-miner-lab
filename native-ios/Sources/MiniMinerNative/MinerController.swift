@@ -25,7 +25,7 @@ final class MinerController: ObservableObject {
     @Published private(set) var isMining = false
     @Published private(set) var hashrate = 0.0
     @Published private(set) var coolingAssistEnabled = false
-    @Published private(set) var warning = "Native Metal compute engine is under development."
+    @Published private(set) var warning = "Run the Genesis SHA-256d self-test before mining."
 
     private var thermalObserver: NSObjectProtocol?
     private let device = MTLCreateSystemDefaultDevice()
