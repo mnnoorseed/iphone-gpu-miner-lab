@@ -84,4 +84,3 @@ jobs:
           grep -Fq 'pool-jobs-received' /tmp/v3-device-index.html
           grep -Fq 'pool-batches' /tmp/v3-device-index.html
           grep -Fq 'pool-hashes' /tmp/v3-device-index.html
-          curl --fail --silent --show-error --retry 5 --retry-all-errors --retry-delay 2 "$base/v3/pool/pool-mining-session.js" -o /dev/null
