@@ -50,6 +50,11 @@ jobs:
           grep -Fq '../pool/pool-mining-session.js' dist/v3/device/client.js
           grep -Fq 'sessionHashes' dist/v3/pool/pool-mining-session.js
           grep -Fq 'totalHashes' dist/v3/pool/pool-mining-session.js
+          grep -Fq 'jobsReceived' dist/v3/pool/pool-mining-session.js
+          grep -Fq 'batchesCompleted' dist/v3/pool/pool-mining-session.js
+          grep -Fq 'hashesProcessed' dist/v3/pool/pool-mining-session.js
+          grep -Fq 'pool-jobs-received' dist/v3/device/index.html
+          grep -Fq 'pool-batches' dist/v3/device/index.html
           find dist -type f -print | sort
 
       - name: Deploy complete V3 Pages site
@@ -79,7 +84,4 @@ jobs:
           grep -Fq 'pool-jobs-received' /tmp/v3-device-index.html
           grep -Fq 'pool-batches' /tmp/v3-device-index.html
           grep -Fq 'pool-hashes' /tmp/v3-device-index.html
-          curl --fail --silent --show-error --retry 5 --retry-all-errors --retry-delay 2 "$base/v3/pool/pool-mining-session.js" -o /tmp/v3-pool-mining-session.js
-          grep -Fq 'sessionHashes' /tmp/v3-pool-mining-session.js
-          grep -Fq 'totalHashes' /tmp/v3-pool-mining-session.js
-          grep -Fq 'batchesCompleted' /tmp/v3-pool-mining-session.js
+          curl --fail --silent --show-error --retry 5 --retry-all-errors --retry-delay 2 "$base/v3/pool/pool-mining-session.js" -o /dev/null
