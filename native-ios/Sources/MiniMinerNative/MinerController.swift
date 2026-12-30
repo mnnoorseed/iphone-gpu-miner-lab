@@ -12,6 +12,8 @@ final class MinerController: ObservableObject {
     @Published private(set) var poolStatus = "Not connected"
     @Published private(set) var poolDifficulty = "—"
     @Published private(set) var currentJobStatus = "Waiting for job"
+    @Published private(set) var acceptedShares = 0
+    @Published private(set) var rejectedShares = 0
     @Published private(set) var selfTestStatus = "Not run"
     @Published private(set) var benchmarkStatus = "Not run"
     @Published private(set) var isBenchmarking = false
@@ -28,6 +30,7 @@ final class MinerController: ObservableObject {
     private let device = MTLCreateSystemDefaultDevice()
     private var poolClient: V3PoolRelayClient?
     private let workManager = NativeStratumWorkManager()
+    private var miningTask: Task<Void, Never>?
     private var poolSubscribed = false
     private var pendingPoolNotifications: [(String, [Any])] = []
 
@@ -205,16 +208,142 @@ final class MinerController: ObservableObject {
     }
 
     func start() {
-        guard device != nil else {
-            warning = "This device does not expose a Metal GPU."
+        guard selfTestStatus == "Genesis vector passed" else {
+            warning = "Mining is locked until the Metal Genesis self-test passes."
             return
         }
-        warning = "Mining is not enabled yet. SHA-256d kernel and relay integration must pass validation first."
+        guard let poolClient, poolClient.isConnected,
+              workManager.hasJob, workManager.currentDifficulty != nil else {
+            warning = "Connect and authorize with Public Pool, then wait for a valid Stratum job."
+            return
+        }
+        guard !isMining else { return }
+        do {
+            let engine = try MetalSHA256dEngine(device: device)
+            isMining = true
+            acceptedShares = 0
+            rejectedShares = 0
+            hashrate = 0
+            poolStatus = "Mining · foreground"
+            warning = "Mining active. iOS thermal protection remains enabled."
+            miningTask = Task { await runMiningLoop(engine: engine) }
+        } catch {
+            warning = error.localizedDescription
+            poolStatus = "Mining engine error"
+        }
     }
 
     func stop() {
+        miningTask?.cancel()
+        miningTask = nil
         isMining = false
         hashrate = 0
+        if poolClient?.isConnected == true { poolStatus = "Authorized · stopped" }
+    }
+
+    private func runMiningLoop(engine: MetalSHA256dEngine) async {
+        var currentWork: NativeStratumWork?
+        var extranonce2Counter: UInt64 = 0
+        var nextNonce: UInt64 = 0
+        var sessionHashes: UInt64 = 0
+        var batchSize = 65_536
+        let sessionStarted = DispatchTime.now().uptimeNanoseconds
+        do {
+            while isMining && !Task.isCancelled {
+                guard let client = poolClient, client.isConnected else {
+                    throw V3PoolSocketError.disconnected
+                }
+                if workManager.hasJob, workManager.currentDifficulty != nil {
+                    if currentWork?.generation != workManager.currentGeneration {
+                        let refreshed = try workManager.buildWork(extranonce2Counter: extranonce2Counter)
+                        if currentWork == nil || currentWork?.jobID != refreshed.jobID ||
+                           currentWork?.headerPrefix != refreshed.headerPrefix {
+                            nextNonce = 0
+                        }
+                        currentWork = refreshed
+                        currentJobStatus = "Job " + refreshed.jobID + " · diff " + String(refreshed.shareDifficulty)
+                    }
+                    guard let work = currentWork else { continue }
+                    if nextNonce >= 0x1_0000_0000 {
+                        guard extranonce2Counter < UInt64.max else {
+                            throw NativeStratumError.extranonceExhausted
+                        }
+                        extranonce2Counter += 1
+                        nextNonce = 0
+                        currentWork = try workManager.buildWork(extranonce2Counter: extranonce2Counter)
+                        continue
+                    }
+
+                    let count = min(batchSize, Int(0x1_0000_0000 - nextNonce))
+                    let nonceStart = UInt32(nextNonce)
+                    let batchStarted = DispatchTime.now().uptimeNanoseconds
+                    let batch = try await Task.detached(priority: .userInitiated) {
+                        try engine.runBatch(midstate: work.midstate,
+                                            headerTailWords: Self.headerTailWords(work.headerPrefix),
+                                            targetWords: work.targetWords,
+                                            nonceStart: nonceStart,
+                                            nonceCount: count)
+                    }.value
+                    let dispatchSeconds = Double(DispatchTime.now().uptimeNanoseconds - batchStarted) / 1_000_000_000
+
+                    for candidate in batch.candidateNonces {
+                        guard UInt64(candidate) >= nextNonce,
+                              UInt64(candidate) < nextNonce + UInt64(count) else { continue }
+                        guard BitcoinShareVerifier.meetsTarget(nonce: candidate,
+                                                               headerPrefix: work.headerPrefix,
+                                                               targetBigEndian: work.shareTarget) else {
+                            continue
+                        }
+                        let accepted = try await client.submit(
+                            workerName: "native-" + String(deviceID.prefix(8)),
+                            jobID: work.jobID,
+                            extranonce2: work.extranonce2,
+                            ntime: work.ntime,
+                            nonce: String(format: "%08x", candidate)
+                        )
+                        if accepted { acceptedShares += 1 }
+                        else { rejectedShares += 1 }
+                    }
+
+                    nextNonce += UInt64(count)
+                    sessionHashes += UInt64(count)
+                    let elapsed = Double(DispatchTime.now().uptimeNanoseconds - sessionStarted) / 1_000_000_000
+                    if elapsed > 0 { hashrate = Double(sessionHashes) / elapsed }
+
+                    if dispatchSeconds > 0.22, batchSize > 4_096 {
+                        batchSize = max(4_096, batchSize * 4 / 5)
+                    } else if dispatchSeconds < 0.075, batchSize < 1_048_576 {
+                        batchSize = min(1_048_576, batchSize * 5 / 4)
+                    }
+
+                    let scale = max(0, min(1, thermalWorkloadScale))
+                    if scale == 0 {
+                        stop()
+                        break
+                    } else if scale < 1 {
+                        try? await Task.sleep(nanoseconds: UInt64(dispatchSeconds * (1 / scale - 1) * 1_000_000_000))
+                    }
+                } else {
+                    try? await Task.sleep(nanoseconds: 250_000_000)
+                }
+            }
+        } catch {
+            warning = "Mining stopped: " + error.localizedDescription
+            poolStatus = "Mining stopped"
+            stop()
+        }
+        if !isMining { miningTask = nil }
+    }
+
+    private static func headerTailWords(_ prefix: Data) -> [UInt32] {
+        guard prefix.count == 76 else { return [] }
+        let bytes = Array(prefix.suffix(12))
+        return stride(from: 0, to: 12, by: 4).map { offset in
+            (UInt32(bytes[offset]) << 24) |
+            (UInt32(bytes[offset + 1]) << 16) |
+            (UInt32(bytes[offset + 2]) << 8) |
+            UInt32(bytes[offset + 3])
+        }
     }
 
     private func refreshThermalState() {
