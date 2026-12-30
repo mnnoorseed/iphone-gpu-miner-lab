@@ -2,7 +2,6 @@ import SwiftUI
 
 struct DashboardView: View {
     @EnvironmentObject private var miner: MinerController
-    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         NavigationStack {
@@ -139,9 +138,6 @@ struct DashboardView: View {
             }
             .background(Color(red: 0.035, green: 0.055, blue: 0.085))
             .toolbar(.hidden, for: .navigationBar)
-            .onChange(of: scenePhase) { phase in
-                if phase != .active { miner.stop() }
-            }
         }
     }
 
