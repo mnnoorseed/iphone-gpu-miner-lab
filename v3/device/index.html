@@ -62,7 +62,13 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#080e18;border-radius
  <div class="metric"><small>Share difficulty</small><strong id="pool-difficulty">—</strong></div>
  <div class="metric"><small>Accepted shares</small><strong id="pool-accepted">0</strong></div>
  <div class="metric"><small>Rejected / unknown</small><strong id="pool-other-shares">0 / 0</strong></div>
+ <div class="metric"><small>Jobs received</small><strong id="pool-jobs-received">0</strong></div>
+ <div class="metric"><small>Jobs activated</small><strong id="pool-jobs-activated">0</strong></div>
+ <div class="metric"><small>GPU batches completed / started</small><strong id="pool-batches">0 / 0</strong></div>
+ <div class="metric"><small>Hashes processed</small><strong id="pool-hashes">0</strong></div>
+ <div class="metric"><small>Current job state</small><strong id="pool-job-state">Waiting for work</strong></div>
 </div>
+<p class="notice" id="pool-job-progress">No pool job has been processed yet.</p>
 <button id="pool-connect" class="secondary">Connect to Public Pool</button>
 <button id="pool-start" disabled>Start Pool mining</button>
 <button id="pool-stop" class="danger" disabled>Stop Pool mining</button>
