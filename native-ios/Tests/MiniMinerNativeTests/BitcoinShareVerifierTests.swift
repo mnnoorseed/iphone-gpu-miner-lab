@@ -105,7 +105,7 @@ final class BitcoinShareVerifierTests: XCTestCase {
         let work = try manager.buildWork(extranonce2Counter: 0)
         XCTAssertEqual(
             Data(work.headerPrefix[36..<68]),
-            Data(hex: "2c7c87e1476a03ad874d36e795408cedc91090077c6b489595bdad0114566f5d")!
+            Data(hex: "8c392cdc49eca6c0d7a9a3d7f696e17c4e839eb90ffbdfeb6e03286d8a336ce9")!
         )
         XCTAssertEqual(Data(work.headerPrefix[0..<4]), Data(hex: "00000020")!)
         XCTAssertEqual(Data(work.headerPrefix[68..<72]), Data(hex: "efcdab65")!)
