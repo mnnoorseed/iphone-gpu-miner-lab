@@ -76,6 +76,12 @@ struct DashboardView: View {
                                     .frame(maxWidth: .infinity).padding(.vertical, 8)
                             }
                             .buttonStyle(.borderedProminent).tint(.cyan)
+                            Button(action: miner.disconnectPool) {
+                                Label("Disconnect pool", systemImage: "xmark.circle")
+                                    .frame(maxWidth: .infinity).padding(.vertical, 6)
+                            }
+                            .buttonStyle(.bordered).tint(.secondary)
+                            .disabled(miner.poolStatus == "Not connected" || miner.poolStatus == "Disconnected")
                             Button(action: miner.start) {
                                 Label(miner.isMining ? "Mining active" : "Start Bitcoin mining", systemImage: "play.fill")
                                     .frame(maxWidth: .infinity).padding(.vertical, 8)
