@@ -124,6 +124,7 @@ function updatePoolWorkCounters(progress=null){
  $("pool-jobs-activated").textContent=String(stats.jobsActivated);
  $("pool-batches").textContent=stats.batchesCompleted.toLocaleString()+" / "+stats.batchesStarted.toLocaleString();
  $("pool-hashes").textContent=stats.hashesProcessed.toLocaleString();
+ $("pool-nonce-spaces").textContent=stats.nonceSpacesExhausted.toLocaleString();
  const active=stats.activeJob;
  $("pool-job-state").textContent=active ? active.status+" · "+active.batchesCompleted.toLocaleString()+" batches" : "Waiting for work";
  if(progress){
