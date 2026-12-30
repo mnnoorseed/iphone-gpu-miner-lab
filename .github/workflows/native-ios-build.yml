@@ -12,6 +12,7 @@ on:
     paths:
       - "native-ios/**"
       - ".github/workflows/native-ios-build.yml"
+      - ".github/workflows/native-ios-sign.yml"
   workflow_dispatch:
 
 permissions:
