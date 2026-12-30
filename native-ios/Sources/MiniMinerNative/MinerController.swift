@@ -90,7 +90,11 @@ final class MinerController: ObservableObject {
         poolStatus = "Connecting to authenticated V3 relay"
         Task {
             do {
-                try V3CredentialStore.save(V3DeviceConfiguration(apiBase: apiBase, deviceID: deviceID, credential: deviceCredential))
+                let configuration = V3DeviceConfiguration(apiBase: apiBase, deviceID: deviceID, credential: deviceCredential)
+                let deviceAPI = V3DeviceAPI(configuration: configuration)
+                poolStatus = "Verifying PPLNS-only relay"
+                try await deviceAPI.verifyPPLNSConfiguration()
+                try V3CredentialStore.save(configuration)
                 let client = V3PoolRelayClient()
                 poolClient = client
                 client.onNotification = { [weak self] method, params in
@@ -122,9 +126,7 @@ final class MinerController: ObservableObject {
                 }
                 poolStatus = workManager.hasJob && workManager.currentDifficulty != nil
                     ? "Authorized · job ready" : "Authorized · waiting for job"
-                try? await V3DeviceAPI(configuration: V3DeviceConfiguration(
-                    apiBase: apiBase, deviceID: deviceID, credential: deviceCredential
-                )).reportProfile(maxBatchSize: 65_536, thermalState: thermalStateName)
+                try? await deviceAPI.reportProfile(maxBatchSize: 65_536, thermalState: thermalStateName)
                 warning = "Pool connection authorized. Native mining is available after the GPU self-test passes."
             } catch {
                 poolStatus = "Connection failed"
