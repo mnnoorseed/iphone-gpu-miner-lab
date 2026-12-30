@@ -60,7 +60,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          for name in IOS_CERTIFICATE_BASE64 IOS_CERTIFICATE_PASSWORD IOS_PROVISIONING_PROFILE_BASE64 IOS_TEAM_ID IOS_DEVICE_UDID; do
+          for name in IOS_CERTIFICATE_BASE64 IOS_CERTIFICATE_PASSWORD IOS_PROVISIONING_PROFILE_BASE64 IOS_TEAM_ID; do
             if [[ -z "${!name}" ]]; then
               echo "::error::Missing required GitHub Actions secret: $name"
               exit 1
@@ -74,7 +74,7 @@ jobs:
           SIGN_DIR="$RUNNER_TEMP/ios-signing"
           mkdir -p "$SIGN_DIR"
           printf '%s' "$IOS_CERTIFICATE_BASE64" | base64 -D > "$SIGN_DIR/signing.p12"
-          printf '%s' "$IOS_PROVISIONING_PROFILE_BASE64" | base64 --decode > "$SIGN_DIR/profile.mobileprovision"
+          printf '%s' "$IOS_PROVISIONING_PROFILE_BASE64" | base64 -D > "$SIGN_DIR/profile.mobileprovision"
 
           KEYCHAIN_PASSWORD="$(openssl rand -hex 24)"
           security create-keychain -p "$KEYCHAIN_PASSWORD" "$SIGN_DIR/build.keychain"
