@@ -37,18 +37,18 @@ jobs:
       IOS_TEAM_ID: ${{ secrets.IOS_TEAM_ID }}
       TARGET_UDID: ${{ inputs.device_udid || secrets.IOS_DEVICE_UDID }}
     steps:
-        - name: Check whether iPhone signing is configured
-          id: check
-          shell: bash
-          run: |
-            if [[ -z "$IOS_CERTIFICATE_BASE64" || -z "$IOS_CERTIFICATE_PASSWORD" ||
-                  -z "$IOS_PROVISIONING_PROFILE_BASE64" || -z "$IOS_TEAM_ID" ||
-                  -z "$TARGET_UDID" ]]; then
-              echo "ready=false" >> "$GITHUB_OUTPUT"
-              echo "::notice::Signed IPA packaging is waiting for Apple signing secrets and a registered iPhone UDID."
-            else
-              echo "ready=true" >> "$GITHUB_OUTPUT"
-            fi
+      - name: Check whether iPhone signing is configured
+        id: check
+        shell: bash
+        run: |
+          if [[ -z "$IOS_CERTIFICATE_BASE64" || -z "$IOS_CERTIFICATE_PASSWORD" ||
+                -z "$IOS_PROVISIONING_PROFILE_BASE64" || -z "$IOS_TEAM_ID" ||
+                -z "$TARGET_UDID" ]]; then
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Signed IPA packaging is waiting for Apple signing secrets and a registered iPhone UDID."
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
 
   signed-iphone-ipa:
     needs: signing-preflight
