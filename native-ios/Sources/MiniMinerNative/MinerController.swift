@@ -231,7 +231,7 @@ final class MinerController: ObservableObject {
                         hashes += batch.hashesProcessed
                         nonce &+= 65_536
                         if thermal == .fair {
-                            Thread.sleep(forTimeInterval: batchElapsed * 0.25)
+                            try? await Task.sleep(nanoseconds: UInt64(max(0, batchElapsed * 250_000_000)))
                         }
                     }
                     let elapsed = Double(DispatchTime.now().uptimeNanoseconds - started) / 1_000_000_000
@@ -431,12 +431,17 @@ final class MinerController: ObservableObject {
     private static func headerTailWords(_ prefix: Data) -> [UInt32] {
         guard prefix.count == 76 else { return [] }
         let bytes = Array(prefix.suffix(12))
-        return stride(from: 0, to: 12, by: 4).map { offset in
-            (UInt32(bytes[offset]) << 24) |
-            (UInt32(bytes[offset + 1]) << 16) |
-            (UInt32(bytes[offset + 2]) << 8) |
-            UInt32(bytes[offset + 3])
+        var words: [UInt32] = []
+        words.reserveCapacity(3)
+        for offset in [0, 4, 8] {
+            let byte0 = UInt32(bytes[offset])
+            let byte1 = UInt32(bytes[offset + 1])
+            let byte2 = UInt32(bytes[offset + 2])
+            let byte3 = UInt32(bytes[offset + 3])
+            let word = (byte0 << 24) | (byte1 << 16) | (byte2 << 8) | byte3
+            words.append(word)
         }
+        return words
     }
 
     private func refreshThermalState() {
