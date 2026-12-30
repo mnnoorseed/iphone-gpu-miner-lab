@@ -2,6 +2,7 @@ import SwiftUI
 
 struct DashboardView: View {
     @EnvironmentObject private var miner: MinerController
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         NavigationStack {
@@ -120,19 +121,16 @@ struct DashboardView: View {
                         }.frame(maxWidth: .infinity, alignment: .leading)
                     }
 
-                    Button(action: miner.start) {
-                        Label("Mining engine not yet validated", systemImage: "lock.shield")
-                            .frame(maxWidth: .infinity).padding(.vertical, 13)
-                    }
-                    .buttonStyle(.borderedProminent).tint(.gray).disabled(true)
-
-                    Text("Development build · Not connected to a pool")
+                    Text("Foreground-only native mining · V3 authenticated relay")
                         .font(.caption2).foregroundStyle(.tertiary).padding(.bottom, 18)
                 }
                 .padding(.horizontal, 18)
             }
             .background(Color(red: 0.035, green: 0.055, blue: 0.085))
             .toolbar(.hidden, for: .navigationBar)
+            .onChange(of: scenePhase) { _, phase in
+                if phase != .active { miner.stop() }
+            }
         }
     }
 
