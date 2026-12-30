@@ -86,7 +86,7 @@ export async function testPublicPoolSocket(env) {
   try { endpoint = resolvePoolTransport(env); }
   catch (error) { return { ok: false, error: error instanceof Error ? error.message : String(error) }; }
   const { hostname, port, tls } = endpoint;
-  const tlsPort = 4333, tcpPort = 3333;
+  const tlsPort = 14333, tcpPort = 13333;
   const { connect } = await import("cloudflare:sockets");
   const dns = await resolvePublicPoolDns(hostname);
   const ipv4 = [...new Set((dns.a?.answers || []).map(answer => answer.address).filter(address => /^\d{1,3}(?:\.\d{1,3}){3}$/.test(address)))].slice(0, MAX_DIRECT_IPS);
