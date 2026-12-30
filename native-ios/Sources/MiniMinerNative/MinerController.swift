@@ -342,6 +342,7 @@ final class MinerController: ObservableObject {
                         }
                     }
 
+                    if workManager.currentGeneration != work.generation { continue }
                     nextNonce += UInt64(count)
                     sessionHashes += UInt64(count)
                     let elapsed = Double(DispatchTime.now().uptimeNanoseconds - sessionStarted) / 1_000_000_000
