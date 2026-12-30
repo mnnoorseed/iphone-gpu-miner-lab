@@ -52,6 +52,7 @@ final class NativeStratumWorkManager {
 
     var hasJob: Bool { job != nil }
     var currentDifficulty: UInt64? { difficulty }
+    var currentGeneration: UInt64? { job?.generation }
 
     func acceptSubscribe(_ result: [Any]) throws {
         guard result.count >= 3,
@@ -81,6 +82,14 @@ final class NativeStratumWorkManager {
                 throw NativeStratumError.unsupportedDifficulty
             }
             difficulty = UInt64(raw)
+            if let current = job {
+                generation &+= 1
+                job = Job(id: current.id, prevhash: current.prevhash,
+                          coinbase1: current.coinbase1, coinbase2: current.coinbase2,
+                          branches: current.branches, version: current.version,
+                          nbits: current.nbits, ntime: current.ntime,
+                          cleanJobs: current.cleanJobs, generation: generation)
+            }
             return false
         case "mining.set_extranonce":
             guard params.count == 2,
