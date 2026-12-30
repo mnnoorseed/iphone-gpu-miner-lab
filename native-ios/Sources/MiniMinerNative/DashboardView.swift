@@ -30,7 +30,38 @@ struct DashboardView: View {
                     HStack(spacing: 12) {
                         metricTile("SHA-256d TEST", value: miner.selfTestStatus, symbol: "checkmark.shield")
                         metricTile("THERMAL", value: miner.thermalLabel, symbol: "thermometer.medium", tint: miner.thermalColor)
-                        metricTile("POOL", value: "Not connected", symbol: "network")
+                    }
+
+                    metricCard {
+                        VStack(alignment: .leading, spacing: 10) {
+                            Label("V3 pool connection", systemImage: "network").font(.headline)
+                            TextField("V3 Worker HTTPS URL", text: $miner.apiBase)
+                                .textInputAutocapitalization(.never).autocorrectionDisabled()
+                                .keyboardType(.URL).textFieldStyle(.roundedBorder)
+                            TextField("Device ID", text: $miner.deviceID)
+                                .textInputAutocapitalization(.never).autocorrectionDisabled()
+                                .textFieldStyle(.roundedBorder)
+                            SecureField("Device credential", text: $miner.deviceCredential)
+                                .textInputAutocapitalization(.never).autocorrectionDisabled()
+                                .textFieldStyle(.roundedBorder)
+                            HStack {
+                                Text("Relay").foregroundStyle(.secondary)
+                                Spacer()
+                                Text(miner.poolStatus).fontWeight(.semibold)
+                            }
+                            HStack {
+                                Text("Share difficulty").foregroundStyle(.secondary)
+                                Spacer()
+                                Text(miner.poolDifficulty).monospacedDigit()
+                            }
+                            Text(miner.currentJobStatus).font(.caption).foregroundStyle(.secondary)
+                            Button(action: miner.connectPool) {
+                                Label("Connect and authorize", systemImage: "bolt.horizontal.circle")
+                                    .frame(maxWidth: .infinity).padding(.vertical, 8)
+                            }
+                            .buttonStyle(.borderedProminent).tint(.cyan)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
                     }
 
                     metricCard {
