@@ -24,7 +24,7 @@ enum NativeStratumError: Error, LocalizedError {
         case .invalidMessage(let message): return message
         case .subscriptionRequired: return "Pool subscription is incomplete."
         case .difficultyRequired: return "The pool has not assigned a share difficulty."
-        case .unsupportedDifficulty: return "This native build currently requires a positive integer pool share difficulty."
+        case .unsupportedDifficulty: return "The pool share difficulty is outside the supported numeric range or precision."
         case .extranonceExhausted: return "The Stratum extranonce2 range is exhausted."
         }
     }
