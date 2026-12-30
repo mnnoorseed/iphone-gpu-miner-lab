@@ -288,6 +288,37 @@ test("device identity comes from authenticated credential, not a body-supplied o
 
 
 
+test("authenticated native devices can verify PPLNS-only relay configuration before connecting", async () => {
+  const badEnv = makeEnv({
+    POOL_HOST: "public-pool.io", POOL_PORT: "3333", POOL_TLS: "false"
+  });
+  const badCreated = await (await call(badEnv.env, "/api/v3/admin/devices", {
+    method: "POST", token: ADMIN, body: { ownerId: "pplns-preflight-bad" }
+  })).json();
+  const blocked = await call(badEnv.env, "/api/v3/device/pool/config", {
+    method: "GET", token: badCreated.credential, deviceId: badCreated.device.deviceId
+  });
+  assert.equal(blocked.status, 503);
+
+  const goodEnv = makeEnv({
+    POOL_HOST: "public-pool.io", POOL_PORT: "14333", POOL_TLS: "true"
+  });
+  const created = await (await call(goodEnv.env, "/api/v3/admin/devices", {
+    method: "POST", token: ADMIN, body: { ownerId: "pplns-preflight-good" }
+  })).json();
+  const unauthorized = await call(goodEnv.env, "/api/v3/device/pool/config", {
+    method: "GET", token: "wrong-credential", deviceId: created.device.deviceId
+  });
+  assert.equal(unauthorized.status, 401);
+  const response = await call(goodEnv.env, "/api/v3/device/pool/config", {
+    method: "GET", token: created.credential, deviceId: created.device.deviceId
+  });
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), {
+    ok: true, poolMode: "PPLNS", host: "public-pool.io", port: 14333, transport: "TLS"
+  });
+});
+
 test("gateway reflects a coordinator-clamped batch in the device dispatch plan", async () => {
   const { env, DB } = makeEnv({ COORDINATOR_LEASE_CAP: 12345 });
   const created = await (await call(env, "/api/v3/admin/devices", {
