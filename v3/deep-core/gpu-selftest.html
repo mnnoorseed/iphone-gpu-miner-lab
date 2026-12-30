@@ -43,8 +43,23 @@ const fromHex=s=>Uint8Array.from(s.match(/../g),x=>parseInt(x,16));
   compactPass=exactHit&&belowRejected;
   compactResult={exactHit,belowRejected,compactHits:compactHits.length,cpuDigest:compactCpu};
  }finally{compactEngine?.dispose();}
- const finalPass=pass&&largeBatchSupported&&compactPass;
- window.__V3_GPU_TEST_RESULT__={pass:finalPass,renderer:largeEngine?.renderer??null,actual,cpu,expected,hit,nonceEcho:"0x"+nonceEcho.toString(16),exactAccepted,oneBelowRejected,nonceBoundaryGuard,largeBatchSupported,largeBatchCount,largeBatchDigest,compactPass,compactResult};
+ let rollingPass=false,rollingResult=null,rollingEngine;
+ try{
+  rollingEngine=new GpuSha256dEngine({width:16,height:16,captureDigests:false,rollingSchedule:true});
+  rollingEngine.setHeaderPrefix(prefix);
+  rollingEngine.setTarget(exactTarget);
+  rollingEngine.dispatch(nonce);rollingEngine.gl.finish();rollingEngine.readbackHits();
+  const rollingHits=rollingEngine.getHits();
+  const rollingCpu=rollingHits.length===1?hex(await rollingEngine.verifyNonce(prefix,rollingHits[0].nonce)):"";
+  const rollingExact=rollingHits.length===1&&rollingHits[0].nonce===nonce&&rollingCpu===expected;
+  rollingEngine.setTarget((BigInt("0x"+exactTarget)-1n).toString(16).padStart(64,"0"));
+  rollingEngine.dispatch(nonce);rollingEngine.gl.finish();rollingEngine.readbackHits();
+  const rollingBelowRejected=rollingEngine.getHits().length===0;
+  rollingPass=rollingExact&&rollingBelowRejected;
+  rollingResult={rollingExact,rollingBelowRejected,rollingHits:rollingHits.length,cpuDigest:rollingCpu};
+ }finally{rollingEngine?.dispose();}
+ const finalPass=pass&&largeBatchSupported&&compactPass&&rollingPass;
+ window.__V3_GPU_TEST_RESULT__={pass:finalPass,renderer:largeEngine?.renderer??null,actual,cpu,expected,hit,nonceEcho:"0x"+nonceEcho.toString(16),exactAccepted,oneBelowRejected,nonceBoundaryGuard,largeBatchSupported,largeBatchCount,largeBatchDigest,compactPass,compactResult,rollingPass,rollingResult};
  document.getElementById("result").textContent=JSON.stringify(window.__V3_GPU_TEST_RESULT__,null,2);
  }catch(e){window.__V3_GPU_TEST_RESULT__={pass:false,error:e.stack||e.message};document.getElementById("result").textContent=JSON.stringify(window.__V3_GPU_TEST_RESULT__,null,2);}
  finally{engine?.dispose();}
