@@ -166,6 +166,10 @@ final class MinerController: ObservableObject {
     func runSelfTest() {
         guard selfTestStatus == "Not run" else { return }
         guard device != nil else { selfTestStatus = "Metal unavailable"; return }
+        #if targetEnvironment(simulator)
+        selfTestStatus = "Physical-device test required"
+        return
+        #else
         selfTestStatus = "Running Genesis vector"
         Task {
             do {
@@ -195,6 +199,7 @@ final class MinerController: ObservableObject {
                 warning = error.localizedDescription
             }
         }
+        #endif
     }
 
     func runBenchmark() {
