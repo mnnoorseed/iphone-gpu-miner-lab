@@ -56,7 +56,7 @@ final class BitcoinShareVerifierTests: XCTestCase {
         XCTAssertEqual(work.shareDifficulty, 8192)
         XCTAssertEqual(work.targetWords[0], 0)
         XCTAssertEqual(work.targetWords[1], 0x0007fff8)
-        XCTAssertEqual(work.targetWords[2...7], [UInt32](repeating: 0, count: 6))
+        XCTAssertEqual(Array(work.targetWords[2...7]), [UInt32](repeating: 0, count: 6))
         XCTAssertEqual(work.midstate.count, 8)
     }
 
