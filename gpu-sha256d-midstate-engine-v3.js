@@ -38,6 +38,7 @@ void main(){
  out1=uvec4(digest[4],digest[5],digest[6],digest[7]);
  out2=uvec4(hit?1u:0u,nonce,0u,0u);
 }`;
+const COMPACT_FRAGMENT = FRAGMENT.replace('layout(location=0) out uvec4 out0; layout(location=1) out uvec4 out1; layout(location=2) out uvec4 out2;','layout(location=0) out uvec4 out2;').replace(' out0=uvec4(digest[0],digest[1],digest[2],digest[3]);\n out1=uvec4(digest[4],digest[5],digest[6],digest[7]);','');
 const VERTEX = `#version 300 es
 void main(){vec2 p=vec2(float((gl_VertexID<<1)&2),float(gl_VertexID&2));gl_Position=vec4(p*2.0-1.0,0.0,1.0);}`;
 
@@ -56,10 +57,11 @@ function targetToWords(targetHex) {
 function bytesToHex(bytes) { return Array.from(bytes,b=>b.toString(16).padStart(2,"0")).join(""); }
 
 export class GpuSha256dEngine {
-  constructor({width=64,height=64,canvas=null,memoryBudgetBytes=128*1024*1024}={}) {
+  constructor({width=64,height=64,canvas=null,memoryBudgetBytes=128*1024*1024,captureDigests=true}={}) { this.captureDigests=!!captureDigests;
     this.width=width;this.height=height;this.count=width*height;this.memoryBudgetBytes=memoryBudgetBytes;
     if(!Number.isInteger(width)||!Number.isInteger(height)||width<1||height<1||!Number.isSafeInteger(this.count)||this.count>0x100000000)throw new RangeError("Invalid GPU batch dimensions for uint32 nonce space");
-    if(!Number.isSafeInteger(memoryBudgetBytes)||memoryBudgetBytes<96*this.count)throw new RangeError("GPU batch exceeds the configured memory budget (96 bytes per nonce including GPU attachments and CPU readback buffers)");
+    const bytesPerNonce=this.captureDigests?96:32;
+    if(!Number.isSafeInteger(memoryBudgetBytes)||memoryBudgetBytes<bytesPerNonce*this.count)throw new RangeError("GPU batch exceeds the configured memory budget ("+bytesPerNonce+" bytes per nonce including GPU attachments and CPU readback buffers)");
     this.canvas=canvas||document.createElement("canvas");
     this.gl=this.canvas.getContext("webgl2",{antialias:false,alpha:false,depth:false,stencil:false});
     if(!this.gl)throw new Error("WebGL2 unavailable");
@@ -75,17 +77,17 @@ export class GpuSha256dEngine {
     const gl=this.gl;
     const maxTexture=gl.getParameter(gl.MAX_TEXTURE_SIZE);
     if(this.width>maxTexture||this.height>maxTexture)throw new Error("GPU batch dimensions exceed MAX_TEXTURE_SIZE ("+maxTexture+")");
-    if(gl.getParameter(gl.MAX_DRAW_BUFFERS)<3||gl.getParameter(gl.MAX_COLOR_ATTACHMENTS)<3)throw new Error("GPU requires at least three color draw buffers and attachments");
-    const vs=this.#compile(gl.VERTEX_SHADER,VERTEX),fs=this.#compile(gl.FRAGMENT_SHADER,FRAGMENT);
+    if(this.captureDigests&&(gl.getParameter(gl.MAX_DRAW_BUFFERS)<3||gl.getParameter(gl.MAX_COLOR_ATTACHMENTS)<3))throw new Error("GPU digest-capture mode requires three color draw buffers and attachments");
+    const vs=this.#compile(gl.VERTEX_SHADER,VERTEX),fs=this.#compile(gl.FRAGMENT_SHADER,this.captureDigests?FRAGMENT:COMPACT_FRAGMENT);
     this.program=gl.createProgram();gl.attachShader(this.program,vs);gl.attachShader(this.program,fs);gl.linkProgram(this.program);
     if(!gl.getProgramParameter(this.program,gl.LINK_STATUS))throw new Error(gl.getProgramInfoLog(this.program)||"Program link failed");
     gl.deleteShader(vs);gl.deleteShader(fs);
     this.vao=gl.createVertexArray();gl.bindVertexArray(this.vao);
     this.framebuffer=gl.createFramebuffer();gl.bindFramebuffer(gl.FRAMEBUFFER,this.framebuffer);
     const makeTexture=()=>{const t=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,t);gl.texStorage2D(gl.TEXTURE_2D,1,gl.RGBA32UI,this.width,this.height);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.NEAREST);return t;};
-    this.textures=[makeTexture(),makeTexture(),makeTexture()];
-    for(let i=0;i<3;i++)gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0+i,gl.TEXTURE_2D,this.textures[i],0);
-    gl.drawBuffers([gl.COLOR_ATTACHMENT0,gl.COLOR_ATTACHMENT1,gl.COLOR_ATTACHMENT2]);
+    this.textures=this.captureDigests?[makeTexture(),makeTexture(),makeTexture()]:[makeTexture()];
+    if(this.captureDigests){for(let i=0;i<3;i++)gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0+i,gl.TEXTURE_2D,this.textures[i],0);gl.drawBuffers([gl.COLOR_ATTACHMENT0,gl.COLOR_ATTACHMENT1,gl.COLOR_ATTACHMENT2]);}
+    else{gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,this.textures[0],0);gl.drawBuffers([gl.COLOR_ATTACHMENT0]);}
     const fb=gl.checkFramebufferStatus(gl.FRAMEBUFFER);if(fb!==gl.FRAMEBUFFER_COMPLETE)throw new Error("Integer framebuffer incomplete: 0x"+fb.toString(16));
     gl.useProgram(this.program);
     this.locBase=gl.getUniformLocation(this.program,"uBaseNonce");
@@ -94,7 +96,7 @@ export class GpuSha256dEngine {
     this.locTail=gl.getUniformLocation(this.program,"uTail[0]");
     this.locTarget=gl.getUniformLocation(this.program,"uTarget[0]");
     gl.uniform1ui(this.locWidth,this.width);
-    this.pixels=[new Uint32Array(this.count*4),new Uint32Array(this.count*4),new Uint32Array(this.count*4)];
+    this.pixels=this.captureDigests?[new Uint32Array(this.count*4),new Uint32Array(this.count*4),new Uint32Array(this.count*4)]:[null,null,new Uint32Array(this.count*4)];
     gl.viewport(0,0,this.width,this.height);
     this.renderer=gl.getParameter(gl.RENDERER);
   }
@@ -136,12 +138,13 @@ export class GpuSha256dEngine {
   }
   readbackHits(){
     const gl=this.gl;gl.bindFramebuffer(gl.FRAMEBUFFER,this.framebuffer);
-    gl.readBuffer(gl.COLOR_ATTACHMENT2);
+    gl.readBuffer(this.captureDigests?gl.COLOR_ATTACHMENT2:gl.COLOR_ATTACHMENT0);
     gl.readPixels(0,0,this.width,this.height,gl.RGBA_INTEGER,gl.UNSIGNED_INT,this.pixels[2]);
     const err=gl.getError();if(err!==gl.NO_ERROR)throw new Error("GPU hit readback error 0x"+err.toString(16));
     return this.pixels[2];
   }
   readbackDigests(){
+    if(!this.captureDigests)throw new Error("Digest readback is disabled in compact mining mode");
     const gl=this.gl;gl.bindFramebuffer(gl.FRAMEBUFFER,this.framebuffer);
     for(let i=0;i<2;i++){gl.readBuffer(gl.COLOR_ATTACHMENT0+i);gl.readPixels(0,0,this.width,this.height,gl.RGBA_INTEGER,gl.UNSIGNED_INT,this.pixels[i]);}
     const err=gl.getError();if(err!==gl.NO_ERROR)throw new Error("GPU digest readback error 0x"+err.toString(16));
@@ -149,10 +152,11 @@ export class GpuSha256dEngine {
   }
   readback(){
     this.readbackHits();
-    this.readbackDigests();
+    if(this.captureDigests)this.readbackDigests();
     return this.pixels;
   }
   getDigest(index){
+    if(!this.captureDigests)throw new Error("Digest capture is disabled; verify candidates with verifyNonce()");
     if(!Number.isInteger(index)||index<0||index>=this.count)throw new RangeError("Hash index out of range");
     const words=[...this.pixels[0].slice(index*4,index*4+4),...this.pixels[1].slice(index*4,index*4+4)];
     const bytes=new Uint8Array(32);
@@ -164,8 +168,8 @@ export class GpuSha256dEngine {
   getHits(){
     const candidates=[];
     for(let i=0;i<this.count;i++)if(this.getHit(i))candidates.push({index:i,nonce:this.getNonce(i)});
-    if(candidates.length)this.readbackDigests();
-    return candidates.map(hit=>({...hit,digest:this.getDigest(hit.index)}));
+    if(candidates.length&&this.captureDigests)this.readbackDigests();
+    return this.captureDigests?candidates.map(hit=>({...hit,digest:this.getDigest(hit.index)})):candidates;
   }
   async verifyNonce(prefix,nonce){
     const header=new Uint8Array(80);header.set(prefix);new DataView(header.buffer).setUint32(76,nonce>>>0,true);
