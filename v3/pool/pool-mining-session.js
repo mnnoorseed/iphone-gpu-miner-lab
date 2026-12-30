@@ -122,6 +122,29 @@ export class PoolMiningSession {
     this.acceptedShares = 0;
     this.rejectedShares = 0;
     this.unknownShares = 0;
+    // Job lifecycle telemetry is deliberately updated once per notification/batch,
+    // never inside the SHA-256d shader or per-nonce hot path.
+    this.jobsReceived = 0;
+    this.jobsActivated = 0;
+    this.batchesStarted = 0;
+    this.batchesCompleted = 0;
+    this.hashesProcessed = 0;
+    this.nonceSpacesExhausted = 0;
+    this.jobStats = new Map();
+    this.activeJobKey = null;
+  }
+
+  jobKey(jobId, generation) { return String(generation) + ":" + String(jobId); }
+
+  getJobStats(jobId, generation) {
+    const key = this.jobKey(jobId, generation);
+    let stats = this.jobStats.get(key);
+    if (!stats) {
+      stats = { jobId, generation, status: "received", batchesStarted: 0, batchesCompleted: 0,
+        hashesProcessed: 0, nonceSpacesExhausted: 0, lastNonceExclusive: 0 };
+      this.jobStats.set(key, stats);
+    }
+    return stats;
   }
 
   emit(type, detail = {}) {
@@ -151,6 +174,17 @@ export class PoolMiningSession {
   applyNotification(message) {
     try {
       const result = this.workManager.acceptNotification(message.method, message.params);
+      if (result.type === "job") {
+        this.jobsReceived++;
+        const stats = this.getJobStats(result.jobId, result.generation);
+        stats.status = "received";
+        for (const [key, prior] of this.jobStats) {
+          if (prior.status !== "completed" && !this.workManager.jobs?.has(prior.jobId)) {
+            prior.status = "superseded";
+          }
+        }
+        this.emit("job-counter", { jobsReceived: this.jobsReceived, jobId: result.jobId, generation: result.generation });
+      }
       this.emit(result.type, result);
       return true;
     } catch (error) {
@@ -242,7 +276,14 @@ export class PoolMiningSession {
       rejectedShares: this.rejectedShares,
       unknownShares: this.unknownShares,
       submissionLedger: this.submitter.snapshot(),
-      usedHeaderPrefixes: this.usedHeaderPrefixes.size
+      usedHeaderPrefixes: this.usedHeaderPrefixes.size,
+      jobsReceived: this.jobsReceived,
+      jobsActivated: this.jobsActivated,
+      batchesStarted: this.batchesStarted,
+      batchesCompleted: this.batchesCompleted,
+      hashesProcessed: this.hashesProcessed,
+      nonceSpacesExhausted: this.nonceSpacesExhausted,
+      activeJob: this.activeJobKey ? { ...this.jobStats.get(this.activeJobKey) } : null
     });
   }
 
@@ -314,6 +355,12 @@ export class PoolMiningSession {
           extranonce2Counter = built.counter;
           const nextWork = built.work;
           await prepareWork(nextWork);
+          const activated = this.getJobStats(jobId, jobGeneration);
+          if (this.activeJobKey !== this.jobKey(jobId, jobGeneration)) {
+            this.activeJobKey = this.jobKey(jobId, jobGeneration);
+            if (activated.status !== "active") this.jobsActivated++;
+          }
+          activated.status = "active";
           this.emit("work-ready", {
             jobId, generation: jobGeneration, extranonce2: nextWork.extranonce2,
             shareDifficulty: nextWork.shareDifficulty,
@@ -322,6 +369,10 @@ export class PoolMiningSession {
         }
 
         if (nonce >= UINT32_SPACE) {
+          const exhausted = this.getJobStats(jobId, jobGeneration);
+          exhausted.nonceSpacesExhausted++;
+          this.nonceSpacesExhausted++;
+          this.emit("nonce-space-exhausted", { jobId, generation: jobGeneration, extranonce2Counter });
           extranonce2Counter++;
           nonce = 0;
           let built;
@@ -344,11 +395,20 @@ export class PoolMiningSession {
           validCount = engine.count;
         }
         const dispatchStarted = this.clock();
+        const jobProgress = this.getJobStats(jobId, jobGeneration);
+        this.batchesStarted++;
+        jobProgress.batchesStarted++;
         engine.dispatch(nonce);
         engine.gl?.finish?.();
         engine.readbackHits();
         const dispatchElapsedMs = Math.max(0.01, this.clock() - dispatchStarted);
         const hits = engine.getHits();
+        // A batch counts as completed only after GPU finish + hit readback succeeded.
+        this.batchesCompleted++;
+        jobProgress.batchesCompleted++;
+        jobProgress.hashesProcessed += validCount;
+        jobProgress.lastNonceExclusive = nonce + validCount;
+        this.hashesProcessed += validCount;
         this.totalHashes += validCount;
         sessionHashes += validCount;
 
@@ -415,6 +475,13 @@ export class PoolMiningSession {
           elapsedMs: Math.max(0, this.clock() - startedAt),
           hashrate: sessionHashes / Math.max(0.001, (this.clock() - startedAt) / 1000),
           nonce, extranonce2Counter, batchSize: engine.count,
+          jobId, jobGeneration,
+          jobsReceived: this.jobsReceived, jobsActivated: this.jobsActivated,
+          batchesStarted: this.batchesStarted, batchesCompleted: this.batchesCompleted,
+          hashesProcessed: this.hashesProcessed,
+          jobBatchesCompleted: jobProgress.batchesCompleted,
+          jobHashesProcessed: jobProgress.hashesProcessed,
+          jobNonceExclusive: jobProgress.lastNonceExclusive,
           dispatchMs: dispatchElapsedMs, dispatchEmaMs: adaptation.emaDispatchMs
         });
         await sleep(0);
