@@ -98,12 +98,16 @@ final class MinerController: ObservableObject {
                             thermalStop = true
                             break
                         }
+                        let batchStarted = DispatchTime.now().uptimeNanoseconds
                         let batch = try engine.runBatch(midstate: midstate, headerTailWords: tail,
                                                          targetWords: zeroTarget, nonceStart: nonce,
                                                          nonceCount: 65_536)
+                        let batchElapsed = Double(DispatchTime.now().uptimeNanoseconds - batchStarted) / 1_000_000_000
                         hashes += batch.hashesProcessed
                         nonce &+= 65_536
-                        if thermal == .fair { Thread.sleep(forTimeInterval: 0.015) }
+                        if thermal == .fair {
+                            Thread.sleep(forTimeInterval: batchElapsed * 0.25)
+                        }
                     }
                     let elapsed = Double(DispatchTime.now().uptimeNanoseconds - started) / 1_000_000_000
                     return (hashes, elapsed, thermalStop)
