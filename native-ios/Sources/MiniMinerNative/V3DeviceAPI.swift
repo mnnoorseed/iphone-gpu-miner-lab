@@ -7,7 +7,8 @@ enum V3DeviceAPIError: Error, LocalizedError {
     var errorDescription: String? {
         switch self {
         case .invalidURL: return "The V3 device API URL is invalid."
-        case .rejected(let status, let message): return "V3 device profile update failed (HTTP \(status)): \(message)"
+        case .rejected(let status, let message): return "V3 device API request failed (HTTP \(status)): \(message)"
+        case .poolModeMismatch: return "V3 relay is not verified for Public Pool PPLNS over TLS. Mining is blocked."
         }
     }
 }
