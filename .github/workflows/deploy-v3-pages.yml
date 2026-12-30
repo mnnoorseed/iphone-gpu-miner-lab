@@ -60,9 +60,7 @@ jobs:
           set -euo pipefail
           test -n "$CLOUDFLARE_API_TOKEN"
           test -n "$CLOUDFLARE_ACCOUNT_ID"
-          deploy_output="$(npx --yes wrangler@4 pages deploy dist \\
-            --project-name mini-miner-v3-ui \\
-            --branch v3/deep-core-validation 2>&1)"
+          deploy_output="$(npx --yes wrangler@4 pages deploy dist --project-name mini-miner-v3-ui --branch v3/deep-core-validation 2>&1)"
           printf '%s\\n' "$deploy_output"
           deployment_url="$(printf '%s\\n' "$deploy_output" | sed -nE 's#.*(https://[[:alnum:]-]+\\.mini-miner-v3-ui\\.pages\\.dev).*#\\1#p' | tail -n 1)"
           test -n "$deployment_url"
