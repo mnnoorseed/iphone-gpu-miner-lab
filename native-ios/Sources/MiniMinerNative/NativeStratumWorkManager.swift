@@ -183,7 +183,8 @@ final class NativeStratumWorkManager {
         let headerPrevhash = Self.wordSwap(prevhash)
         var prefix = Self.reverse(version)
         prefix.append(headerPrevhash)
-        prefix.append(merkle)
+        // Stratum's Merkle digest is serialized into the Bitcoin header in little-endian order.
+        prefix.append(Self.reverse(merkle))
         prefix.append(Self.reverse(ntime))
         prefix.append(Self.reverse(nbits))
         guard prefix.count == 76 else {
