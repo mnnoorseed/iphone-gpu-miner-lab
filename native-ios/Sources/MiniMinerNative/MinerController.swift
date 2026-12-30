@@ -14,6 +14,7 @@ final class MinerController: ObservableObject {
     @Published private(set) var currentJobStatus = "Waiting for job"
     @Published private(set) var acceptedShares = 0
     @Published private(set) var rejectedShares = 0
+    @Published private(set) var unknownShares = 0
     @Published private(set) var selfTestStatus = "Not run"
     @Published private(set) var benchmarkStatus = "Not run"
     @Published private(set) var isBenchmarking = false
@@ -234,6 +235,7 @@ final class MinerController: ObservableObject {
             UIApplication.shared.isIdleTimerDisabled = true
             acceptedShares = 0
             rejectedShares = 0
+            unknownShares = 0
             hashrate = 0
             poolStatus = "Mining · foreground"
             warning = "Mining active. iOS thermal protection remains enabled."
@@ -314,15 +316,30 @@ final class MinerController: ObservableObject {
                                                                targetBigEndian: work.shareTarget) else {
                             continue
                         }
-                        let accepted = try await client.submit(
-                            workerName: "native-" + String(deviceID.prefix(8)),
-                            jobID: work.jobID,
-                            extranonce2: work.extranonce2,
-                            ntime: work.ntime,
-                            nonce: String(format: "%08x", candidate)
-                        )
-                        if accepted { acceptedShares += 1 }
-                        else { rejectedShares += 1 }
+                        do {
+                            let accepted = try await client.submit(
+                                workerName: "native-" + String(deviceID.prefix(8)),
+                                jobID: work.jobID,
+                                extranonce2: work.extranonce2,
+                                ntime: work.ntime,
+                                nonce: String(format: "%08x", candidate)
+                            )
+                            if accepted { acceptedShares += 1 }
+                            else { rejectedShares += 1 }
+                        } catch let submitError as V3PoolSocketError {
+                            switch submitError {
+                            case .timeout:
+                                unknownShares += 1
+                                warning = "Share acknowledgement timed out; status is unknown. Nonce will not be resubmitted."
+                            case .protocolFailure:
+                                rejectedShares += 1
+                            case .disconnected:
+                                unknownShares += 1
+                                throw submitError
+                            case .invalidEndpoint:
+                                throw submitError
+                            }
+                        }
                     }
 
                     nextNonce += UInt64(count)
