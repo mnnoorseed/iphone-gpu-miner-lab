@@ -43,7 +43,7 @@
   "vars": {
     "V3_ALLOWED_ORIGIN": "https://mini-miner-v3-ui.pages.dev",
     "POOL_HOST": "public-pool.io",
-    "POOL_PORT": "3333",
-    "POOL_TLS": "false"
+    "POOL_PORT": "14333",
+    "POOL_TLS": "true"
   }
 }
