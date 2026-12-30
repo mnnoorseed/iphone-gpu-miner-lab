@@ -32,7 +32,9 @@ final class V3PoolRelayClient {
               let scheme = base.scheme?.lowercased(),
               scheme == "https",
               let host = base.host,
-              host.lowercased() == "mini-miner-v3-worker.noor-dood.workers.dev" else {
+              host.lowercased() == "mini-miner-v3-worker.noor-dood.workers.dev",
+              (base.port == nil || base.port == 443),
+              base.user == nil, base.password == nil else {
             throw V3PoolSocketError.invalidEndpoint
         }
         var endpoint = base
