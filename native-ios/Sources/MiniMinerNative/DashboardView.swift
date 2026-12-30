@@ -1,0 +1,87 @@
+import SwiftUI
+
+struct DashboardView: View {
+    @EnvironmentObject private var miner: MinerController
+
+    var body: some View {
+        NavigationStack {
+            ScrollView {
+                VStack(spacing: 18) {
+                    VStack(spacing: 6) {
+                        Text("MINI MINER").font(.system(size: 13, weight: .bold, design: .rounded)).tracking(3).foregroundStyle(.cyan)
+                        Text("NATIVE").font(.system(size: 34, weight: .black, design: .rounded))
+                        Text("Bitcoin SHA-256d · Metal compute").font(.subheadline).foregroundStyle(.secondary)
+                    }
+                    .frame(maxWidth: .infinity).padding(.top, 22)
+
+                    metricCard {
+                        VStack(spacing: 5) {
+                            Text(miner.hashrate > 0 ? String(format: "%.2f MH/s", miner.hashrate / 1_000_000) : "—")
+                                .font(.system(size: 42, weight: .bold, design: .rounded).monospacedDigit())
+                            Text("HASHRATE").font(.caption.weight(.semibold)).tracking(2).foregroundStyle(.secondary)
+                        }
+                        .frame(maxWidth: .infinity).padding(.vertical, 12)
+                    }
+
+                    HStack(spacing: 12) {
+                        metricTile("GPU", value: miner.gpuName, symbol: "cpu")
+                        metricTile("ENGINE", value: miner.engineStatus, symbol: "memorychip")
+                    }
+                    HStack(spacing: 12) {
+                        metricTile("THERMAL", value: miner.thermalLabel, symbol: "thermometer.medium", tint: miner.thermalColor)
+                        metricTile("POOL", value: "Not connected", symbol: "network")
+                    }
+
+                    metricCard {
+                        Toggle(isOn: Binding(
+                            get: { miner.coolingAssistEnabled },
+                            set: { miner.setCoolingAssist($0) }
+                        )) {
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text("External cooling assist").font(.headline)
+                                Text("Manual fan profile; thermal governor remains active.")
+                                    .font(.caption).foregroundStyle(.secondary)
+                            }
+                        }.tint(.cyan)
+                    }
+
+                    metricCard {
+                        VStack(alignment: .leading, spacing: 8) {
+                            Label("Device protection", systemImage: "shield.lefthalf.filled").font(.headline)
+                            Text(miner.warning).font(.footnote).foregroundStyle(.secondary)
+                            Text("Mining will stop automatically at serious or critical iOS thermal states in this initial safety profile.")
+                                .font(.footnote).foregroundStyle(.secondary)
+                        }.frame(maxWidth: .infinity, alignment: .leading)
+                    }
+
+                    Button(action: miner.start) {
+                        Label("Mining engine not yet validated", systemImage: "lock.shield")
+                            .frame(maxWidth: .infinity).padding(.vertical, 13)
+                    }
+                    .buttonStyle(.borderedProminent).tint(.gray).disabled(true)
+
+                    Text("Development build · Not connected to a pool")
+                        .font(.caption2).foregroundStyle(.tertiary).padding(.bottom, 18)
+                }
+                .padding(.horizontal, 18)
+            }
+            .background(Color(red: 0.035, green: 0.055, blue: 0.085))
+            .toolbar(.hidden, for: .navigationBar)
+        }
+    }
+
+    private func metricCard<Content: View>(@ViewBuilder content: () -> Content) -> some View {
+        content().padding(16).background(.white.opacity(0.055), in: RoundedRectangle(cornerRadius: 18))
+            .overlay(RoundedRectangle(cornerRadius: 18).stroke(.white.opacity(0.08), lineWidth: 1))
+    }
+
+    private func metricTile(_ title: String, value: String, symbol: String, tint: Color = .cyan) -> some View {
+        metricCard {
+            VStack(alignment: .leading, spacing: 9) {
+                Label(title, systemImage: symbol).font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+                Text(value).font(.system(size: 15, weight: .semibold)).lineLimit(2).minimumScaleFactor(0.75)
+                    .foregroundStyle(tint)
+            }.frame(maxWidth: .infinity, minHeight: 56, alignment: .leading)
+        }
+    }
+}
