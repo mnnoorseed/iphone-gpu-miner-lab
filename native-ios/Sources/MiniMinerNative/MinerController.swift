@@ -15,6 +15,7 @@ final class MinerController: ObservableObject {
     @Published private(set) var acceptedShares = 0
     @Published private(set) var rejectedShares = 0
     @Published private(set) var unknownShares = 0
+    @Published private(set) var diagnosticEvents: [String] = []
     @Published private(set) var selfTestStatus = "Not run"
     @Published private(set) var benchmarkStatus = "Not run"
     @Published private(set) var isBenchmarking = false
@@ -68,6 +69,12 @@ final class MinerController: ObservableObject {
     }
 
 
+    private func recordDiagnostic(_ message: String) {
+        let stamp = DateFormatter.localizedString(from: Date(), dateStyle: .none, timeStyle: .medium)
+        diagnosticEvents.insert("\(stamp)  \(message)", at: 0)
+        if diagnosticEvents.count > 30 { diagnosticEvents.removeLast(diagnosticEvents.count - 30) }
+    }
+
     func setCoolingAssist(_ enabled: Bool) {
         coolingAssistEnabled = enabled
         refreshThermalState()
@@ -87,6 +94,8 @@ final class MinerController: ObservableObject {
             warning = "Device ID or credential format is invalid."
             return
         }
+        diagnosticEvents.removeAll()
+        recordDiagnostic("Starting authenticated V3 relay connection.")
         poolStatus = "Connecting to authenticated V3 relay"
         Task {
             do {
@@ -109,6 +118,7 @@ final class MinerController: ObservableObject {
                     guard let self else { return }
                     self.stop()
                     self.poolStatus = "Disconnected"
+                    self.recordDiagnostic("Relay disconnected: " + error.localizedDescription)
                     self.warning = "Pool relay disconnected: " + error.localizedDescription
                 }
                 try await client.connect(apiBase: apiBase, deviceID: deviceID, credential: deviceCredential)
@@ -126,11 +136,13 @@ final class MinerController: ObservableObject {
                 }
                 poolStatus = workManager.hasJob && workManager.currentDifficulty != nil
                     ? "Authorized · job ready" : "Authorized · waiting for job"
+                recordDiagnostic("Stratum subscription and worker authorization succeeded.")
                 try? await deviceAPI.reportProfile(maxBatchSize: 65_536, thermalState: thermalStateName)
                 warning = "Pool connection authorized. Native mining is available after the GPU self-test passes."
             } catch {
                 poolStatus = "Connection failed"
                 warning = error.localizedDescription
+                recordDiagnostic("Connection failed: " + error.localizedDescription)
                 poolClient?.disconnect()
                 poolClient = nil
                 poolSubscribed = false
@@ -153,15 +165,18 @@ final class MinerController: ObservableObject {
             _ = try workManager.acceptNotification(method: method, params: params)
             if method == "mining.set_difficulty", let difficulty = workManager.currentDifficulty {
                 poolDifficulty = String(difficulty)
+                recordDiagnostic("Pool assigned share difficulty \(difficulty).")
             }
             if workManager.hasJob, workManager.currentDifficulty != nil {
                 let work = try workManager.buildWork(extranonce2Counter: 0)
                 currentJobStatus = "Job " + work.jobID + " · generation " + String(work.generation)
+                if method == "mining.notify" { recordDiagnostic("New pool job \(work.jobID), generation \(work.generation), difficulty \(work.shareDifficulty).") }
                 if isMining { poolStatus = "Mining · job updated" }
                 else { poolStatus = "Authorized · job ready" }
             }
         } catch {
             warning = "Pool work notification: " + error.localizedDescription
+            recordDiagnostic("Invalid pool notification (\(method)): " + error.localizedDescription)
         }
     }
 
@@ -279,6 +294,8 @@ final class MinerController: ObservableObject {
             UIApplication.shared.isIdleTimerDisabled = true
             acceptedShares = 0
             rejectedShares = 0
+            diagnosticEvents.removeAll()
+            recordDiagnostic("Mining started.")
             unknownShares = 0
             hashrate = 0
             poolStatus = "Mining · foreground"
@@ -371,23 +388,33 @@ final class MinerController: ObservableObject {
                                 ntime: work.ntime,
                                 nonce: String(format: "%08x", candidate)
                             )
-                            if accepted { acceptedShares += 1 }
-                            else { rejectedShares += 1 }
+                            if accepted {
+                                acceptedShares += 1
+                                recordDiagnostic("ACCEPTED share · job=\(work.jobID) diff=\(work.shareDifficulty) nonce=\(String(format: "%08x", candidate)).")
+                            } else {
+                                rejectedShares += 1
+                                recordDiagnostic("REJECTED share (pool returned false without an error object) · job=\(work.jobID) diff=\(work.shareDifficulty) ntime=\(work.ntime) nonce=\(String(format: "%08x", candidate)) extranonce2=\(work.extranonce2).")
+                            }
                         } catch let submitError as V3PoolSocketError {
                             switch submitError {
                             case .timeout:
                                 unknownShares += 1
+                                recordDiagnostic("Share acknowledgement timed out; outcome unknown · job=\(work.jobID) nonce=\(String(format: "%08x", candidate)).")
                                 warning = "Share acknowledgement timed out; status is unknown. Nonce will not be resubmitted."
-                            case .protocolFailure:
+                            case .protocolFailure(let message):
                                 rejectedShares += 1
+                                recordDiagnostic("POOL REJECTION · job=\(work.jobID) diff=\(work.shareDifficulty) ntime=\(work.ntime) nonce=\(String(format: "%08x", candidate)) extranonce2=\(work.extranonce2) · \(message)")
+                                warning = "Pool rejected share: " + message
                             case .disconnected:
                                 unknownShares += 1
+                                recordDiagnostic("Relay disconnected during share submission; outcome unknown.")
                                 throw submitError
                             case .invalidEndpoint:
                                 throw submitError
                             }
                         } catch {
                             unknownShares += 1
+                            recordDiagnostic("Share submission transport error; outcome unknown: " + error.localizedDescription)
                             warning = "Share submission transport error; status is unknown. Nonce will not be resubmitted."
                             if !client.isConnected { throw error }
                         }
