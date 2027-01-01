@@ -70,6 +70,18 @@ struct DashboardView: View {
                                 Spacer()
                                 Text(String(miner.unknownShares)).monospacedDigit()
                             }
+                            if !miner.diagnosticEvents.isEmpty {
+                                Divider().overlay(.white.opacity(0.12))
+                                Label("Recent pool diagnostics", systemImage: "text.alignleft")
+                                    .font(.subheadline.weight(.semibold))
+                                ForEach(Array(miner.diagnosticEvents.prefix(12).enumerated()), id: \.offset) { _, event in
+                                    Text(event)
+                                        .font(.system(.caption2, design: .monospaced))
+                                        .foregroundStyle(.secondary)
+                                        .frame(maxWidth: .infinity, alignment: .leading)
+                                        .textSelection(.enabled)
+                                }
+                            }
                             Button(action: miner.connectPool) {
                                 Label("Connect and authorize", systemImage: "bolt.horizontal.circle")
                                     .frame(maxWidth: .infinity).padding(.vertical, 8)
